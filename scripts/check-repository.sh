@@ -26,7 +26,7 @@ for file in $(git ls-files --cached --others --exclude-standard '*package.json' 
   fi
 done
 
-for file in scripts/*.sh; do
+for file in start.sh scripts/*.sh; do
   sh -n "$file" || fail "$file has a syntax error"
   [ -x "$file" ] || fail "$file is not executable"
 done

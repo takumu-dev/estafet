@@ -1,6 +1,6 @@
 # The root of the Python workspace. Each Python program is a member and has its own pyproject.toml.
 [tool.uv.workspace]
-members = ["common/python"]
+members = ["arm-grpc", "common/python", "common/python-api", "launcher", "world"]
 
 # The format and lint tools have the same version on each computer and in the automatic checks.
 # clang-format and clang-tidy are here because PyPI has the same build of them for each system.
@@ -8,17 +8,31 @@ members = ["common/python"]
 dev = [
   "clang-format==23.1.8",
   "clang-tidy==23.1.8",
+  "estafet-api",
+  "estafet-arm-grpc",
   "estafet-common",
+  "estafet-launcher",
+  "estafet-world",
   "mypy==2.5.0",
   "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
   "ruff==0.17.8",
+  "types-grpcio==1.86.1.20261226",
+  "types-jsonschema==4.26.0.20261224",
+  "types-protobuf==7.37.0.20261223",
+  "types-pyyaml==6.0.12.20261226",
 ]
 
 [tool.uv.sources]
+estafet-api = { workspace = true }
+estafet-arm-grpc = { workspace = true }
 estafet-common = { workspace = true }
+estafet-launcher = { workspace = true }
+estafet-world = { workspace = true }
 
 [tool.ruff]
 line-length = 100
+target-version = "py314"
 
 [tool.ruff.lint]
 select = ["ALL"]
@@ -27,21 +41,38 @@ ignore = [
   "CPY001", # The LICENSE file applies to all files, so the files have no license header.
   "D203",   # Conflicts with D211.
   "D213",   # Conflicts with D212.
+  "TC001",  # These three move imports that only types use into a separate block. That saves a few
+  "TC002",  # milliseconds at the start, but the block is harder to read.
+  "TC003",
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = [
-  "D",      # The name of a test says what it shows.
-  "INP001", # The test folders are not packages.
-  "S101",   # pytest uses assert.
+  "D",       # The name of a test says what it shows.
+  "INP001",  # The test folders are not packages.
+  "PLR2004", # A number in a test is an example.
+  "S101",    # pytest uses assert.
 ]
+
+# gRPC takes the names of the functions from the API definition.
+"**/service.py" = ["N802"]
+"**/test_world_link.py" = ["N802"]
+
+"**/hatch_build.py" = ["INP001"] # Hatch runs this file, and it is in no package.
 
 [tool.mypy]
 strict = true
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 
+# Gazebo has no types, and only the container with Gazebo has its modules.
+[[tool.mypy.overrides]]
+module = ["gz.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
+asyncio_mode = "auto"
 addopts = ["--import-mode=importlib", "--strict-config", "--strict-markers"]
 filterwarnings = ["error"]
 xfail_strict = true

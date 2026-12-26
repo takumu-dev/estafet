@@ -1,0 +1,11 @@
+# The standard factory. api/factory-file/factory.schema.json explains each field.
+version: 1
+name: standard
+planned_times: { arm_move: 17 }
+areas:
+  inspection:
+    arm: { name: arm-2, api: grpc, position: [4.0, 0.0] }
+    machines:
+      - { name: inspection-1, type: inspection, position: [4.7, 0.0], turn: 270 }
+    places:
+      - { name: waiting, type: waiting, count: 6, position: [4.0, 0.55] }

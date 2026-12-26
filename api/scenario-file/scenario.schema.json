@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Scenario file",
+  "description": "What happens in a run: the parts, their routes and the process times. People write this file in YAML. Lengths are in metres, masses in kilograms and times in seconds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "factory", "programs", "routes", "types", "parts"],
+  "properties": {
+    "version": { "const": 1 },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 40 },
+    "factory": {
+      "description": "The name of the factory file, without .yaml.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "programs": {
+      "description": "For each machine type, the process time of each program number.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inspection": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^[1-9][0-9]*$" },
+          "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "routes": {
+      "description": "For each part type, the kind of place where it starts, its steps, and the kind of place where it ends.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/type" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["start", "steps", "end"],
+        "properties": {
+          "start": { "enum": ["waiting"] },
+          "steps": {
+            "description": "The machine type and the program number, for example inspection/1.",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "pattern": "^inspection/[1-9][0-9]*$" }
+          },
+          "end": { "enum": ["waiting"] }
+        }
+      }
+    },
+    "types": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/type" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["shape", "size", "material", "mass"],
+        "properties": {
+          "shape": { "enum": ["plate", "block", "tube"] },
+          "size": {
+            "description": "Length, width and height. The fingers hold the width. For a tube, the length and the width are both the diameter.",
+            "type": "array",
+            "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 0.2 },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "material": { "enum": ["aluminum", "steel", "plastic"] },
+          "mass": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "parts": {
+      "description": "How many parts of each type the run has.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/type" },
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    }
+  },
+  "$defs": {
+    "type": { "type": "string", "pattern": "^[A-Z]$" }
+  }
+}

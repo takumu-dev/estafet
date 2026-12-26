@@ -1,0 +1,125 @@
+"""The arm program uses api/world/world.proto and api/clock/clock.proto correctly."""
+
+import asyncio
+from collections.abc import AsyncIterator
+
+import grpc
+import pytest
+from estafet_api import clock_pb2, clock_pb2_grpc, world_pb2, world_pb2_grpc
+from estafet_arm_grpc.mover import PartPose
+from estafet_arm_grpc.orders import MoveFailure
+from estafet_arm_grpc.world_link import GrpcWorldLink, follow_clock, open_channel
+from estafet_common import RunClock
+
+JOINTS = (0.1, 0.2, 0.3, 0.4, 0.5)
+
+
+class FakeWorld(world_pb2_grpc.WorldLinkServicer, clock_pb2_grpc.ClockServicer):
+    """A world program with fixed answers. It writes down each request."""
+
+    def __init__(self) -> None:
+        self.requests: list[object] = []
+        self.times = [1.0, 2.0]
+        # While this event is not set, no request gets an answer.
+        self.answers = asyncio.Event()
+        self.answers.set()
+
+    async def MoveJoints(
+        self, request: world_pb2.MoveJointsRequest, _context: object
+    ) -> world_pb2.MoveJointsResponse:
+        self.requests.append(request)
+        await self.answers.wait()
+        return world_pb2.MoveJointsResponse(positions=JOINTS)
+
+    async def SetFingerForce(
+        self, request: world_pb2.SetFingerForceRequest, _context: object
+    ) -> world_pb2.SetFingerForceResponse:
+        self.requests.append(request)
+        await self.answers.wait()
+        return world_pb2.SetFingerForceResponse()
+
+    async def GetPart(
+        self,
+        request: world_pb2.GetPartRequest,
+        context: grpc.aio.ServicerContext[world_pb2.GetPartRequest, world_pb2.GetPartResponse],
+    ) -> world_pb2.GetPartResponse:
+        await self.answers.wait()
+        if request.part != "B1":
+            await context.abort(grpc.StatusCode.NOT_FOUND, "The part is unknown.")
+        return world_pb2.GetPartResponse(x=1, y=2, z=3, turn=4, height=5)
+
+    async def GetPlace(
+        self, _request: world_pb2.GetPlaceRequest, _context: object
+    ) -> world_pb2.GetPlaceResponse:
+        # An arm has no sensor in the places.
+        raise NotImplementedError
+
+    async def Watch(
+        self, _request: clock_pb2.WatchRequest, _context: object
+    ) -> AsyncIterator[clock_pb2.WatchResponse]:
+        yield clock_pb2.WatchResponse(time=self.times.pop(0))
+
+
+@pytest.fixture
+def world() -> FakeWorld:
+    return FakeWorld()
+
+
+@pytest.fixture
+async def channel(world: FakeWorld) -> AsyncIterator[grpc.aio.Channel]:
+    server = grpc.aio.server()
+    world_pb2_grpc.add_WorldLinkServicer_to_server(world, server)
+    clock_pb2_grpc.add_ClockServicer_to_server(world, server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    async with open_channel(f"127.0.0.1:{port}") as channel:
+        yield channel
+    await server.stop(None)
+
+
+async def test_the_hardware_gets_the_commands_of_its_arm(
+    world: FakeWorld, channel: grpc.aio.Channel
+) -> None:
+    link = GrpcWorldLink(channel, "arm-2")
+
+    assert await link.move_joints(JOINTS, 1.5) == JOINTS
+    assert await link.set_finger_force(60.0) is None
+    assert await link.part("B1") == PartPose(1, 2, 3, 4, 5)
+
+    assert world.requests == [
+        world_pb2.MoveJointsRequest(arm="arm-2", positions=JOINTS, duration=1.5),
+        world_pb2.SetFingerForceRequest(arm="arm-2", force=60.0),
+    ]
+
+
+async def test_a_refusal_of_the_world_program_gives_the_reason(channel: grpc.aio.Channel) -> None:
+    failure = await GrpcWorldLink(channel, "arm-2").part("X9")
+
+    assert failure == MoveFailure("The world program did not do a request: The part is unknown.")
+
+
+async def test_the_arm_does_not_wait_forever_for_the_world_program(
+    world: FakeWorld, channel: grpc.aio.Channel
+) -> None:
+    world.answers.clear()
+    link = GrpcWorldLink(channel, "arm-2", answer_seconds=0.05)
+
+    async with asyncio.timeout(5):
+        answers = [
+            await link.move_joints(JOINTS, 0.01),
+            await link.set_finger_force(60.0),
+            await link.part("B1"),
+        ]
+
+    assert all(isinstance(answer, MoveFailure) for answer in answers)
+
+
+async def test_the_clock_continues_after_the_connection_stops(channel: grpc.aio.Channel) -> None:
+    clock = RunClock()
+    following = asyncio.create_task(follow_clock(channel, clock))
+
+    async with asyncio.timeout(5):
+        await clock.wait_until(2.0)
+
+    following.cancel()
+    assert clock.now == 2.0

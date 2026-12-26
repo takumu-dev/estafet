@@ -1,0 +1,65 @@
+"""Writes the run file, the 3D world and the Compose file for one run."""
+
+import argparse
+import sys
+from pathlib import Path
+
+from estafet_launcher.combine import RunLabel, combine
+from estafet_launcher.compose_file import compose_file
+from estafet_launcher.input_files import FileProblems, read_factory, read_scenario
+from estafet_launcher.window_layout import window_layout
+from estafet_launcher.world_model import world_model
+
+_LARGEST_SEED = 2**31 - 1
+
+
+def _show(problems: FileProblems) -> int:
+    for problem in problems.problems:
+        print(problem, file=sys.stderr)  # noqa: T201 - this is the output of the command
+    return 1
+
+
+def _seed(text: str) -> int:
+    """Read a seed. Gazebo and all programs can use the numbers in this range."""
+    seed = int(text)
+    if not 1 <= seed <= _LARGEST_SEED:
+        message = f"{seed} is not between 1 and {_LARGEST_SEED}"
+        raise argparse.ArgumentTypeError(message)
+    return seed
+
+
+def main(arguments: list[str] | None = None) -> int:
+    """Write the files, or show why this is not possible. Return the exit code."""
+    parser = argparse.ArgumentParser(prog="estafet-launcher", description=__doc__)
+    parser.add_argument("scenario", help="the name of a file in scenarios/, without .yaml")
+    parser.add_argument("--factory", help="a different factory than the one in the scenario")
+    parser.add_argument("--run", required=True, help="the name of the run")
+    parser.add_argument("--version", required=True, help="the version of the programs")
+    parser.add_argument("--seed", type=_seed, default=1, help="the start value for random numbers")
+    parser.add_argument("--root", type=Path, default=Path(), help="the folder of the repository")
+    parser.add_argument("--output", type=Path, required=True, help="the folder for the files")
+    options = parser.parse_args(arguments)
+    api_folder: Path = options.root / "api"
+
+    scenario = read_scenario(options.root / f"scenarios/{options.scenario}.yaml", api_folder)
+    if isinstance(scenario, FileProblems):
+        return _show(scenario)
+    factory_name = options.factory or scenario.factory
+    factory = read_factory(options.root / f"factories/{factory_name}.yaml", api_folder)
+    if isinstance(factory, FileProblems):
+        return _show(factory)
+    run = combine(RunLabel(options.run, options.version, options.seed), factory, scenario)
+    if isinstance(run, FileProblems):
+        return _show(run)
+
+    output: Path = options.output
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "run.json").write_text(run.to_json(), encoding="utf-8")
+    (output / "world.sdf").write_text(world_model(run), encoding="utf-8")
+    (output / "window.config").write_text(window_layout(run), encoding="utf-8")
+    (output / "compose.yaml").write_text(compose_file(run), encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

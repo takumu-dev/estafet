@@ -1,0 +1,94 @@
+using Estafet.Scheduler.Devices;
+using Estafet.Scheduler.Execution;
+using Estafet.Scheduler.History;
+using Estafet.Scheduler.Logs;
+using Estafet.Scheduler.Runs;
+using Estafet.Scheduler.WebApi;
+using HotChocolate.AspNetCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace Estafet.Scheduler;
+
+/// <summary>Connects all modules of the scheduler.</summary>
+internal static class SchedulerApp
+{
+    /// <summary>A request of the web page needs four levels, and a deeper one is an error.</summary>
+    private const int _maxDepth = 6;
+
+    /// <summary>Adds all modules for one run. A module that is there before stays.</summary>
+    /// <param name="builder">The web server and the settings of the program.</param>
+    /// <param name="run">The run.</param>
+    public static void AddModules(WebApplicationBuilder builder, RunFile run)
+    {
+        SchedulerSettings settings = builder.Configuration.Get<SchedulerSettings>() ?? new();
+        IServiceCollection services = builder.Services;
+        _ = services.AddSingleton(run).AddSingleton(settings);
+        AddLogs(builder, run);
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<RunClock>();
+        services.TryAddSingleton<IRunClock>(provider => provider.GetRequiredService<RunClock>());
+        services.TryAddSingleton<DeviceConnections>();
+        services.TryAddSingleton(provider => provider.GetRequiredService<DeviceConnections>()
+            .Connect(run, provider.GetRequiredService<IRunClock>()));
+        services.TryAddSingleton<FollowClock>(provider =>
+            provider.GetRequiredService<DeviceConnections>()
+                .ConnectClock(settings.ClockAddress, provider.GetRequiredService<RunClock>())
+                .FollowAsync);
+
+        _ = services
+            .AddSingleton<RunView>()
+            .AddSingleton<IRunReader>(provider => provider.GetRequiredService<RunView>())
+            .AddSingleton<RunEventFeed>()
+            .AddSingleton<IRunEventReader>(provider => provider.GetRequiredService<RunEventFeed>())
+            // The view is before the feed, so a page that gets an event reads the new state.
+            .AddSingleton<IRunObserver, RunLogger>()
+            .AddSingleton<IRunObserver>(_ => new SqliteRunHistory(settings.History, run))
+            .AddSingleton<IRunObserver>(provider => provider.GetRequiredService<RunView>())
+            .AddSingleton<IRunObserver>(provider => provider.GetRequiredService<RunEventFeed>())
+            .AddSingleton<RunEventPublisher>()
+            .AddHostedService<RunDirector>()
+            .Configure<HostOptions>(host =>
+                host.ShutdownTimeout = RunDirector.ActiveOrderLimit + TimeSpan.FromSeconds(5));
+
+        _ = AddGraphQL(services);
+    }
+
+    /// <summary>Makes the web server with the modules.</summary>
+    /// <param name="builder">The web server, after <see cref="AddModules"/>.</param>
+    public static WebApplication Build(WebApplicationBuilder builder)
+    {
+        WebApplication app = builder.Build();
+        // Only names of this computer. Thus a web page from the internet cannot read the API with a
+        // name that points to this computer.
+        _ = app.UseHostFiltering();
+        _ = app.UseDefaultFiles();
+        _ = app.UseStaticFiles();
+        _ = app.MapGraphQL().WithOptions((GraphQLServerOptions options) => options.Tool.Enable = false);
+        SchedulerSettings settings = app.Services.GetRequiredService<SchedulerSettings>();
+        _ = app.Lifetime.ApplicationStarted.Register(
+            () => File.WriteAllText(settings.ReadyFile, ""));
+        return app;
+    }
+
+    /// <summary>Adds the GraphQL API. The file api/scheduler/schema.graphql shows the result.
+    /// </summary>
+    public static HotChocolate.Execution.Configuration.IRequestExecutorBuilder AddGraphQL(
+        IServiceCollection services) =>
+        services
+            .AddGraphQLServer()
+            .AddQueryType<Query>()
+            .AddSubscriptionType<Subscription>()
+            .AddMaxExecutionDepthRule(_maxDepth);
+
+    private static void AddLogs(WebApplicationBuilder builder, RunFile run)
+    {
+        _ = builder.Logging
+            .ClearProviders()
+            .AddConsoleFormatter<JsonLineFormatter, JsonLineOptions>(options => options.Run = run.Run)
+            .AddConsole(options => options.FormatterName = JsonLineFormatter.FormatterName)
+            // The start and the end of each web request are not interesting.
+            .AddFilter("Microsoft.AspNetCore", LogLevel.Warning)
+            .AddFilter("System.Net.Http", LogLevel.Warning);
+    }
+}

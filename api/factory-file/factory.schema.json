@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Factory file",
+  "description": "What a factory contains, and where each object stands. People write this file in YAML. Lengths are in metres, angles in degrees and times in seconds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "planned_times", "areas"],
+  "properties": {
+    "version": { "const": 1 },
+    "name": { "$ref": "#/$defs/name" },
+    "planned_times": {
+      "description": "How long the scheduler expects each robot movement to take.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["arm_move"],
+      "properties": { "arm_move": { "type": "number", "exclusiveMinimum": 0 } }
+    },
+    "areas": {
+      "description": "Each area has one arm. The machines and the places are in reach of this arm.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/area" }
+    }
+  },
+  "$defs": {
+    "name": {
+      "description": "Letters, digits and hyphens. Each name is unique in the factory.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "maxLength": 40
+    },
+    "position": {
+      "description": "x and y on the floor of the factory.",
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "turn": {
+      "description": "The direction of the front side, counterclockwise. With 0, the front side is at the side of the smaller y.",
+      "type": "number",
+      "default": 0
+    },
+    "area": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["arm"],
+      "properties": {
+        "arm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "api", "position"],
+          "properties": {
+            "name": { "$ref": "#/$defs/name" },
+            "api": { "enum": ["grpc"] },
+            "position": { "$ref": "#/$defs/position" }
+          }
+        },
+        "machines": {
+          "type": "array",
+          "items": {
+            "description": "The position is the center of the place for the part.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type", "position"],
+            "properties": {
+              "name": { "$ref": "#/$defs/name" },
+              "type": { "enum": ["inspection"] },
+              "position": { "$ref": "#/$defs/position" },
+              "turn": { "$ref": "#/$defs/turn" }
+            }
+          }
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "description": "A row of places. The first one is at the left side, seen from the front, and its name ends with -1. The position is the center of the row.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type", "count", "position"],
+            "properties": {
+              "name": { "$ref": "#/$defs/name" },
+              "type": { "enum": ["waiting"] },
+              "count": { "type": "integer", "minimum": 1, "maximum": 20 },
+              "position": { "$ref": "#/$defs/position" },
+              "turn": { "$ref": "#/$defs/turn" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

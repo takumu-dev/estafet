@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+// The API of an arm that moves parts between the places in its reach.
+//
+// All times are in seconds on the clock of the run.
+package estafet.arm.v1;
+
+option csharp_namespace = "Estafet.Api.Arm.V1";
+
+service Arm {
+  // Moves a part, and sends each state of the order until it is done or failed.
+  //
+  // The order continues when the caller disconnects. A second call with the same order number does
+  // not move the part again: it sends the states of the first order from then on.
+  //
+  // The arm refuses an order with one of these codes, and the text gives the reason:
+  // - INVALID_ARGUMENT: the order number is not positive, or a place is unknown.
+  // - FAILED_PRECONDITION: the arm is busy with a different order.
+  // - UNAVAILABLE: the program of the arm stops.
+  rpc MovePart(MovePartRequest) returns (stream MoveState);
+
+  // Reads the state of an order. An unknown order number gets NOT_FOUND.
+  rpc GetMove(GetMoveRequest) returns (MoveState);
+}
+
+message MovePartRequest {
+  // The number of the order. It is unique in a run.
+  int32 order = 1;
+  // The name of the part, for example "B1".
+  string part = 2;
+  // The place where the part is, for example "waiting-1".
+  string from = 3;
+  // The place where the part must go.
+  string to = 4;
+}
+
+message GetMoveRequest {
+  int32 order = 1;
+}
+
+enum OrderState {
+  ORDER_STATE_UNSPECIFIED = 0;
+  ORDER_STATE_ACCEPTED = 1;
+  ORDER_STATE_RUNNING = 2;
+  ORDER_STATE_DONE = 3;
+  ORDER_STATE_FAILED = 4;
+}
+
+enum Phase {
+  PHASE_UNSPECIFIED = 0;
+  // The arm goes to the part and closes the fingers.
+  PHASE_PICK = 1;
+  // The arm holds the part and carries it.
+  PHASE_CARRY = 2;
+  // The arm puts the part down.
+  PHASE_PLACE = 3;
+  // The arm goes back to its rest position.
+  PHASE_RETURN = 4;
+}
+
+message MoveState {
+  int32 order = 1;
+  OrderState state = 2;
+  // What the arm does now, or what it did last.
+  Phase phase = 3;
+  // How many times the arm closed the fingers to take the part. The maximum is 3.
+  int32 picks = 4;
+  // Why the order failed. It is empty for all other states.
+  string failure = 5;
+  // When the arm accepted the order.
+  double accepted_at = 6;
+  // When the order became done or failed.
+  optional double ended_at = 7;
+}

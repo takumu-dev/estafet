@@ -1,9 +1,10 @@
 import eslint from "@eslint/js";
 import { defineConfig, globalIgnores } from "eslint/config";
+import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  globalIgnores(["**/dist/", "**/build/", "**/.venv/", "**/*.generated.ts"]),
+  globalIgnores(["**/dist/", "**/build/", "**/.venv/", "**/*.generated.ts", "**/generated/"]),
   eslint.configs.recommended,
   {
     files: ["**/*.ts", "**/*.tsx"],
@@ -15,6 +16,10 @@ export default defineConfig(
       "@typescript-eslint/switch-exhaustiveness-check": "error",
       "@typescript-eslint/explicit-module-boundary-types": "error",
     },
+  },
+  {
+    files: ["web/src/**"],
+    extends: [reactHooks.configs.flat.recommended],
   },
   {
     files: ["**/*.js", "**/*.mjs"],

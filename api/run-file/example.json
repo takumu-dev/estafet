@@ -1,0 +1,57 @@
+{
+  "run": "20261226-120000-example",
+  "version": "0.1.0",
+  "seed": 1,
+  "factory_file": "version: 1\nname: small\n",
+  "scenario_file": "version: 1\nname: example\n",
+  "factory": "small",
+  "scenario": "example",
+  "planned_arm_move": 17,
+  "arms": [{ "name": "arm-2", "area": "inspection", "api": "grpc", "x": 4.0, "y": 0.0 }],
+  "machines": [{ "name": "inspection-1", "area": "inspection", "type": "inspection" }],
+  "places": [
+    {
+      "name": "waiting-1",
+      "area": "inspection",
+      "type": "waiting",
+      "x": 3.925,
+      "y": 0.55,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "waiting-2",
+      "area": "inspection",
+      "type": "waiting",
+      "x": 4.075,
+      "y": 0.55,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "inspection-1",
+      "area": "inspection",
+      "type": "machine",
+      "x": 4.7,
+      "y": 0.0,
+      "z": 0.45,
+      "turn": 0.0
+    }
+  ],
+  "programs": [{ "machine_type": "inspection", "number": 1, "duration": 20 }],
+  "parts": [
+    {
+      "name": "B1",
+      "type": "B",
+      "shape": "block",
+      "length": 0.05,
+      "width": 0.05,
+      "height": 0.08,
+      "material": "steel",
+      "mass": 0.6,
+      "start": "waiting-1",
+      "steps": [{ "machine_type": "inspection", "program": 1 }],
+      "end_type": "waiting"
+    }
+  ]
+}

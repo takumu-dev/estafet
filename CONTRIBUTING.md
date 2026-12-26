@@ -10,6 +10,7 @@ large change, open an issue first, so that we can agree on the design.
   clang-tidy.
 - CMake 3.31 or newer, Ninja, and GCC 15 or newer
 - Node.js 24 and [pnpm](https://pnpm.io)
+- Docker with Docker Compose, only to start the factory
 
 ## Checks
 
@@ -22,6 +23,20 @@ scripts/check-all.sh
 There is also one script for each language, for example
 `scripts/check-python.sh`. The automatic checks run the same scripts for each
 pull request.
+
+## Work on one program
+
+- **Web page:** start a run, and then run `pnpm --filter @estafet/web run dev`.
+  The page then shows each change of the code immediately.
+- **GraphQL API:** the C# code makes the schema. After a change, run the tests
+  of the scheduler with `UPDATE_SCHEMA=<path to api/scheduler/schema.graphql>`.
+  This writes the file again.
+- **Grip of an arm:** start the scenario `three-shapes` and wait until the run is
+  done. This command then does 20 picks with each part:
+
+  ```sh
+  docker exec estafet-arm-2-1 /opt/estafet/bin/python -m estafet_arm_grpc.grip_test
+  ```
 
 ## Branches
 

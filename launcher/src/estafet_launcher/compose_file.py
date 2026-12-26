@@ -1,0 +1,111 @@
+"""Writes the Docker Compose file that starts one program for each device."""
+
+import yaml
+from estafet_common.program import READY_FILE
+from estafet_common.run_file import RunFile
+
+type _Service = dict[str, object]
+
+# In the containers, the run file is always here.
+_RUN_FILE_VOLUME = "./run.json:/run/estafet/run.json:ro"
+# The user of the computer, so that the saved runs belong to this user.
+_USER = "${ESTAFET_USER:?}"
+
+# Each program makes this file when it is ready.
+_READY_CHECK = {
+    "test": ["CMD", "test", "-e", str(READY_FILE)],
+    "interval": "30s",
+    "start_period": "120s",
+    "start_interval": "0.5s",
+}
+# Docker stops the programs in the opposite sequence: first the scheduler, so that it can wait for
+# its orders, then the devices, and then the world. A device also waits for its active order.
+_STOP_TIME = "40s"
+
+
+def _after(*services: str) -> dict[str, object]:
+    return {name: {"condition": "service_started"} for name in services}
+
+
+def _service(program: str, networks: object, *, command: list[str] | None = None) -> _Service:
+    service: _Service = {
+        "image": f"estafet-{program}:${{ESTAFET_TAG:?}}",
+        "user": _USER,
+        "networks": networks,
+        "volumes": [_RUN_FILE_VOLUME],
+        "read_only": True,
+        "cap_drop": ["ALL"],
+        "security_opt": ["no-new-privileges"],
+        "tmpfs": ["/tmp"],  # noqa: S108 - a private folder in the container
+        "init": True,
+        "healthcheck": _READY_CHECK,
+    }
+    if command is not None:
+        service["command"] = command
+    return service
+
+
+def _world() -> _Service:
+    service = _service(
+        "world",
+        {"devices": {"aliases": ["world-clock"]}, "link": {"aliases": ["world-link"]}},
+        command=["serve"],
+    )
+    service["volumes"] = [_RUN_FILE_VOLUME, "./world.sdf:/run/estafet/world.sdf:ro"]
+    service["devices"] = ["/dev/dri"]
+    service["group_add"] = ["${ESTAFET_GRAPHICS_GROUP:?}"]
+    return service
+
+
+def _window() -> _Service:
+    """Return the Gazebo window. It is in the network of the world, where Gazebo sends its data."""
+    service = _service("world", None, command=["window"])
+    del service["networks"]
+    service["network_mode"] = "service:world"
+    service["profiles"] = ["window"]
+    service["depends_on"] = {"world": {"condition": "service_healthy"}}
+    del service["healthcheck"]
+    service["environment"] = {"DISPLAY": "${DISPLAY:-}", "XAUTHORITY": "/run/estafet/xauthority"}
+    service["volumes"] = [
+        "./window.config:/run/estafet/window.config:ro",
+        "/tmp/.X11-unix:/tmp/.X11-unix:ro",  # noqa: S108 - the fixed folder of the display server
+        "${XAUTHORITY:-/dev/null}:/run/estafet/xauthority:ro",
+    ]
+    service["devices"] = ["/dev/dri"]
+    service["group_add"] = ["${ESTAFET_GRAPHICS_GROUP:?}"]
+    return service
+
+
+def _device(program: str, name: str) -> _Service:
+    service = _service(program, ["devices", "link"], command=[name])
+    service["depends_on"] = _after("world")
+    service["stop_grace_period"] = _STOP_TIME
+    return service
+
+
+def _scheduler(devices: list[str]) -> _Service:
+    # Not on the network "link": the scheduler uses only the APIs of the devices and the clock.
+    service = _service("scheduler", ["devices"])
+    service["volumes"] = [_RUN_FILE_VOLUME, "${ESTAFET_HISTORY:?}:/var/lib/estafet"]
+    service["ports"] = ["127.0.0.1:${ESTAFET_PORT:?}:8080"]
+    service["depends_on"] = _after("world", *devices)
+    service["stop_grace_period"] = _STOP_TIME
+    return service
+
+
+def compose_file(run: RunFile) -> str:
+    """Return the text of the Compose file for a run."""
+    devices = {arm.name: _device(f"arm-{arm.api}", arm.name) for arm in run.arms}
+    devices |= {machine.name: _device(machine.type, machine.name) for machine in run.machines}
+    services = {
+        "world": _world(),
+        "window": _window(),
+        **devices,
+        "scheduler": _scheduler(list(devices)),
+    }
+    # Docker connects an internal network only to the containers on it.
+    networks = {"devices": {}, "link": {"internal": True}}
+    content = {"name": "estafet", "services": services, "networks": networks}
+    return "# The start command makes this file again at each start.\n" + yaml.safe_dump(
+        content, sort_keys=False
+    )
