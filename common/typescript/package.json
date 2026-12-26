@@ -1,0 +1,17 @@
+{
+  "name": "@estafet/common",
+  "description": "Code that the TypeScript programs of Estafet share",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "generate": "node scripts/write-version.mjs",
+    "build": "pnpm run generate && tsc --project tsconfig.build.json"
+  }
+}

@@ -1,0 +1,47 @@
+# The root of the Python workspace. Each Python program is a member and has its own pyproject.toml.
+[tool.uv.workspace]
+members = ["common/python"]
+
+# The format and lint tools have the same version on each computer and in the automatic checks.
+# clang-format and clang-tidy are here because PyPI has the same build of them for each system.
+[dependency-groups]
+dev = [
+  "clang-format==23.1.8",
+  "clang-tidy==23.1.8",
+  "estafet-common",
+  "mypy==2.5.0",
+  "pytest==9.2.0",
+  "ruff==0.17.8",
+]
+
+[tool.uv.sources]
+estafet-common = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "COM812", # The formatter sets the commas.
+  "CPY001", # The LICENSE file applies to all files, so the files have no license header.
+  "D203",   # Conflicts with D211.
+  "D213",   # Conflicts with D212.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = [
+  "D",      # The name of a test says what it shows.
+  "INP001", # The test folders are not packages.
+  "S101",   # pytest uses assert.
+]
+
+[tool.mypy]
+strict = true
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+
+[tool.pytest.ini_options]
+addopts = ["--import-mode=importlib", "--strict-config", "--strict-markers"]
+filterwarnings = ["error"]
+xfail_strict = true
