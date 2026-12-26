@@ -248,6 +248,22 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_run_also_ends_when_the_clock_never_shows_the_end_of_an_order()
+    {
+        _ = await StartAsync();
+        await StartRunAsync();
+        // The arm says that it ended at 10 seconds.
+        await Task.Delay(50, Cancellation);
+
+        _clock.Stop("No connection to the clock.");
+
+        RunEnded end = await _recorder.WaitForAsync<RunEnded>();
+        Assert.Equal(new RunOutcome.Failed(null, "No connection to the clock."), end.Outcome);
+        Assert.Empty(_machine.Orders);
+        Assert.Equal(["done"], ReadRows("SELECT state FROM device_order"));
+    }
+
+    [Fact]
     public async Task A_stop_waits_for_the_active_order_and_saves_the_end_of_the_run()
     {
         _arm.HoldOrders();

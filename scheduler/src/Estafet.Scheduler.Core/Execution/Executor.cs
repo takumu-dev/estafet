@@ -19,7 +19,7 @@ internal sealed class Executor(
     /// <summary>Does all steps of a plan. The first steps start before the first wait.</summary>
     /// <param name="plan">The steps, in the sequence of their start.</param>
     /// <param name="stop">Stops the start of more steps. The active orders continue.</param>
-    /// <param name="abort">Stops to follow the active orders.</param>
+    /// <param name="abort">Stops to follow the active orders, and starts no more steps.</param>
     public async Task<RunEnded> ExecuteAsync(
         Plan plan, CancellationToken stop, CancellationToken abort)
     {
@@ -57,7 +57,9 @@ internal sealed class Executor(
             List<PlannedStep> ready = [.. waiting.Where(step => before[step].All(done.Contains))];
             foreach (PlannedStep step in ready)
             {
-                if (failure is not null || stop.IsCancellationRequested)
+                if (failure is not null
+                    || stop.IsCancellationRequested
+                    || abort.IsCancellationRequested)
                 {
                     return;
                 }
