@@ -4,6 +4,7 @@
     <ProjectReference Include="../Estafet.Scheduler.Clocks.Simulated/Estafet.Scheduler.Clocks.Simulated.csproj" />
     <!-- One line for each plugin that is built together with the scheduler. -->
     <ProjectReference Include="../Estafet.Scheduler.Plugins.ArmGrpc/Estafet.Scheduler.Plugins.ArmGrpc.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.Plugins.CncOpcUa/Estafet.Scheduler.Plugins.CncOpcUa.csproj" />
     <ProjectReference Include="../Estafet.Scheduler.Plugins.Inspection/Estafet.Scheduler.Plugins.Inspection.csproj" />
   </ItemGroup>
   <ItemGroup>
