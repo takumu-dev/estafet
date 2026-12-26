@@ -49,10 +49,10 @@ same programs do the same scenario without Gazebo and without a graphics
 processor. A run of 65 minutes then needs some seconds.
 
 The world program then only knows which part is in which place, and each movement
-of an arm takes exactly the planned time from the factory file. The clock moves
-in steps of 0.5 seconds. It stands still until the scheduler and all devices
-confirm that their work for this time is complete. Thus the result does not depend
-on the speed of the computer.
+of an arm takes the planned time from the factory file. The clock moves in steps
+of 0.5 seconds, so a movement or a process always ends at one of these steps. It
+stands still until the scheduler and all devices confirm that their work for this
+time is complete. Thus the result does not depend on the speed of the computer.
 
 A scenario can also say what goes wrong, for 3D and for fast runs:
 

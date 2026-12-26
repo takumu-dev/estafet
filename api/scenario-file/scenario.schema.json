@@ -14,14 +14,14 @@
       "pattern": "^[a-z][a-z0-9-]*$"
     },
     "programs": {
-      "description": "For each machine type, the process time of each program number.",
+      "description": "For each machine type, the process time of each program number, not more than one day.",
       "type": "object",
       "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
       "additionalProperties": {
         "type": "object",
         "minProperties": 1,
-        "propertyNames": { "pattern": "^[1-9][0-9]*$" },
-        "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+        "propertyNames": { "pattern": "^[1-9][0-9]{0,8}$" },
+        "additionalProperties": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 }
       }
     },
     "routes": {
@@ -92,9 +92,10 @@
             "minimum": 1
           },
           "extra_seconds": {
-            "description": "How much longer than planned the step takes.",
+            "description": "How much longer than planned the step takes, not more than one day.",
             "type": "number",
-            "exclusiveMinimum": 0
+            "exclusiveMinimum": 0,
+            "maximum": 86400
           },
           "inspection": {
             "description": "The result of the inspection. Only an inspection step can have it.",

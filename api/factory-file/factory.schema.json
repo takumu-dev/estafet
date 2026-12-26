@@ -9,11 +9,11 @@
     "version": { "const": 1 },
     "name": { "$ref": "#/$defs/name" },
     "planned_times": {
-      "description": "How long the scheduler expects each robot movement to take.",
+      "description": "How long the scheduler expects each robot movement to take, not more than one day.",
       "type": "object",
       "additionalProperties": false,
       "required": ["arm_move"],
-      "properties": { "arm_move": { "type": "number", "exclusiveMinimum": 0 } }
+      "properties": { "arm_move": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 } }
     },
     "areas": {
       "description": "Each area has one arm. The machines and the places are in reach of this arm.",

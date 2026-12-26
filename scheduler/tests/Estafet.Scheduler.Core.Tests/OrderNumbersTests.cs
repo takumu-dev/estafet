@@ -66,6 +66,20 @@ public sealed class OrderNumbersTests : IDisposable
     }
 
     [Fact]
+    public void The_numbers_never_become_negative()
+    {
+        File.WriteAllText(FilePath, "2147483540\n");
+        OrderNumbers numbers = Open(new FakeTimeProvider());
+        for (int order = 0; order < 100; order++)
+        {
+            Assert.True(Take(numbers) > 0);
+        }
+
+        _ = Assert.IsType<Checked<int>.NotValid>(numbers.Next());
+        Assert.Equal("2147483640", File.ReadAllText(FilePath));
+    }
+
+    [Fact]
     public void A_folder_that_disappears_gives_the_reason_and_no_number()
     {
         OrderNumbers numbers = Open(new FakeTimeProvider());

@@ -9,8 +9,9 @@ namespace Estafet.Scheduler.Execution;
 /// </summary>
 /// <remarks>
 /// The numbers start with the seconds since the year 2000. Thus they are larger than all numbers of the
-/// runs before, if a run has fewer orders than seconds and the computer has the correct date. A fast
-/// run can have more orders than seconds, so a file can also keep the largest number.
+/// runs before, if a run has fewer orders than seconds and the computer has the correct date. A
+/// clock that is faster than the real time makes more orders than seconds possible, so a file can also
+/// keep the largest number.
 /// </remarks>
 internal sealed class OrderNumbers
 {
@@ -42,14 +43,17 @@ internal sealed class OrderNumbers
         try
         {
             int saved = File.Exists(file)
-                ? int.Parse(File.ReadAllText(file), NumberStyles.None, CultureInfo.InvariantCulture)
+                ? int.Parse(
+                    File.ReadAllText(file),
+                    NumberStyles.AllowTrailingWhite,
+                    CultureInfo.InvariantCulture)
                 : 0;
             OrderNumbers numbers = new(Math.Max(seconds, saved), file);
             // A folder that is not correct stops the start, and not the run.
             numbers.Reserve();
             return new Checked<OrderNumbers>.Valid(numbers);
         }
-        catch (Exception error) when (IsFileProblem(error) || error is FormatException or OverflowException)
+        catch (Exception error) when (IsProblem(error) || error is FormatException)
         {
             return new Checked<OrderNumbers>.NotValid(ReasonOf(file, error));
         }
@@ -69,15 +73,15 @@ internal sealed class OrderNumbers
 
                 return new Checked<int>.Valid(++_last);
             }
-            catch (Exception error) when (IsFileProblem(error))
+            catch (Exception error) when (IsProblem(error))
             {
                 return new Checked<int>.NotValid(ReasonOf(_file, error));
             }
         }
     }
 
-    private static bool IsFileProblem(Exception error) =>
-        error is IOException or UnauthorizedAccessException;
+    private static bool IsProblem(Exception error) =>
+        error is IOException or UnauthorizedAccessException or OverflowException;
 
     private static string ReasonOf(string file, Exception error) =>
         $"The file {file} cannot keep the order numbers: {error.Message}";
@@ -86,6 +90,11 @@ internal sealed class OrderNumbers
     /// each moment is safe.</summary>
     private void Reserve()
     {
+        if (_reserved > int.MaxValue - _block)
+        {
+            throw new OverflowException("There are no more numbers.");
+        }
+
         int end = _reserved + _block;
         if (_file.Length > 0)
         {

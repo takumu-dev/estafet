@@ -244,7 +244,19 @@ def test_a_different_factory_can_replace_the_one_in_the_scenario(root: Path) -> 
         ("scenarios/one-part.yaml", ("inspection/1", "inspection/2"), "program inspection/2"),
         ("scenarios/one-part.yaml", ("inspection/1", "washing/1"), "has no washing machine"),
         ("scenarios/one-part.yaml", ("parts: { B: 1 }", "parts: { D: 1 }"), "D has no route"),
-        ("scenarios/one-part.yaml", ("name: one-part", "name: ["), "cannot be read"),
+        ("factories/standard.yaml", ("name: arm-2", 'name: "arm-2\\n"'), "not possible in a text"),
+        (
+            "factories/standard.yaml",
+            ("inspection:\n", '"inspection\\n":\n'),
+            "not possible in a text",
+        ),
+        (
+            "factories/standard.yaml",
+            ("arm_move: 17", "arm_move: 1.0e+300"),
+            "$.planned_times.arm_move",
+        ),
+        ("scenarios/one-part.yaml", ("1: 20", "1: 1.0e+300"), "1e+300 is greater than the maximum"),
+        ("scenarios/one-part.yaml", ("1: 20", "99999999999: 20"), "99999999999"),
     ],
 )
 def test_a_wrong_file_stops_the_start_with_the_reason(
@@ -260,6 +272,37 @@ def test_a_wrong_file_stops_the_start_with_the_reason(
 
     assert problem in capsys.readouterr().err
     assert not (root / "run").exists()
+
+
+def test_a_file_that_is_not_yaml_stops_the_start_with_one_sentence(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (root / "scenarios/one-part.yaml").write_text("version: 1\nname: [one: }\n", encoding="utf-8")
+
+    assert _launch(root) == 1
+
+    (error,) = capsys.readouterr().err.splitlines()
+    assert error.startswith("one-part.yaml cannot be read: Line 2: ")
+
+
+def test_a_file_that_is_not_utf_8_stops_the_start_with_the_reason(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (root / "scenarios/one-part.yaml").write_bytes(b"name: caf\xe9\n")
+
+    assert _launch(root) == 1
+
+    assert capsys.readouterr().err.startswith("one-part.yaml cannot be read: ")
+
+
+def test_a_whole_number_can_have_a_decimal_point(root: Path) -> None:
+    _change(root / "factories/standard.yaml", "count: 6", "count: 6.0")
+    _change(root / "scenarios/three-shapes.yaml", "{ A: 1, B: 1, C: 1 }", "{ A: 1.0, B: 0, C: 1 }")
+    _add_problems(root, "[{ part: A1, step: 1.0, extra_seconds: 300.0 }]")
+
+    assert _launch(root, "three-shapes") == 0
+
+    assert [part.name for part in _run(root).parts] == ["A1", "C1"]
 
 
 @pytest.mark.parametrize(
@@ -440,7 +483,8 @@ def test_only_the_world_gets_the_planned_problems(root: Path) -> None:
         ),
         ("[{ part: A1, step: 1 }]", "three-shapes.yaml, $.problems[0]"),
         ("[{ part: A1, step: 1, extra_seconds: -5 }]", "$.problems[0].extra_seconds"),
-        ("[{ part: A1, step: 1, step: 2 }]", "The name 'step' is there two times."),
+        ("[{ part: A1, step: 1, extra_seconds: 1.0e+300 }]", "$.problems[0].extra_seconds"),
+        ("[{ part: A1, step: 1, step: 2 }]", "the name 'step' is there two times."),
         (
             "[{ part: A1, step: 1, extra_seconds: .nan }]",
             "three-shapes.yaml, $.problems[0].extra_seconds: nan is not a finite number",

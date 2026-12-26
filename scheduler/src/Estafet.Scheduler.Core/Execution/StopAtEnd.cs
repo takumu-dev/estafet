@@ -12,7 +12,9 @@ internal sealed class StopAtEnd(IHostApplicationLifetime lifetime) : IRunObserve
         if (runEvent is RunEnded end)
         {
             ExitCode = end.Outcome is RunOutcome.Done ? 0 : 1;
-            lifetime.StopApplication();
+            // A short run on a fast clock can end before the web page is ready. A stop during the start
+            // would be an error, so this waits until the start is complete.
+            _ = lifetime.ApplicationStarted.Register(lifetime.StopApplication);
         }
     }
 }
