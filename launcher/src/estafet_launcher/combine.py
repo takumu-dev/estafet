@@ -6,7 +6,15 @@ from dataclasses import dataclass
 
 from estafet_common.run_file import Arm, Machine, Part, Place, Program, RunFile, Step
 
-from estafet_launcher.input_files import AreaEntry, Factory, FileProblems, PlacesEntry, Scenario
+from estafet_launcher.input_files import (
+    AreaEntry,
+    ArmEntry,
+    Factory,
+    FileProblems,
+    MachineEntry,
+    PlacesEntry,
+    Scenario,
+)
 
 # The height of all surfaces where parts stand.
 SURFACE_HEIGHT = 0.45
@@ -14,6 +22,11 @@ SURFACE_HEIGHT = 0.45
 PLACE_DISTANCE = 0.15
 # The Compose file and the 3D world use these names for other things.
 _RESERVED_NAMES = {"floor", "scheduler", "window", "world", "world-clock", "world-link"}
+
+# The start command builds these programs. Each one simulates the devices for one plugin of the
+# scheduler, and has the name of this plugin.
+_SIMULATED_ARMS = {"arm-grpc"}
+_SIMULATED_MACHINES = {"inspection"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,9 +75,36 @@ def _places(name: str, area: AreaEntry) -> list[Place]:
     return places
 
 
+def _arm(area: str, entry: ArmEntry) -> Arm:
+    return Arm(
+        name=entry.name,
+        area=area,
+        plugin=entry.plugin,
+        vendor=entry.vendor,
+        model=entry.model,
+        address=entry.address,
+        settings=entry.settings,
+        x=entry.position[0],
+        y=entry.position[1],
+    )
+
+
+def _machine(area: str, entry: MachineEntry) -> Machine:
+    return Machine(
+        name=entry.name,
+        area=area,
+        plugin=entry.plugin,
+        vendor=entry.vendor,
+        model=entry.model,
+        address=entry.address,
+        settings=entry.settings,
+        type=entry.type,
+    )
+
+
 def _step(text: str) -> Step:
-    # The schema of the scenario file permits only this machine type.
-    return Step("inspection", int(text.removeprefix("inspection/")))
+    machine_type, number = text.split("/")
+    return Step(machine_type, int(number))
 
 
 def _parts(scenario: Scenario, places: list[Place]) -> list[Part] | FileProblems:
@@ -112,10 +152,20 @@ def _problems(factory: Factory, scenario: Scenario, run: RunFile) -> list[str]:
     )
     problems = [f"The name {name} is not unique." for name, count in names.items() if count > 1]
     problems += [f"The name {name} is reserved." for name in sorted(_RESERVED_NAMES & set(names))]
+    problems += [
+        f"{device.name}: The start command has no simulated {kind} for the plugin {device.plugin}."
+        for kind, devices, known in (
+            ("arm", run.arms, _SIMULATED_ARMS),
+            ("machine", run.machines, _SIMULATED_MACHINES),
+        )
+        for device in devices
+        if device.plugin not in known
+    ]
     programs = {(program.machine_type, program.number) for program in run.programs}
     machine_types = {machine.type for machine in run.machines}
     for step in sorted(
-        {step for part in run.parts for step in part.steps}, key=lambda step: step.program
+        {step for part in run.parts for step in part.steps},
+        key=lambda step: (step.machine_type, step.program),
     ):
         if (step.machine_type, step.program) not in programs:
             problems.append(
@@ -142,12 +192,9 @@ def combine(label: RunLabel, factory: Factory, scenario: Scenario) -> RunFile | 
         factory=factory.name,
         scenario=scenario.name,
         planned_arm_move=factory.planned_times.arm_move,
-        arms=tuple(
-            Arm(area.arm.name, name, area.arm.api, *area.arm.position)
-            for name, area in factory.areas.items()
-        ),
+        arms=tuple(_arm(name, area.arm) for name, area in factory.areas.items()),
         machines=tuple(
-            Machine(machine.name, name, machine.type)
+            _machine(name, machine)
             for name, area in factory.areas.items()
             for machine in area.machines
         ),

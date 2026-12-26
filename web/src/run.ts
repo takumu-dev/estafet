@@ -44,6 +44,8 @@ export const runQuery = /* GraphQL */ `
       }
       devices {
         name
+        vendor
+        model
         state
       }
     }
@@ -92,7 +94,14 @@ export const runSchema = z.object({
   plans: z.array(z.object({ number: z.int(), reason: z.string(), madeAt: z.number() })),
   steps: z.array(stepSchema),
   parts: z.array(z.object({ name: z.string(), type: z.string(), place: z.string() })),
-  devices: z.array(z.object({ name: z.string(), state: z.enum(deviceStates) })),
+  devices: z.array(
+    z.object({
+      name: z.string(),
+      vendor: z.string(),
+      model: z.string(),
+      state: z.enum(deviceStates),
+    }),
+  ),
 });
 
 export type Run = z.infer<typeof runSchema>;

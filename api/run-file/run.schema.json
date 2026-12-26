@@ -51,11 +51,21 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "area", "api", "x", "y"],
+        "required": ["name", "area", "plugin", "vendor", "model", "address", "settings", "x", "y"],
         "properties": {
           "name": { "type": "string" },
           "area": { "type": "string" },
-          "api": { "enum": ["grpc"] },
+          "plugin": { "type": "string" },
+          "vendor": { "type": "string" },
+          "model": { "type": "string" },
+          "address": {
+            "description": "Only the plugin of the scheduler reads this text.",
+            "type": "string"
+          },
+          "settings": {
+            "description": "The settings of the plugin. The object is empty when the factory file has none.",
+            "type": "object"
+          },
           "x": { "type": "number" },
           "y": { "type": "number" }
         }
@@ -66,11 +76,22 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "area", "type"],
+        "required": ["name", "area", "type", "plugin", "vendor", "model", "address", "settings"],
         "properties": {
           "name": { "type": "string" },
           "area": { "type": "string" },
-          "type": { "enum": ["inspection"] }
+          "type": { "type": "string" },
+          "plugin": { "type": "string" },
+          "vendor": { "type": "string" },
+          "model": { "type": "string" },
+          "address": {
+            "description": "Only the plugin of the scheduler reads this text.",
+            "type": "string"
+          },
+          "settings": {
+            "description": "The settings of the plugin. The object is empty when the factory file has none.",
+            "type": "object"
+          }
         }
       }
     },
@@ -102,7 +123,7 @@
         "additionalProperties": false,
         "required": ["machine_type", "number", "duration"],
         "properties": {
-          "machine_type": { "enum": ["inspection"] },
+          "machine_type": { "type": "string" },
           "number": { "type": "integer", "minimum": 1 },
           "duration": { "type": "number", "exclusiveMinimum": 0 }
         }
@@ -143,7 +164,7 @@
               "additionalProperties": false,
               "required": ["machine_type", "program"],
               "properties": {
-                "machine_type": { "enum": ["inspection"] },
+                "machine_type": { "type": "string" },
                 "program": { "type": "integer", "minimum": 1 }
               }
             }

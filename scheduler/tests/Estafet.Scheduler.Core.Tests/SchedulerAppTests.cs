@@ -1,0 +1,439 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Estafet.Scheduler.Devices;
+using Estafet.Scheduler.Execution;
+using Estafet.Scheduler.Plugins;
+using Estafet.Scheduler.Plugins.Testing;
+using Estafet.Scheduler.Runs;
+using HotChocolate.Execution;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Estafet.Scheduler.Tests;
+
+/// <summary>The full scheduler with devices of the test, and no other program.</summary>
+public sealed class SchedulerAppTests : IAsyncDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("estafet-").FullName;
+    private readonly RunClock _clock = new();
+    private readonly EventRecorder _recorder = new();
+    private readonly FakeTimeProvider _realTime = new();
+    private readonly TaskCompletionSource<string> _lostClock = new();
+    private readonly FakeDevice _arm;
+    private readonly FakeDevice _machine;
+    private readonly DeviceSet _devices;
+    private WebApplication? _app;
+
+    public SchedulerAppTests()
+    {
+        JumpingClock workTime = new();
+        _arm = new FakeDevice("arm-2", workTime);
+        _machine = new FakeDevice("inspection-1", workTime);
+        _devices = new DeviceSet(
+            new Dictionary<string, IArm> { [_arm.Name] = _arm },
+            new Dictionary<string, IMachine> { [_machine.Name] = _machine });
+    }
+
+    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_app is not null)
+        {
+            await _app.DisposeAsync();
+        }
+
+        await _devices.DisposeAsync();
+        await _arm.DisposeAsync();
+        await _machine.DisposeAsync();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    [Fact]
+    public async Task A_run_starts_by_itself_and_ends_when_the_part_is_back()
+    {
+        HttpClient page = await StartAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+
+        RunEnded end = await _recorder.WaitForAsync<RunEnded>();
+
+        Assert.IsType<RunOutcome.Done>(end.Outcome);
+        JsonElement run = await QueryAsync(
+            page,
+            """
+            { run {
+              state startedAt error { reason }
+              steps { state planned { device from to program start end } }
+              parts { name place }
+              devices { name vendor model state }
+            } }
+            """);
+        Assert.Equal(
+            """
+            {"run":{"state":"DONE","startedAt":1,"error":null,"steps":[
+            {"state":"DONE","planned":{"device":"arm-2","from":"waiting-1","to":"inspection-1",
+            "program":null,"start":1,"end":18}},
+            {"state":"DONE","planned":{"device":"inspection-1","from":null,"to":null,
+            "program":1,"start":18,"end":38}},
+            {"state":"DONE","planned":{"device":"arm-2","from":"inspection-1","to":"waiting-1",
+            "program":null,"start":38,"end":55}}],
+            "parts":[{"name":"B1","place":"waiting-1"}],
+            "devices":[{"name":"arm-2","vendor":"Acme","model":"Arm 1","state":"READY"},
+            {"name":"inspection-1","vendor":"Acme","model":"Eye 1","state":"READY"}]}}
+            """.ReplaceLineEndings(""),
+            run.GetRawText());
+    }
+
+    /// <summary>An address with an error looks the same as a device that is off.</summary>
+    [Fact]
+    public async Task A_device_without_an_answer_gives_one_warning_and_the_run_waits_for_it()
+    {
+        TaskCompletionSource ready = new();
+        _arm.Ready = ready.Task;
+        _ = await StartAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<DeviceReady>();
+
+        _realTime.Advance(TimeSpan.FromSeconds(29));
+        await Task.Delay(50, Cancellation);
+        Assert.Empty(_recorder.Events.OfType<DeviceSilent>());
+        _realTime.Advance(TimeSpan.FromSeconds(1));
+        DeviceSilent warning = await _recorder.WaitForAsync<DeviceSilent>();
+        _realTime.Advance(TimeSpan.FromMinutes(10));
+        await Task.Delay(50, Cancellation);
+        Assert.Empty(_recorder.Events.OfType<PlanMade>());
+        ready.SetResult();
+        _ = await _recorder.WaitForAsync<RunEnded>();
+
+        Assert.Equal(("arm-2", "http://arm-2"), (warning.Device, warning.Address));
+        _ = Assert.Single(_recorder.Events.OfType<DeviceSilent>());
+    }
+
+    [Fact]
+    public async Task The_page_shows_the_active_step_while_it_runs()
+    {
+        _arm.HoldOrders();
+        HttpClient page = await StartAsync();
+        Assert.Equal("WAITING", (await QueryAsync(page, "{ run { state } }"))
+            .GetProperty("run").GetProperty("state").GetString());
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<OrderReported>();
+
+        JsonElement run = (await QueryAsync(
+            page,
+            "{ run { state steps { state } parts { place } devices { state } } }"))
+            .GetProperty("run");
+
+        Assert.Equal(
+            """
+            {"state":"RUNNING","steps":[{"state":"RUNNING"},{"state":"PLANNED"},{"state":"PLANNED"}],
+            "parts":[{"place":"arm-2"}],"devices":[{"state":"BUSY"},{"state":"READY"}]}
+            """.ReplaceLineEndings(""),
+            run.GetRawText());
+    }
+
+    [Fact]
+    public async Task The_page_gets_an_event_for_each_change()
+    {
+        _arm.HoldOrders();
+        HttpClient page = await StartAsync();
+        using StreamReader lines = await OpenEventsAsync(page);
+
+        // The run starts only after the page is connected, so the page must get all events.
+        Assert.Equal("CONNECTED", await NextEventAsync(lines));
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        List<string> events = [];
+        while (events.LastOrDefault() != "RUN_ENDED")
+        {
+            events.Add(await NextEventAsync(lines));
+            if (events[^1] == "STEP_STARTED 1")
+            {
+                _arm.Permit();
+            }
+        }
+
+        Assert.Equal(
+            [
+                "DEVICE_READY", "DEVICE_READY", "NEW_PLAN", "RUN_STARTED",
+                "STEP_STARTED 1", "STEP_ENDED 1",
+                "STEP_STARTED 2", "STEP_ENDED 2",
+                "STEP_STARTED 3", "STEP_ENDED 3",
+                "RUN_ENDED",
+            ],
+            events);
+    }
+
+    [Fact]
+    public async Task An_open_page_does_not_delay_the_stop()
+    {
+        _arm.HoldOrders();
+        HttpClient page = await StartAsync();
+        using StreamReader lines = await OpenEventsAsync(page);
+        Assert.Equal("CONNECTED", await NextEventAsync(lines));
+
+        Task stop = App.StopAsync(Cancellation);
+
+        _ = await Assert.ThrowsAsync<EndOfStreamException>(() => NextEventAsync(lines));
+        _arm.Permit();
+        await stop;
+    }
+
+    [Fact]
+    public async Task A_failed_order_ends_the_run_and_the_page_shows_the_device_and_the_reason()
+    {
+        _machine.End = OrderReport.Failed("The part B1 is not in the machine.");
+        HttpClient page = await StartAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<RunEnded>();
+
+        JsonElement run = await QueryAsync(
+            page, "{ run { state error { device reason } steps { state failure } } }");
+
+        Assert.Equal(
+            """
+            {"run":{"state":"FAILED",
+            "error":{"device":"inspection-1","reason":"The part B1 is not in the machine."},
+            "steps":[{"state":"DONE","failure":null},
+            {"state":"FAILED","failure":"The part B1 is not in the machine."},
+            {"state":"PLANNED","failure":null}]}}
+            """.ReplaceLineEndings(""),
+            run.GetRawText());
+        Assert.Equal(["failed|inspection-1|The part B1 is not in the machine."], ReadRows(
+            "SELECT state || '|' || error_device || '|' || error FROM run"));
+    }
+
+    [Fact]
+    public async Task The_run_ends_with_an_error_when_the_clock_is_away()
+    {
+        _arm.HoldOrders();
+        _ = await StartAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<StepStarted>();
+
+        _lostClock.SetResult("No connection to the clock.");
+
+        RunEnded end = await _recorder.WaitForAsync<RunEnded>();
+        Assert.Equal(new RunOutcome.Failed("world", "No connection to the clock."), end.Outcome);
+        Assert.Empty(ReadRows("SELECT number FROM device_order WHERE ended_at IS NULL"));
+    }
+
+    [Fact]
+    public async Task A_stop_waits_for_the_active_order_and_saves_the_end_of_the_run()
+    {
+        _arm.HoldOrders();
+        _ = await StartAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<StepStarted>();
+
+        Task stop = App.StopAsync(Cancellation);
+        await Task.Delay(100, Cancellation);
+        Assert.False(stop.IsCompleted);
+        _arm.Permit();
+        await stop;
+
+        Assert.IsType<RunOutcome.Stopped>((await _recorder.WaitForAsync<RunEnded>()).Outcome);
+        Assert.Equal(["stopped"], ReadRows("SELECT state FROM run"));
+        Assert.Equal(["done"], ReadRows("SELECT state FROM device_order"));
+    }
+
+    [Fact]
+    public async Task The_saved_run_has_the_plan_the_orders_and_all_that_is_necessary_to_repeat_it()
+    {
+        _ = await StartAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<RunEnded>();
+
+        Assert.Equal(
+            ["run-7|0.1.0+abc|42|name: standard\n|name: one-part\n|done"],
+            ReadRows(
+                """
+                SELECT concat_ws('|', name, version, seed, factory_file, scenario_file, state)
+                FROM run
+                """));
+        Assert.Equal(["1|First plan|1.0"], ReadRows(
+            "SELECT concat_ws('|', number, reason, made_at) FROM plan"));
+        Assert.Equal(
+            [
+                "1|1|B1|arm-2|waiting-1|inspection-1|1.0|18.0",
+                "1|2|B1|inspection-1|1|18.0|38.0",
+                "1|3|B1|arm-2|inspection-1|waiting-1|38.0|55.0",
+            ],
+            ReadRows(
+                """
+                SELECT concat_ws('|',
+                  plan, number, part, device, from_place, to_place, program, starts_at, ends_at)
+                FROM planned_step ORDER BY number
+                """));
+        Assert.Equal(
+            ["1|1|done|10.0", "2|2|done|20.0", "3|3|done|30.0"],
+            ReadRows(
+                """
+                SELECT concat_ws('|', number, step, state, ended_at) FROM device_order
+                ORDER BY number
+                """));
+        Assert.Equal(
+            ["1|running|0.0", "1|done|0.0|10.0", "2|running|10.0"],
+            ReadRows(
+                """
+                SELECT concat_ws('|', device_order, state, accepted_at, ended_at)
+                FROM order_report ORDER BY id LIMIT 3
+                """));
+    }
+
+    [Fact]
+    public async Task One_plan_can_be_read_by_its_number()
+    {
+        HttpClient page = await StartAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<RunEnded>();
+
+        JsonElement plans = await QueryAsync(
+            page, "{ first: plan(number: 1) { reason } other: plan(number: 9) { reason } }");
+
+        Assert.Equal(
+            """{"first":{"reason":"First plan"},"other":null}""", plans.GetRawText());
+    }
+
+    [Fact]
+    public async Task The_schema_is_the_one_in_the_api_folder()
+    {
+        ServiceCollection services = new();
+        _ = SchedulerApp.AddGraphQL(services);
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        IRequestExecutor executor = await provider.GetRequestExecutorAsync(
+            cancellationToken: Cancellation);
+
+        string schema = executor.Schema.ToString();
+
+        // This variable updates the file after a change of the API.
+        if (Environment.GetEnvironmentVariable("UPDATE_SCHEMA") is string path)
+        {
+            await File.WriteAllTextAsync(path, schema + "\n", Cancellation);
+            return;
+        }
+
+        string file = await File.ReadAllTextAsync(
+            Path.Combine(AppContext.BaseDirectory, "schema.graphql"), Cancellation);
+        Assert.Equal(file.Trim(), schema.Trim());
+    }
+
+    [Fact]
+    public async Task A_request_that_is_too_deep_is_an_error()
+    {
+        HttpClient page = await StartAsync();
+
+        using HttpResponseMessage response = await page.PostAsJsonAsync(
+            "/graphql",
+            // Only a question about the schema can be so deep.
+            new { query = "{ __schema { types { fields { type { fields { type { name } } } } } } }" },
+            Cancellation);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(
+            "depth",
+            await response.Content.ReadAsStringAsync(Cancellation),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_page_with_a_foreign_host_name_gets_nothing()
+    {
+        HttpClient page = await StartAsync();
+        using HttpRequestMessage request = new(HttpMethod.Post, "/graphql")
+        {
+            Content = JsonContent.Create(new { query = "{ run { state } }" }),
+        };
+        request.Headers.Host = "attacker.example";
+
+        using HttpResponseMessage response = await page.SendAsync(request, Cancellation);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    private WebApplication App => _app ?? throw new InvalidOperationException("Not started.");
+
+    private async Task<HttpClient> StartAsync()
+    {
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
+        _ = builder.WebHost.UseTestServer();
+        _ = builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AllowedHosts"] = "localhost",
+            ["History"] = _folder,
+            ["ReadyFile"] = Path.Combine(_folder, "ready"),
+        });
+        _ = builder.Services.AddSingleton<FollowClock>(
+            cancellation => _lostClock.Task.WaitAsync(cancellation));
+        _ = builder.Services.AddSingleton<TimeProvider>(_realTime);
+        SchedulerApp.AddModules(builder, Example.Run(), _clock, _devices);
+        // The recorder is the last one, so all modules know an event when a test sees it.
+        _ = builder.Services.AddSingleton<IRunObserver>(_recorder);
+        _app = SchedulerApp.Build(builder);
+        await _app.StartAsync(Cancellation);
+        Assert.True(File.Exists(Path.Combine(_folder, "ready")));
+        return _app.GetTestClient();
+    }
+
+    private static async Task<JsonElement> QueryAsync(HttpClient page, string query)
+    {
+        using HttpResponseMessage response =
+            await page.PostAsJsonAsync("/graphql", new { query }, Cancellation);
+        JsonElement answer = await response.Content.ReadFromJsonAsync<JsonElement>(Cancellation);
+        Assert.True(answer.TryGetProperty("data", out JsonElement data), answer.GetRawText());
+        return data;
+    }
+
+    private static async Task<StreamReader> OpenEventsAsync(HttpClient page)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Post, "/graphql")
+        {
+            Content = JsonContent.Create(
+                new { query = "subscription { runEvents { kind step } }" }),
+        };
+        request.Headers.Accept.ParseAdd("text/event-stream");
+        HttpResponseMessage response = await page.SendAsync(
+            request, HttpCompletionOption.ResponseHeadersRead, Cancellation);
+        return new StreamReader(await response.Content.ReadAsStreamAsync(Cancellation));
+    }
+
+    /// <summary>Returns the kind of the next event, and the number of its step.</summary>
+    private static async Task<string> NextEventAsync(StreamReader lines)
+    {
+        while (true)
+        {
+            string line = await lines.ReadLineAsync(Cancellation)
+                ?? throw new EndOfStreamException();
+            if (line.StartsWith("data: {", StringComparison.Ordinal))
+            {
+                JsonElement runEvent = JsonDocument.Parse(line["data: ".Length..]).RootElement
+                    .GetProperty("data").GetProperty("runEvents");
+                return $"{runEvent.GetProperty("kind")} {runEvent.GetProperty("step")}".Trim();
+            }
+        }
+    }
+
+    /// <summary>Reads the first column of the saved run.</summary>
+    private List<string> ReadRows(string constantQuery)
+    {
+        using SqliteConnection connection = new(
+            $"Data Source={Path.Combine(_folder, "run-7.sqlite")};Mode=ReadOnly;Pooling=False");
+        connection.Open();
+        using SqliteCommand command = connection.CreateCommand();
+#pragma warning disable CA2100 // Each test gives a constant text.
+        command.CommandText = constantQuery;
+#pragma warning restore CA2100
+        using SqliteDataReader reader = command.ExecuteReader();
+        List<string> rows = [];
+        while (reader.Read())
+        {
+            rows.Add(reader.GetString(0));
+        }
+
+        return rows;
+    }
+}

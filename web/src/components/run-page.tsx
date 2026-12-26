@@ -76,7 +76,12 @@ export function RunPage({ run, isConnected }: { run: Run; isConnected: boolean }
           <dl>
             {run.devices.map((device) => (
               <div key={device.name}>
-                <dt>{device.name}</dt>
+                <dt>
+                  {device.name}{" "}
+                  <span className="quiet">
+                    {device.vendor} {device.model}
+                  </span>
+                </dt>
                 <dd>
                   <StateMark state={device.state} text={deviceStateText[device.state]} />
                 </dd>

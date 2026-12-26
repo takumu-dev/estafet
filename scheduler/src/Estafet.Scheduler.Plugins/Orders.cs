@@ -1,0 +1,64 @@
+namespace Estafet.Scheduler.Plugins;
+
+/// <summary>Move a part from one place to another.</summary>
+/// <param name="Number">A positive number that is unique in a run.</param>
+/// <param name="Part">The name of the part.</param>
+/// <param name="From">The place where the part is.</param>
+/// <param name="To">The place where the part must go.</param>
+public sealed record MoveOrder(int Number, string Part, string From, string To);
+
+/// <summary>Process the part that is in the machine.</summary>
+/// <param name="Number">A positive number that is unique in a run.</param>
+/// <param name="Part">The name of the part.</param>
+/// <param name="Program">The number of the process program.</param>
+public sealed record ProcessOrder(int Number, string Part, int Program);
+
+/// <summary>The states of an order. Each plugin translates the words of its API into these.</summary>
+public enum OrderState
+{
+    /// <summary>The device has the order, and did not start.</summary>
+    Accepted,
+
+    /// <summary>The device does the order.</summary>
+    Running,
+
+    /// <summary>The order ended as planned. This is a last state.</summary>
+    Done,
+
+    /// <summary>The order ended with a problem, or the device refused it. This is a last state.
+    /// </summary>
+    Failed,
+}
+
+/// <summary>What an inspection found.</summary>
+public enum PartResult
+{
+    /// <summary>The part is good.</summary>
+    Accepted,
+
+    /// <summary>The part is not good.</summary>
+    Rejected,
+}
+
+/// <summary>The state of an order at one time. All times are times of the clock of the run.</summary>
+/// <param name="State">The state in the words that are the same for all devices.</param>
+/// <param name="AcceptedAt">When the device accepted the order. A refused order has no time.</param>
+/// <param name="EndedAt">When the order became done or failed.</param>
+/// <param name="Detail">What the device does now, in its own words.</param>
+/// <param name="Failure">Why the order failed.</param>
+/// <param name="Result">What an inspection found.</param>
+public sealed record OrderReport(
+    OrderState State,
+    TimeSpan? AcceptedAt = null,
+    TimeSpan? EndedAt = null,
+    string? Detail = null,
+    string? Failure = null,
+    PartResult? Result = null)
+{
+    /// <summary>The order has no more states after this one.</summary>
+    public bool IsFinal => State is OrderState.Done or OrderState.Failed;
+
+    /// <summary>Makes the report of an order that failed.</summary>
+    /// <param name="reason">Why the order failed.</param>
+    public static OrderReport Failed(string reason) => new(OrderState.Failed, Failure: reason);
+}

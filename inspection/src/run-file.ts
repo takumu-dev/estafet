@@ -44,12 +44,13 @@ export function readSettings(text: string, machine: string): RunSettings {
     return { kind: "not_valid", message: z.prettifyError(file.error) };
   }
   const { run, machines, programs } = file.data;
-  if (!machines.some(({ name, type }) => name === machine && type === "inspection")) {
-    return { kind: "not_valid", message: `The run has no inspection machine ${machine}.` };
+  const type = machines.find(({ name }) => name === machine)?.type;
+  if (type === undefined) {
+    return { kind: "not_valid", message: `The run has no machine ${machine}.` };
   }
   const durations = new Map(
     programs
-      .filter(({ machine_type }) => machine_type === "inspection")
+      .filter(({ machine_type }) => machine_type === type)
       .map(({ number, duration }) => [number, duration]),
   );
   return { kind: "settings", run, durations };

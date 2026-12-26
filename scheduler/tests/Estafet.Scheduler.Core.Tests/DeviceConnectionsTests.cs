@@ -1,0 +1,153 @@
+using System.Text.Json;
+using Estafet.Scheduler.Devices;
+using Estafet.Scheduler.Execution;
+using Estafet.Scheduler.Planning;
+using Estafet.Scheduler.Plugins;
+using Estafet.Scheduler.Plugins.Testing;
+using Estafet.Scheduler.Runs;
+
+namespace Estafet.Scheduler.Tests;
+
+public sealed class DeviceConnectionsTests
+{
+    private readonly JumpingClock _clock = new();
+    private readonly FakeArmPlugin _arms = new();
+    private readonly FakeMachinePlugin _machines = new();
+
+    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Each_device_comes_from_the_plugin_in_the_factory_file()
+    {
+        await using DeviceSet devices = await ConnectAsync(Example.Run());
+
+        Assert.Same(Assert.Single(_arms.Devices), devices.Arms["arm-2"]);
+        Assert.Same(Assert.Single(_machines.Devices), devices.Machines["inspection-1"]);
+    }
+
+    [Fact]
+    public async Task The_plugin_gets_the_address_and_the_settings_without_a_change()
+    {
+        RunFile run = Example.Run();
+        run = run with
+        {
+            Machines =
+            [
+                run.Machines[0] with
+                {
+                    Model = "Eye 1 Pro",
+                    Address = "/dev/ttyUSB0 at 9600",
+                    Settings = JsonDocument.Parse("""{"color": "blue"}""").RootElement,
+                },
+            ],
+        };
+
+        await using DeviceSet devices = await ConnectAsync(run);
+
+        DeviceEntry entry = Assert.Single(_machines.Entries);
+        Assert.Equal(
+            ("inspection-1", new DeviceProduct("Acme", "Eye 1 Pro"), "/dev/ttyUSB0 at 9600"),
+            (entry.Name, entry.Product, entry.Address));
+        Assert.Equal("""{"color": "blue"}""", entry.Settings.GetRawText());
+    }
+
+    [Fact]
+    public async Task A_new_machine_type_needs_only_a_plugin()
+    {
+        FakeMachinePlugin washers = new("test-washer", model: "Wash 1");
+        RunFile run = Example.Run();
+        run = run with
+        {
+            Machines =
+            [
+                run.Machines[0] with
+                {
+                    Type = "washing", Plugin = "test-washer", Model = "Wash 1",
+                },
+            ],
+            Programs = [new ProcessProgram("washing", 4, TimeSpan.FromSeconds(60))],
+            Parts = [run.Parts[0] with { Steps = [new RouteStep("washing", 4)] }],
+        };
+        await using DeviceSet devices = await ConnectAsync(run, washers);
+        Plan plan = new(1, "First plan", TimeSpan.Zero, Assert.IsType<PlanningResult.Found>(
+            SequencePlanner.MakePlan(run, TimeSpan.Zero)).Steps);
+
+        RunOutcome outcome = await new Executor(devices, _clock, new RunEventPublisher([]))
+            .ExecuteAsync(plan, Cancellation, Cancellation);
+
+        Assert.IsType<RunOutcome.Done>(outcome);
+        Assert.Equal(
+            new ProcessOrder(2, "B1", 4), Assert.Single(Assert.Single(washers.Devices).Orders));
+    }
+
+    [Fact]
+    public async Task An_unknown_plugin_is_refused_with_the_names_of_the_correct_ones()
+    {
+        RunFile run = Example.Run();
+
+        string reason = await FailAsync(
+            run with { Arms = [run.Arms[0] with { Plugin = "magic" }] });
+
+        Assert.Equal(
+            "arm-2: There is no plugin magic for an arm, only test-arm.",
+            reason);
+    }
+
+    [Fact]
+    public async Task An_arm_cannot_use_the_plugin_of_a_machine()
+    {
+        RunFile run = Example.Run();
+
+        string reason = await FailAsync(
+            run with { Arms = [run.Arms[0] with { Plugin = "test-machine" }] });
+
+        Assert.Equal(
+            "arm-2: There is no plugin test-machine for an arm, only test-arm.",
+            reason);
+    }
+
+    [Theory]
+    [InlineData("Acme", "Eye 9")]
+    [InlineData("Other", "Eye 1")]
+    public async Task A_product_that_the_plugin_does_not_know_is_refused(
+        string vendor, string model)
+    {
+        RunFile run = Example.Run();
+
+        string reason = await FailAsync(
+            run with { Machines = [run.Machines[0] with { Vendor = vendor, Model = model }] });
+
+        Assert.Equal(
+            $"inspection-1: The plugin test-machine does not support the product {vendor} {model}, "
+            + "only Acme Eye 1, Acme Eye 1 Pro.",
+            reason);
+        Assert.Empty(_machines.Entries);
+    }
+
+    [Fact]
+    public async Task The_user_sees_all_problems_at_one_time_and_all_connections_are_closed()
+    {
+        RunFile run = Example.Run();
+        _machines.Problem = "The address is empty.";
+
+        string reason = await FailAsync(
+            run with { Arms = [run.Arms[0], run.Arms[0] with { Name = "arm-3", Plugin = "magic" }] });
+
+        Assert.Equal(
+            "arm-3: There is no plugin magic for an arm, only test-arm. "
+            + "inspection-1: The address is empty.",
+            reason);
+        Assert.True(Assert.Single(_arms.Devices).IsClosed, "The connection to arm-2 is open.");
+    }
+
+    private Task<Checked<DeviceSet>> TryAsync(RunFile run, params IDevicePlugin[] more) =>
+        new DeviceConnections(
+            [_arms, _machines, .. more], new PluginServices(_clock, TimeProvider.System))
+            .ConnectAsync(run);
+
+    private async Task<DeviceSet> ConnectAsync(RunFile run, params IDevicePlugin[] more) =>
+        Assert.IsType<Checked<DeviceSet>.Valid>(await TryAsync(run, more)).Value;
+
+    private async Task<string> FailAsync(RunFile run) =>
+        Assert.IsType<Checked<DeviceSet>.NotValid>(await TryAsync(run)).Reason;
+}

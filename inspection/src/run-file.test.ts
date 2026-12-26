@@ -14,8 +14,16 @@ test("the times of the inspection programs come from the run file", () => {
   });
 });
 
+test("the machine can have an other type, and then has the programs of this type", () => {
+  const text = example
+    .replaceAll('"inspection"', '"quality-check"')
+    .replace('"programs": [', '$&{ "machine_type": "wash", "number": 2, "duration": 60 }, ');
+
+  expect(readSettings(text, "inspection-1")).toMatchObject({ durations: new Map([[1, 20]]) });
+});
+
 test.each([
-  [example, "wash-1", "The run has no inspection machine wash-1."],
+  [example, "wash-1", "The run has no machine wash-1."],
   ["{", "inspection-1", "The run file is not JSON"],
   ['{"run": "a"}', "inspection-1", "machines"],
 ])("a run file that cannot be used gives the reason", (text, machine, reason) => {

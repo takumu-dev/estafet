@@ -38,7 +38,8 @@ The five SOLID principles apply to all code:
 - **One reason to change.** A module or class has one task. For example, the
   planner makes plans, and it does not send orders.
 - **Open for new parts, closed for changes.** A new type of device is a new
-  adapter. It does not change the planner, the executor or the other adapters.
+  plugin of the scheduler. It does not change the planner, the executor or the
+  other plugins.
 - **Each implementation keeps the promise of its interface.** Code that uses an
   interface operates with each implementation of it, also with the one of a
   test. It does not ask which one it has.
@@ -56,9 +57,17 @@ of a test counts.
 - **Ports and adapters.** The logic of a program does not know the protocol or
   the simulator. An adapter translates between the two, and only the start of
   the program selects the adapter.
+- **Device plugins.** The adapters of the scheduler for the devices are plugins,
+  and each one is a separate project. A plugin uses only the interface project
+  `Estafet.Scheduler.Plugins`, and for gRPC also the common rules for connections
+  in `Estafet.Scheduler.GrpcConnections`. The core uses no plugin. Only
+  the plugin reads the address and the settings of its device. A plugin does not
+  know if the device is real or simulated.
 - **Contract tests.** A test compares each program with the definition of its
   API in `api/`, and with the common rules for devices. Both sides of an API have
-  such a test.
+  such a test. The common rules for plugins are in
+  `Estafet.Scheduler.Plugins.Testing`, and each plugin has a test class that
+  inherits them.
 - **Explicit states.** An order, a step and a run have a fixed list of states and
   permitted changes. The code refuses all other changes.
 - **Safe repeats.** Each order has a number. The same order with the same number

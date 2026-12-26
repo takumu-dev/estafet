@@ -40,8 +40,15 @@ dotnet_diagnostic.IDE1006.severity = error
 dotnet_diagnostic.CA2007.severity = none
 # This rule asks for a class in place of an interface, only for speed.
 dotnet_diagnostic.CA1859.severity = none
+# The cases of a result are types inside the type of the result, so that the reader sees all of them.
+dotnet_diagnostic.CA1034.severity = none
+# The types show if a value can be null, and the build checks this in all code of the repository.
+dotnet_diagnostic.CA1062.severity = none
 
 # A test name is a sentence with underscores: The_version_is_the_version_of_the_product.
+[scheduler/src/Estafet.Scheduler.Plugins.Testing/*.cs]
+dotnet_diagnostic.CA1707.severity = none
+
 [**/tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
 # xUnit finds only public test classes.
@@ -50,6 +57,5 @@ dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.CA5394.severity = none
 
 # The GraphQL library uses only public types. The descriptions of the schema document them.
-[scheduler/src/Estafet.Scheduler/WebApi/{Messages,GraphQLRoots}.cs]
-dotnet_diagnostic.CA1515.severity = none
+[scheduler/src/Estafet.Scheduler.Core/WebApi/{Messages,GraphQLRoots}.cs]
 dotnet_diagnostic.CS1591.severity = none

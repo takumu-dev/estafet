@@ -14,7 +14,17 @@ from estafet_common.run_file import Arm, Place
 
 SURFACE = 0.45
 HEIGHT = 0.08
-ARM = Arm("arm-2", "inspection", "grpc", x=4.0, y=0.0)
+ARM = Arm(
+    name="arm-2",
+    area="inspection",
+    plugin="arm-grpc",
+    vendor="Ostrimek",
+    model="T6",
+    address="http://arm-2:50051",
+    settings={},
+    x=4.0,
+    y=0.0,
+)
 PLACES = {
     "waiting-1": Place("waiting-1", "inspection", "waiting", 4.0, 0.55, SURFACE, 1.57),
     "waiting-2": Place("waiting-2", "inspection", "waiting", 4.15, 0.55, SURFACE, 1.57),
