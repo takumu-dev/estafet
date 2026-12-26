@@ -1,0 +1,9 @@
+build/
+dist/
+.venv/
+pnpm-lock.yaml
+*.generated.ts
+LICENSE
+**/packages.lock.json
+.clang-format
+.clang-tidy
