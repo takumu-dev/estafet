@@ -11,9 +11,13 @@ public sealed class SchedulerProgramTests : IDisposable
     private readonly FakeArmPlugin _arms = new("arm-grpc", "Ostrimek", "T6");
     private readonly FakeMachinePlugin _machines = new("inspection", "Okulavo", "S2");
     private readonly FakeTimeProvider _realTime = new();
-    private readonly CancellationTokenSource _stop = new();
+    private CancellationTokenSource _stop = new();
+    private int _starts;
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    /// <summary>The history of the last start.</summary>
+    private string History => Path.Combine(_folder, $"history-{_starts}");
 
     private string ReadyFile => Path.Combine(_folder, "ready");
 
@@ -40,20 +44,11 @@ public sealed class SchedulerProgramTests : IDisposable
     [Fact(Timeout = 60_000)]
     public async Task With_the_real_clock_a_run_needs_no_program_but_the_devices()
     {
-        CancellationToken cancellation = TestContext.Current.CancellationToken;
         // A real device was on before the scheduler started.
         _arms.ClockStart = _machines.ClockStart = TimeSpan.FromHours(1);
-        Task<int> program = StartAsync("real");
-        await WaitUntilReadyAsync(program);
 
-        while (ReadRun() is "waiting" or "running")
-        {
-            Assert.False(program.IsCompleted, "The program ended too early.");
-            _realTime.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(5, cancellation);
-        }
+        await CompleteRunAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal("done", ReadRun());
         Assert.Equal("real", Read("SELECT clock FROM run"));
         // Each of the three orders needs 10 seconds on the clock of the run.
         Assert.Equal("3", Read(
@@ -63,7 +58,18 @@ public sealed class SchedulerProgramTests : IDisposable
             SELECT CAST(count(*) AS TEXT) FROM device_order, run
             WHERE device_order.ended_at > run.ended_at
             """));
-        await StopAsync(program);
+    }
+
+    /// <summary>A device does an order number only once, and a real device stays on after a run.
+    /// </summary>
+    [Fact(Timeout = 60_000)]
+    public async Task Devices_that_stay_on_do_all_orders_of_the_next_run_too()
+    {
+        await CompleteRunAsync(TestContext.Current.CancellationToken);
+        await CompleteRunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([2, 2], _arms.Devices.Select(arm => arm.Orders.Count));
+        Assert.Equal([1, 1], _machines.Devices.Select(machine => machine.Orders.Count));
     }
 
     [Fact]
@@ -87,11 +93,33 @@ public sealed class SchedulerProgramTests : IDisposable
         }
     }
 
-    private Task<int> StartAsync(string clock) =>
-        SchedulerProgram.RunAsync(
+    /// <summary>Starts the program, waits until the part is back, and stops the program.</summary>
+    private async Task CompleteRunAsync(CancellationToken cancellation)
+    {
+        Task<int> program = StartAsync("real");
+        await WaitUntilReadyAsync(program);
+        while (ReadRun() is "waiting" or "running")
+        {
+            Assert.False(program.IsCompleted, "The program ended too early.");
+            _realTime.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(5, cancellation);
+        }
+
+        Assert.Equal("done", ReadRun());
+        await StopAsync(program);
+    }
+
+    private Task<int> StartAsync(string clock)
+    {
+        _stop.Dispose();
+        _stop = new();
+        _starts++;
+        _ = Directory.CreateDirectory(History);
+        File.Delete(ReadyFile);
+        return SchedulerProgram.RunAsync(
             [
                 $"--RunFile={Example.RunFilePath}",
-                $"--History={_folder}",
+                $"--History={History}",
                 $"--ReadyFile={ReadyFile}",
                 $"--Clock={clock}",
                 "--urls=http://127.0.0.1:0",
@@ -100,6 +128,7 @@ public sealed class SchedulerProgramTests : IDisposable
             [RealClock.Option],
             _realTime,
             _stop.Token);
+    }
 
     private async Task StopAsync(Task<int> program)
     {
@@ -121,7 +150,7 @@ public sealed class SchedulerProgramTests : IDisposable
     /// <summary>Reads one value of the saved run.</summary>
     private string Read(string constantQuery)
     {
-        string file = Directory.GetFiles(_folder, "*.sqlite").Single();
+        string file = Directory.GetFiles(History, "*.sqlite").Single();
         using SqliteConnection connection = new($"Data Source={file};Mode=ReadOnly;Pooling=False");
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();

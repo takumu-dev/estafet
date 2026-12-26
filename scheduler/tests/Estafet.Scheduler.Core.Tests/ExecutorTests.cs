@@ -3,6 +3,7 @@ using Estafet.Scheduler.Execution;
 using Estafet.Scheduler.Planning;
 using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Plugins.Testing;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Tests;
 
@@ -24,7 +25,7 @@ public sealed class ExecutorTests : IAsyncDisposable
         _devices = new DeviceSet(
             new Dictionary<string, IArm> { ["arm"] = _arm },
             new Dictionary<string, IMachine> { ["machine"] = _machine, ["other"] = _otherMachine });
-        _executor = new Executor(_devices, _clock, true, new RunEventPublisher([_recorder]));
+        _executor = NewExecutor(_devices);
     }
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -68,7 +69,7 @@ public sealed class ExecutorTests : IAsyncDisposable
     public async Task The_times_of_a_device_with_a_different_clock_do_not_get_into_the_run()
     {
         _arm.ClockStart = TimeSpan.FromHours(1);
-        Executor executor = new(_devices, _clock, false, new RunEventPublisher([_recorder]));
+        Executor executor = NewExecutor(_devices, devicesUseClock: false);
 
         _ = await executor.ExecuteAsync(
             PlanOf(Move(1, "B1", "rack", "machine")), Cancellation, Cancellation);
@@ -105,7 +106,7 @@ public sealed class ExecutorTests : IAsyncDisposable
         await using DeviceSet devices = new(
             new Dictionary<string, IArm> { ["arm"] = _arm, ["arm-b"] = secondArm },
             new Dictionary<string, IMachine>());
-        Executor executor = new(devices, _clock, true, new RunEventPublisher([_recorder]));
+        Executor executor = NewExecutor(devices);
         _arm.HoldOrders();
 
         Task<RunOutcome> execution = executor.ExecuteAsync(
@@ -205,6 +206,13 @@ public sealed class ExecutorTests : IAsyncDisposable
 
     private static ProcessStep Process(int number, string part) =>
         new(number, part, "machine", default, default, 1);
+
+    private Executor NewExecutor(DeviceSet devices, bool devicesUseClock = true) => new(
+        devices,
+        _clock,
+        devicesUseClock,
+        new OrderNumbers(new FakeTimeProvider()),
+        new RunEventPublisher([_recorder]));
 
     private static Plan PlanOf(params PlannedStep[] steps) => new(1, "First plan", default, steps);
 

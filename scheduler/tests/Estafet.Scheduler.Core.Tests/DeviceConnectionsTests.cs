@@ -5,6 +5,7 @@ using Estafet.Scheduler.Planning;
 using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Plugins.Testing;
 using Estafet.Scheduler.Runs;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Tests;
 
@@ -72,7 +73,12 @@ public sealed class DeviceConnectionsTests
         Plan plan = new(1, "First plan", TimeSpan.Zero, Assert.IsType<PlanningResult.Found>(
             SequencePlanner.MakePlan(run, TimeSpan.Zero)).Steps);
 
-        RunOutcome outcome = await new Executor(devices, _clock, true, new RunEventPublisher([]))
+        RunOutcome outcome = await new Executor(
+                devices,
+                _clock,
+                devicesUseClock: true,
+                new OrderNumbers(new FakeTimeProvider()),
+                new RunEventPublisher([]))
             .ExecuteAsync(plan, Cancellation, Cancellation);
 
         Assert.IsType<RunOutcome.Done>(outcome);

@@ -13,13 +13,15 @@ namespace Estafet.Scheduler.Execution;
 /// <param name="clock">The clock of the run.</param>
 /// <param name="devicesUseClock">The times in the reports of the devices are times of this clock.
 /// </param>
+/// <param name="numbers">Gives the numbers of the orders.</param>
 /// <param name="events">Gets the events of the run.</param>
 internal sealed class Executor(
-    DeviceSet devices, IRunClock clock, bool devicesUseClock, RunEventPublisher events)
+    DeviceSet devices,
+    IRunClock clock,
+    bool devicesUseClock,
+    OrderNumbers numbers,
+    RunEventPublisher events)
 {
-    /// <summary>Order numbers are unique in a run, also when a run has more than one plan.</summary>
-    private int _lastOrder;
-
     /// <summary>Does all steps of a plan.</summary>
     /// <param name="plan">The steps, in the sequence of their start.</param>
     /// <param name="stop">Stops the start of more steps. The active orders continue.</param>
@@ -75,7 +77,7 @@ internal sealed class Executor(
 
     private async Task<OrderReport> SendOrderAsync(PlannedStep step, CancellationToken abort)
     {
-        int number = Interlocked.Increment(ref _lastOrder);
+        int number = numbers.Next();
         events.Publish(new StepStarted(clock.Now, number, step));
 
         void OnReport(OrderReport report) =>

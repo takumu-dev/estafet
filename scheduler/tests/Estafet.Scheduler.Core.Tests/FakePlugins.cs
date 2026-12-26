@@ -19,6 +19,9 @@ internal abstract class FakePlugin(string name, string vendor, string model) : I
     /// <summary>When this is not null, the plugin accepts no device.</summary>
     public string? Problem { get; set; }
 
+    /// <summary>The device stays on between two runs, so it remembers its orders.</summary>
+    private readonly HashSet<int> _knownNumbers = [];
+
     /// <summary>What the clocks of the devices show when the clock of the run shows zero.</summary>
     public TimeSpan ClockStart { get; set; }
 
@@ -31,7 +34,11 @@ internal abstract class FakePlugin(string name, string vendor, string model) : I
             return new Checked<T>.NotValid(Problem);
         }
 
-        Devices.Add(new FakeDevice(entry.Name, services.Clock) { ClockStart = ClockStart });
+        Devices.Add(new FakeDevice(entry.Name, services.Clock)
+        {
+            ClockStart = ClockStart,
+            KnownNumbers = _knownNumbers,
+        });
         return new Checked<T>.Valid(convert(Devices[^1]));
     }
 }
