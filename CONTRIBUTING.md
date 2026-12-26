@@ -57,8 +57,9 @@ examples.
 4. To simulate the device, add a program with the name of the plugin to the
    `Dockerfile` and to `start.sh`, and its name to `combine.py` in `launcher/`.
 
-If the device has its own clock, do not copy its times into a report. A report has
-the times of the run, and an empty time is permitted.
+A report can have the times that the device gives. The scheduler uses them only with
+the simulated clock, because all simulated devices use the same clock. A real device
+has its own clock, so the scheduler then uses the time when it got the report.
 
 A new type of machine, for example a washing machine, needs no more steps: the
 type in the factory file and in the steps of a scenario is only a name. Until
@@ -71,15 +72,21 @@ scheduler can also use the clock of the computer, and then it needs only the
 devices in the run file:
 
 ```sh
-docker run --rm --init --user "$(id -u):$(id -g)" --publish 127.0.0.1:8080:8080 \
+mkdir -p history
+docker run --rm --init --stop-timeout 40 --user "$(id -u):$(id -g)" \
+  --publish 127.0.0.1:8080:8080 \
   --volume "$PWD/run.json:/run/estafet/run.json:ro" \
   --volume "$PWD/history:/var/lib/estafet" \
   estafet-scheduler:local --Clock=real
 ```
 
-[`api/run-file/example.json`](api/run-file/example.json) shows a run file. Until
-now, nobody tested the scheduler with real devices. It has no safety functions, and
-it cannot continue a run after an error. Do not use it to control real robots.
+[`api/run-file/example.json`](api/run-file/example.json) shows a run file. Give the
+run a new name (`run`) before each start, because each run has its own history
+file. A stop can need 40 seconds, because the active orders continue to their end.
+
+Until now, nobody tested the scheduler with real devices. It has no safety
+functions, and it cannot continue a run after an error. Do not use it to control
+real robots.
 
 ## Branches
 

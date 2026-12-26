@@ -1,5 +1,5 @@
+using System.Diagnostics;
 using System.Reflection;
-using System.Text.Json;
 using Estafet.Scheduler.Clocks;
 using Estafet.Scheduler.Clocks.Simulated;
 using Estafet.Scheduler.Plugins;
@@ -22,13 +22,34 @@ public sealed class BuiltInClocksTests
             BuiltInClocks.All.Select(clock => Open(clock, []).GetType()));
     }
 
+    /// <summary>Only the simulated clock reads its address, so the error shows that it is the
+    /// standard clock. The program is not in the folder of the user, but its settings file is beside
+    /// the program.</summary>
     [Fact]
-    public void The_standard_clock_is_the_simulated_one()
+    public async Task The_standard_clock_is_the_simulated_one_from_each_folder()
     {
-        using var settings = JsonDocument.Parse(
-            File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "appsettings.json")));
+        ProcessStartInfo start = new("dotnet")
+        {
+            WorkingDirectory = Path.GetTempPath(),
+            RedirectStandardError = true,
+            ArgumentList =
+            {
+                Path.Combine(AppContext.BaseDirectory, "Estafet.Scheduler.dll"),
+                $"--RunFile={Path.Combine(AppContext.BaseDirectory, "example.json")}",
+                "--ClockAddress=moon",
+            },
+        };
+        using Process program = Assert.IsType<Process>(Process.Start(start));
 
-        Assert.Equal("simulated", settings.RootElement.GetProperty("Clock").GetString());
+        string error = await program.StandardError.ReadToEndAsync(
+            TestContext.Current.CancellationToken);
+        await program.WaitForExitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            "The settings are not valid: ClockAddress: The address \"moon\" does not have the form "
+            + "http://host:port.",
+            error.Trim());
+        Assert.Equal(1, program.ExitCode);
     }
 
     [Fact]

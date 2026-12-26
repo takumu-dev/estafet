@@ -41,9 +41,9 @@ public enum PartResult
 }
 
 /// <summary>
-/// The state of an order at one time. All times are times of the clock of the run. A device with a
-/// different clock has no such times: leave them empty, and the scheduler uses the time when it got
-/// the report.
+/// The state of an order at one time. The times are those that the device gives, or empty. The
+/// scheduler uses them only if the devices use the clock of the run. If not, or if they are empty, it
+/// uses the time when it got the report.
 /// </summary>
 /// <param name="State">The state in the words that are the same for all devices.</param>
 /// <param name="AcceptedAt">When the device accepted the order. A refused order has no time.</param>

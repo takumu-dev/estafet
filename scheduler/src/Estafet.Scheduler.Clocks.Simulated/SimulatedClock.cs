@@ -29,6 +29,9 @@ public sealed class SimulatedClock : IRunningClock
     /// <inheritdoc/>
     public TimeSpan Now => _clock.Now;
 
+    /// <summary>The world program sends its time to all device programs.</summary>
+    public bool DevicesUseIt => true;
+
     /// <inheritdoc/>
     public Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken) =>
         _clock.WaitUntilAsync(time, cancellationToken);

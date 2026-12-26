@@ -19,6 +19,9 @@ internal abstract class FakePlugin(string name, string vendor, string model) : I
     /// <summary>When this is not null, the plugin accepts no device.</summary>
     public string? Problem { get; set; }
 
+    /// <summary>What the clocks of the devices show when the clock of the run shows zero.</summary>
+    public TimeSpan ClockStart { get; set; }
+
     protected Checked<T> Connect<T>(
         DeviceEntry entry, PluginServices services, Func<FakeDevice, T> convert)
     {
@@ -28,7 +31,7 @@ internal abstract class FakePlugin(string name, string vendor, string model) : I
             return new Checked<T>.NotValid(Problem);
         }
 
-        Devices.Add(new FakeDevice(entry.Name, services.Clock));
+        Devices.Add(new FakeDevice(entry.Name, services.Clock) { ClockStart = ClockStart });
         return new Checked<T>.Valid(convert(Devices[^1]));
     }
 }

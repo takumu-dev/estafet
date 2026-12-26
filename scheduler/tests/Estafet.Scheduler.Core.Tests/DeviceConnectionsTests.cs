@@ -72,7 +72,7 @@ public sealed class DeviceConnectionsTests
         Plan plan = new(1, "First plan", TimeSpan.Zero, Assert.IsType<PlanningResult.Found>(
             SequencePlanner.MakePlan(run, TimeSpan.Zero)).Steps);
 
-        RunOutcome outcome = await new Executor(devices, _clock, new RunEventPublisher([]))
+        RunOutcome outcome = await new Executor(devices, _clock, true, new RunEventPublisher([]))
             .ExecuteAsync(plan, Cancellation, Cancellation);
 
         Assert.IsType<RunOutcome.Done>(outcome);

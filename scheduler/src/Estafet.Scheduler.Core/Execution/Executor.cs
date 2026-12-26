@@ -9,7 +9,13 @@ namespace Estafet.Scheduler.Execution;
 /// Sends the orders of a plan to the devices. A step starts when all steps before it are done, also
 /// when this is earlier than its planned time.
 /// </summary>
-internal sealed class Executor(DeviceSet devices, IRunClock clock, RunEventPublisher events)
+/// <param name="devices">The devices of the run.</param>
+/// <param name="clock">The clock of the run.</param>
+/// <param name="devicesUseClock">The times in the reports of the devices are times of this clock.
+/// </param>
+/// <param name="events">Gets the events of the run.</param>
+internal sealed class Executor(
+    DeviceSet devices, IRunClock clock, bool devicesUseClock, RunEventPublisher events)
 {
     /// <summary>Order numbers are unique in a run, also when a run has more than one plan.</summary>
     private int _lastOrder;
@@ -73,7 +79,7 @@ internal sealed class Executor(DeviceSet devices, IRunClock clock, RunEventPubli
         events.Publish(new StepStarted(clock.Now, number, step));
 
         void OnReport(OrderReport report) =>
-            events.Publish(new OrderReported(clock.Now, number, step, report));
+            events.Publish(new OrderReported(clock.Now, number, step, InTimeOfRun(report)));
 
         OrderReport last;
         try
@@ -93,7 +99,12 @@ internal sealed class Executor(DeviceSet devices, IRunClock clock, RunEventPubli
             OnReport(last);
         }
 
+        last = InTimeOfRun(last);
         events.Publish(new StepEnded(last.EndedAt ?? clock.Now, number, step, last));
         return last;
     }
+
+    /// <summary>Removes the times of a different clock from a report.</summary>
+    private OrderReport InTimeOfRun(OrderReport report) =>
+        devicesUseClock ? report : report with { AcceptedAt = null, EndedAt = null };
 }

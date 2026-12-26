@@ -14,6 +14,8 @@ internal sealed class TestClock : IRunningClock
 
     public TimeSpan Now => _clock.Now;
 
+    public bool DevicesUseIt => true;
+
     public Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken) =>
         _clock.WaitUntilAsync(time, cancellationToken);
 

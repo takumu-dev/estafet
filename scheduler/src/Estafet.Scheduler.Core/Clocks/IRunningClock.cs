@@ -8,6 +8,12 @@ namespace Estafet.Scheduler.Clocks;
 /// </summary>
 public interface IRunningClock : IRunClock
 {
+    /// <summary>
+    /// The devices use this clock too, so the times in their reports are times of the run. If not,
+    /// these times come from other clocks, and the scheduler uses the time when it got the report.
+    /// </summary>
+    bool DevicesUseIt { get; }
+
     /// <summary>Keeps the clock going.</summary>
     /// <param name="cancellationToken">Ends the work with an
     /// <see cref="OperationCanceledException"/>.</param>

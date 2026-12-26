@@ -19,6 +19,9 @@ public sealed class RealClock(TimeProvider realTime) : IRunningClock
     /// <inheritdoc/>
     public TimeSpan Now => realTime.GetElapsedTime(_start);
 
+    /// <summary>The scheduler makes this clock, and no device can read it.</summary>
+    public bool DevicesUseIt => false;
+
     /// <inheritdoc/>
     public async Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken)
     {

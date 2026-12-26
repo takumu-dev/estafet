@@ -36,17 +36,21 @@ public sealed class SchedulerProgramTests : IDisposable
         Assert.Equal([true, true], devices.Select(device => device.IsClosed));
     }
 
-    [Fact]
+    /// <summary>The time limit only stops a test that would never end.</summary>
+    [Fact(Timeout = 60_000)]
     public async Task With_the_real_clock_a_run_needs_no_program_but_the_devices()
     {
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+        // A real device was on before the scheduler started.
+        _arms.ClockStart = _machines.ClockStart = TimeSpan.FromHours(1);
         Task<int> program = StartAsync("real");
         await WaitUntilReadyAsync(program);
 
-        for (int second = 0; second < 1000 && ReadRun() is "waiting" or "running"; second++)
+        while (ReadRun() is "waiting" or "running")
         {
             Assert.False(program.IsCompleted, "The program ended too early.");
             _realTime.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(5, Cancellation);
+            await Task.Delay(5, cancellation);
         }
 
         Assert.Equal("done", ReadRun());
@@ -54,6 +58,11 @@ public sealed class SchedulerProgramTests : IDisposable
         // Each of the three orders needs 10 seconds on the clock of the run.
         Assert.Equal("3", Read(
             "SELECT CAST(count(*) AS TEXT) FROM device_order WHERE ended_at - sent_at >= 10"));
+        Assert.Equal("0", Read(
+            """
+            SELECT CAST(count(*) AS TEXT) FROM device_order, run
+            WHERE device_order.ended_at > run.ended_at
+            """));
         await StopAsync(program);
     }
 

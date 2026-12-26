@@ -74,7 +74,8 @@ internal sealed class RunDirector(
                 Plan plan = new(1, "First plan", now, steps);
                 events.Publish(new PlanMade(now, plan));
                 events.Publish(new RunStarted(now));
-                return await new Executor(devices, clock, events).ExecuteAsync(plan, stop, abort);
+                return await new Executor(devices, clock, clock.DevicesUseIt, events)
+                    .ExecuteAsync(plan, stop, abort);
             case PlanningResult.NotPossible(string reason):
                 return new RunOutcome.Failed(null, reason);
             default:

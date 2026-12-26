@@ -30,7 +30,10 @@ public static class SchedulerProgram
         TimeProvider realTime,
         CancellationToken cancellationToken)
     {
-        WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+        // The settings file and the web page are beside the program, and not in the folder where the
+        // user starts it.
+        WebApplicationBuilder builder = WebApplication.CreateBuilder(
+            new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
         SchedulerSettings settings = builder.Configuration.Get<SchedulerSettings>() ?? new();
         switch (RunFileReader.Read(settings.RunFile))
         {

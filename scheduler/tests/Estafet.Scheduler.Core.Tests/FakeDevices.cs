@@ -20,6 +20,9 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine
     /// <summary>The last report of each order.</summary>
     public OrderReport End { get; set; } = new(OrderState.Done);
 
+    /// <summary>What the clock of the device shows when the clock of the run shows zero.</summary>
+    public TimeSpan ClockStart { get; set; }
+
     /// <summary>From now on, each order waits for <see cref="Permit"/>.</summary>
     public void HoldOrders() =>
         _permit = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -54,14 +57,18 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine
         }
 
         TimeSpan start = clock.Now;
-        onReport(new OrderReport(OrderState.Running, AcceptedAt: start));
+        onReport(new OrderReport(OrderState.Running, AcceptedAt: ClockStart + start));
         if (_permit is not null)
         {
             await _permit.Task.WaitAsync(cancellationToken);
         }
 
         await clock.WaitUntilAsync(start + TimeSpan.FromSeconds(10), cancellationToken);
-        OrderReport last = End with { AcceptedAt = start, EndedAt = clock.Now };
+        OrderReport last = End with
+        {
+            AcceptedAt = ClockStart + start,
+            EndedAt = ClockStart + clock.Now,
+        };
         onReport(last);
         return last;
     }
