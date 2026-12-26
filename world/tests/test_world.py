@@ -278,4 +278,5 @@ async def test_a_program_that_is_not_in_the_run_gets_no_time(channel: grpc.aio.C
     call = clock.Follow()
     await call.write(clock_pb2.FollowRequest(join=clock_pb2.Join(program="arm-9")))
 
-    assert await call.code() is grpc.StatusCode.NOT_FOUND
+    async with asyncio.timeout(5):
+        assert await call.code() is grpc.StatusCode.NOT_FOUND

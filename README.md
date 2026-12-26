@@ -29,6 +29,9 @@ starts and ends. Ctrl+C stops the run. An active movement of an arm ends first.
 | `./start.sh --factory NAME` | Uses a different file from `factories/` |
 | `./start.sh --help`         | Shows all options                       |
 
+The options `--window` and `--fast` are not possible together, and also not
+`--window` and `--stop-at-end`.
+
 The file in `factories/` has the position of each object. If you change a
 position, the object moves in the 3D world at the next start. For each arm and
 each machine, the file also has the vendor, the model, the plugin of the
