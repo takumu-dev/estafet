@@ -1,6 +1,6 @@
 # The root of the Python workspace. Each Python program is a member and has its own pyproject.toml.
 [tool.uv.workspace]
-members = ["arm-grpc", "common/python", "common/python-api", "launcher", "world"]
+members = ["arm-grpc", "cnc-opcua", "common/python", "common/python-api", "launcher", "world"]
 
 # The format and lint tools have the same version on each computer and in the automatic checks.
 # clang-format and clang-tidy are here because PyPI has the same build of them for each system.
@@ -10,6 +10,7 @@ dev = [
   "clang-tidy==23.1.8",
   "estafet-api",
   "estafet-arm-grpc",
+  "estafet-cnc-opcua",
   "estafet-common",
   "estafet-launcher",
   "estafet-world",
@@ -26,6 +27,7 @@ dev = [
 [tool.uv.sources]
 estafet-api = { workspace = true }
 estafet-arm-grpc = { workspace = true }
+estafet-cnc-opcua = { workspace = true }
 estafet-common = { workspace = true }
 estafet-launcher = { workspace = true }
 estafet-world = { workspace = true }
@@ -56,6 +58,8 @@ ignore = [
 
 # gRPC takes the names of the functions from the API definition.
 "**/service.py" = ["N802"]
+"**/test_clock_link.py" = ["N802"]
+"**/test_part_place.py" = ["N802"]
 "**/test_world_link.py" = ["N802"]
 
 "**/hatch_build.py" = ["INP001"] # Hatch runs this file, and it is in no package.

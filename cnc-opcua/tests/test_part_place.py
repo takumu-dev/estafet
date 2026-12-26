@@ -1,0 +1,82 @@
+"""The CNC program uses api/world/world.proto correctly."""
+
+import asyncio
+from collections.abc import AsyncIterator
+
+import grpc
+import pytest
+from estafet_api import world_pb2, world_pb2_grpc
+from estafet_cnc_opcua.jobs import Unavailable
+from estafet_cnc_opcua.world_link import GrpcPartPlace
+from estafet_common.clock_link import open_channel
+
+
+class FakeWorld(world_pb2_grpc.WorldLinkServicer):
+    """A world program with a part in the machine cnc-1."""
+
+    def __init__(self) -> None:
+        self.answers = asyncio.Event()
+        self.answers.set()
+
+    async def GetPlace(
+        self, request: world_pb2.GetPlaceRequest, _context: object
+    ) -> world_pb2.GetPlaceResponse:
+        await self.answers.wait()
+        return world_pb2.GetPlaceResponse(part="B1" if request.place == "cnc-1" else "")
+
+    async def StartProcess(
+        self,
+        request: world_pb2.StartProcessRequest,
+        context: grpc.aio.ServicerContext[
+            world_pb2.StartProcessRequest, world_pb2.StartProcessResponse
+        ],
+    ) -> world_pb2.StartProcessResponse:
+        if request.machine != "cnc-1":
+            await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "The machine has no part.")
+        return world_pb2.StartProcessResponse(extra_seconds=60.0 if request.order == 7 else 0.0)
+
+    async def PutPart(self, _request: object, _context: object) -> world_pb2.PutPartResponse:
+        # A machine does not move a part.
+        raise NotImplementedError
+
+
+@pytest.fixture
+def world() -> FakeWorld:
+    return FakeWorld()
+
+
+@pytest.fixture
+async def channel(world: FakeWorld) -> AsyncIterator[grpc.aio.Channel]:
+    server = grpc.aio.server()
+    world_pb2_grpc.add_WorldLinkServicer_to_server(world, server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    async with open_channel(f"127.0.0.1:{port}") as channel:
+        yield channel
+    await server.stop(None)
+
+
+async def test_the_machine_knows_the_part_in_its_own_place(channel: grpc.aio.Channel) -> None:
+    assert await GrpcPartPlace(channel, "cnc-1").part() == "B1"
+    assert await GrpcPartPlace(channel, "cnc-2").part() == ""
+
+
+async def test_the_world_says_how_late_a_step_is(channel: grpc.aio.Channel) -> None:
+    place = GrpcPartPlace(channel, "cnc-1")
+
+    assert await place.start_step(7) == 60.0
+    assert await place.start_step(8) == 0.0
+
+
+async def test_a_refused_step_has_the_reason_of_the_world(channel: grpc.aio.Channel) -> None:
+    assert await GrpcPartPlace(channel, "cnc-2").start_step(7) == Unavailable(
+        "The world program did not answer: The machine has no part."
+    )
+
+
+async def test_a_world_that_does_not_answer_is_away(
+    channel: grpc.aio.Channel, world: FakeWorld
+) -> None:
+    world.answers.clear()
+
+    assert isinstance(await GrpcPartPlace(channel, "cnc-1", 0.05).part(), Unavailable)

@@ -1,20 +1,15 @@
-"""The arm program uses api/world/world.proto and api/clock/clock.proto correctly."""
+"""The arm program uses api/world/world.proto correctly."""
 
 import asyncio
 from collections.abc import AsyncIterator
 
 import grpc
 import pytest
-from estafet_api import clock_pb2, clock_pb2_grpc, world_pb2, world_pb2_grpc
+from estafet_api import world_pb2, world_pb2_grpc
 from estafet_arm_grpc.mover import PartPose
-from estafet_arm_grpc.orders import MoveFailure, OrderReports
-from estafet_arm_grpc.world_link import (
-    GrpcPlacesLink,
-    GrpcWorldLink,
-    follow_clock,
-    open_channel,
-)
-from estafet_common import RunClock
+from estafet_arm_grpc.orders import MoveFailure
+from estafet_arm_grpc.world_link import GrpcPlacesLink, GrpcWorldLink
+from estafet_common.clock_link import open_channel
 
 JOINTS = (0.1, 0.2, 0.3, 0.4, 0.5)
 
@@ -23,20 +18,11 @@ class FakeWorld(
     world_pb2_grpc.ArmHardwareServicer,
     world_pb2_grpc.WorldLinkServicer,
     world_pb2_grpc.CalculatedMovesServicer,
-    clock_pb2_grpc.ClockServicer,
 ):
     """A world program with fixed answers. It writes down each request."""
 
     def __init__(self) -> None:
         self.requests: list[object] = []
-        # The times that each connection gets.
-        self.times = [[1.0], [2.0]]
-        self.must_confirm = False
-        self.connections = 0
-        # The number of the connection that ends without a wait for the confirmation.
-        self.lost_connection = 0
-        self.all_confirmed = asyncio.Event()
-        self.clock_messages: list[clock_pb2.FollowRequest] = []
         # While this event is not set, no request gets an answer.
         self.answers = asyncio.Event()
         self.answers.set()
@@ -87,19 +73,6 @@ class FakeWorld(
             await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "The place is full.")
         return world_pb2.PutPartResponse()
 
-    async def Follow(
-        self, request_iterator: AsyncIterator[clock_pb2.FollowRequest], _context: object
-    ) -> AsyncIterator[clock_pb2.FollowResponse]:
-        self.clock_messages.append(await anext(request_iterator))
-        self.connections += 1
-        for time in self.times.pop(0):
-            yield clock_pb2.FollowResponse(time=time, must_confirm=self.must_confirm)
-            if self.connections == self.lost_connection:
-                return
-            if self.must_confirm:
-                self.clock_messages.append(await anext(request_iterator))
-        self.all_confirmed.set()
-
 
 @pytest.fixture
 def world() -> FakeWorld:
@@ -112,7 +85,6 @@ async def channel(world: FakeWorld) -> AsyncIterator[grpc.aio.Channel]:
     world_pb2_grpc.add_WorldLinkServicer_to_server(world, server)
     world_pb2_grpc.add_ArmHardwareServicer_to_server(world, server)
     world_pb2_grpc.add_CalculatedMovesServicer_to_server(world, server)
-    clock_pb2_grpc.add_ClockServicer_to_server(world, server)
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
     async with open_channel(f"127.0.0.1:{port}") as channel:
@@ -157,48 +129,6 @@ async def test_the_arm_does_not_wait_forever_for_the_world_program(
     assert all(isinstance(answer, MoveFailure) for answer in answers)
 
 
-async def test_the_clock_continues_after_the_connection_stops(channel: grpc.aio.Channel) -> None:
-    clock = RunClock()
-    following = asyncio.create_task(follow_clock(channel, "arm-2", clock, lambda: None))
-
-    async with asyncio.timeout(5):
-        await clock.wait_until(2.0)
-
-    following.cancel()
-    assert clock.now == 2.0
-
-
-async def test_the_arm_confirms_a_time_when_its_work_ended(
-    world: FakeWorld, channel: grpc.aio.Channel
-) -> None:
-    world.times = [[1.0, 1.5]]
-    world.must_confirm = True
-    clock = RunClock()
-    reports = iter([OrderReports(7, 3), None])
-    hold = clock.hold()
-    following = asyncio.create_task(follow_clock(channel, "arm-2", clock, lambda: next(reports)))
-    async with asyncio.timeout(5):
-        await clock.wait_until(1.0)
-        await asyncio.sleep(0.05)
-        assert clock.now == 1.0
-
-        hold.release()
-
-        await clock.wait_until(1.5)
-        await world.all_confirmed.wait()
-    following.cancel()
-
-    assert world.clock_messages == [
-        clock_pb2.FollowRequest(join=clock_pb2.Join(program="arm-2")),
-        clock_pb2.FollowRequest(
-            confirmation=clock_pb2.Confirmation(
-                worked=True, reports=clock_pb2.OrderReports(order=7, count=3)
-            )
-        ),
-        clock_pb2.FollowRequest(confirmation=clock_pb2.Confirmation(worked=False)),
-    ]
-
-
 async def test_the_places_of_the_calculated_world_can_be_read_and_changed(
     world: FakeWorld, channel: grpc.aio.Channel
 ) -> None:
@@ -211,48 +141,3 @@ async def test_the_places_of_the_calculated_world_can_be_read_and_changed(
         "The world program did not do a request: The place is full."
     )
     assert world.requests[0] == world_pb2.PutPartRequest(part="B1", place="inspection-1")
-
-
-async def test_work_does_not_stop_a_clock_that_needs_no_confirmation(
-    world: FakeWorld, channel: grpc.aio.Channel
-) -> None:
-    world.times = [[1.0, 1.5]]
-    clock = RunClock()
-    with clock.hold():
-        following = asyncio.create_task(follow_clock(channel, "arm-2", clock, lambda: None))
-        async with asyncio.timeout(5):
-            await clock.wait_until(1.5)
-    following.cancel()
-
-
-async def test_the_arm_confirms_its_work_again_after_a_lost_connection(
-    world: FakeWorld, channel: grpc.aio.Channel
-) -> None:
-    world.times = [[1.0], [1.0, 1.5]]
-    world.must_confirm = True
-    world.lost_connection = 1
-    clock = RunClock()
-    reports = iter([OrderReports(7, 3)])
-    hold = clock.hold()
-    following = asyncio.create_task(
-        follow_clock(channel, "arm-2", clock, lambda: next(reports, None))
-    )
-    async with asyncio.timeout(5):
-        await clock.wait_until(1.0)
-        # The connection ends while the arm works.
-        await asyncio.sleep(0.05)
-        hold.release()
-        await world.all_confirmed.wait()
-    following.cancel()
-
-    join = clock_pb2.FollowRequest(join=clock_pb2.Join(program="arm-2"))
-    assert world.clock_messages == [
-        join,
-        join,
-        clock_pb2.FollowRequest(
-            confirmation=clock_pb2.Confirmation(
-                worked=True, reports=clock_pb2.OrderReports(order=7, count=3)
-            )
-        ),
-        clock_pb2.FollowRequest(confirmation=clock_pb2.Confirmation(worked=False)),
-    ]
