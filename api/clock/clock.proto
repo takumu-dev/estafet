@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+// The clock of the run. The world program sends it to all programs, and also to the scheduler.
+package estafet.clock.v1;
+
+option csharp_namespace = "Estafet.Api.Clock.V1";
+
+// Sends the time of the run.
+service Clock {
+  // Sends the time in seconds immediately, and then each time that the clock moves by 0.1 seconds.
+  rpc Watch(WatchRequest) returns (stream WatchResponse);
+}
+
+message WatchRequest {}
+
+message WatchResponse {
+  // Seconds since the start of the run.
+  double time = 1;
+}

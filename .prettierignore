@@ -3,7 +3,11 @@ dist/
 .venv/
 pnpm-lock.yaml
 *.generated.ts
+**/src/generated/
 LICENSE
 **/packages.lock.json
 .clang-format
 .clang-tidy
+
+# The scheduler writes this file.
+api/scheduler/schema.graphql

@@ -1,0 +1,152 @@
+"""Reads the files that people write, and checks them against their schemas."""
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, cast
+
+import msgspec
+import yaml
+from estafet_common.run_file import ArmApi, MachineType, Material, Shape, WaitingType
+from jsonschema import Draft202012Validator
+
+
+@dataclass(frozen=True, slots=True)
+class FileProblems:
+    """Why the files cannot be used, with one sentence for each problem."""
+
+    problems: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedTimes:
+    """How long the scheduler expects a robot movement to take, in seconds."""
+
+    arm_move: float
+
+
+@dataclass(frozen=True, slots=True)
+class ArmEntry:
+    """An arm in the factory file."""
+
+    name: str
+    api: ArmApi
+    position: tuple[float, float]
+
+
+@dataclass(frozen=True, slots=True)
+class MachineEntry:
+    """A machine in the factory file. The angle is in degrees."""
+
+    name: str
+    type: MachineType
+    position: tuple[float, float]
+    turn: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class PlacesEntry:
+    """A row of places in the factory file. The angle is in degrees."""
+
+    name: str
+    type: WaitingType
+    count: int
+    position: tuple[float, float]
+    turn: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class AreaEntry:
+    """An area in the factory file."""
+
+    arm: ArmEntry
+    machines: tuple[MachineEntry, ...] = ()
+    places: tuple[PlacesEntry, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Factory:
+    """The contents of a factory file, and its full text."""
+
+    text: str
+    name: str
+    planned_times: PlannedTimes
+    areas: dict[str, AreaEntry]
+
+
+@dataclass(frozen=True, slots=True)
+class RouteEntry:
+    """The way of a part type through the factory."""
+
+    start: WaitingType
+    steps: tuple[str, ...]
+    end: WaitingType
+
+
+@dataclass(frozen=True, slots=True)
+class TypeEntry:
+    """The shape and the material of a part type."""
+
+    shape: Shape
+    size: tuple[float, float, float]
+    material: Material
+    mass: float
+
+
+@dataclass(frozen=True, slots=True)
+class Scenario:
+    """The contents of a scenario file, and its full text."""
+
+    text: str
+    name: str
+    factory: str
+    routes: dict[str, RouteEntry]
+    types: dict[str, TypeEntry]
+    parts: dict[str, int]
+    programs: dict[MachineType, dict[str, float]] = field(default_factory=dict)
+
+
+def _with_text_keys(value: object) -> object:
+    """Return the value with text as keys, because YAML reads the key 1 as a number."""
+    if isinstance(value, dict):
+        return {str(key): _with_text_keys(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_with_text_keys(item) for item in value]
+    return value
+
+
+def _read_checked(path: Path, schema_path: Path) -> tuple[str, object] | FileProblems:
+    """Return the text of a file and its contents."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        content = _with_text_keys(yaml.safe_load(text))
+    except (OSError, yaml.YAMLError) as error:
+        return FileProblems((f"{path.name} cannot be read: {error}",))
+    schema: dict[str, Any] = json.loads(schema_path.read_text(encoding="utf-8"))
+    errors = sorted(Draft202012Validator(schema).iter_errors(content), key=lambda e: e.json_path)
+    if errors:
+        return FileProblems(
+            tuple(f"{path.name}, {error.json_path}: {error.message}" for error in errors)
+        )
+    return text, content
+
+
+def _read[Contents](
+    path: Path, schema_path: Path, contents: type[Contents]
+) -> Contents | FileProblems:
+    checked = _read_checked(path, schema_path)
+    if isinstance(checked, FileProblems):
+        return checked
+    text, content = checked
+    # The schema makes sure that the content is an object without a field "text".
+    return msgspec.convert({**cast("dict[str, object]", content), "text": text}, contents)
+
+
+def read_factory(path: Path, api_folder: Path) -> Factory | FileProblems:
+    """Read a factory file."""
+    return _read(path, api_folder / "factory-file/factory.schema.json", Factory)
+
+
+def read_scenario(path: Path, api_folder: Path) -> Scenario | FileProblems:
+    """Read a scenario file."""
+    return _read(path, api_folder / "scenario-file/scenario.schema.json", Scenario)

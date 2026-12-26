@@ -1,0 +1,29 @@
+[project]
+name = "estafet-api"
+description = "The gRPC code that the Python programs of Estafet share, made from the files in api/"
+requires-python = ">=3.14"
+license = "Apache-2.0"
+dynamic = ["version"]
+dependencies = ["grpcio==1.86.1", "protobuf==7.37.1"]
+
+[build-system]
+requires = ["hatchling==1.33.0", "grpcio-tools==1.86.1", "mypy-protobuf==5.1.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "../../VERSION"
+pattern = "(?P<version>[0-9.]+)"
+
+# hatch_build.py writes the code before each build.
+[tool.hatch.build.hooks.custom]
+
+[tool.hatch.build]
+artifacts = ["*_pb2*.py", "*_pb2*.pyi"]
+
+[tool.uv]
+cache-keys = [
+  { file = "pyproject.toml" },
+  { file = "hatch_build.py" },
+  { file = "../../VERSION" },
+  { file = "../../api/**/*.proto" },
+]

@@ -1,0 +1,254 @@
+import json
+import math
+import shutil
+from pathlib import Path
+from typing import Any
+from xml.etree import ElementTree as ET
+
+import pytest
+import yaml
+from estafet_common.run_file import RunFile, read_run_file
+from estafet_launcher.__main__ import main
+from jsonschema import Draft202012Validator
+
+ROOT = Path(__file__).parents[2]
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    """Copy the files that people can change, so that a test can change them too."""
+    for folder in ("api", "factories", "scenarios"):
+        shutil.copytree(ROOT / folder, tmp_path / folder)
+    return tmp_path
+
+
+def _launch(root: Path, scenario: str = "one-part", *more: str) -> int:
+    return main(
+        [
+            scenario,
+            f"--root={root}",
+            f"--output={root}/run",
+            "--run=run-7",
+            "--version=0.1.0+abc",
+            *more,
+        ]
+    )
+
+
+def _change(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+def _run(root: Path) -> RunFile:
+    run = read_run_file(root / "run/run.json")
+    assert isinstance(run, RunFile)
+    return run
+
+
+def _models(root: Path) -> dict[str, ET.Element]:
+    # The launcher wrote this file a moment ago.
+    world = ET.parse(root / "run/world.sdf").getroot()  # noqa: S314 - see above
+    return {model.attrib["name"]: model for model in world.iter("model")}
+
+
+def _pose(model: ET.Element) -> list[float]:
+    return [float(value) for value in (model.findtext("pose") or "").split()]
+
+
+@pytest.mark.parametrize("scenario", ["one-part", "three-shapes"])
+def test_the_run_file_obeys_its_schema(root: Path, scenario: str) -> None:
+    assert _launch(root, scenario) == 0
+
+    schema = json.loads((root / "api/run-file/run.schema.json").read_text(encoding="utf-8"))
+    run = json.loads((root / "run/run.json").read_text(encoding="utf-8"))
+    Draft202012Validator(schema).validate(run)
+
+
+def test_the_run_file_has_all_that_is_necessary_to_do_the_run_again(root: Path) -> None:
+    assert _launch(root, "one-part", "--seed=42") == 0
+
+    run = _run(root)
+    assert (run.run, run.version, run.seed) == ("run-7", "0.1.0+abc", 42)
+    assert run.factory_file == (root / "factories/standard.yaml").read_text(encoding="utf-8")
+    assert run.scenario_file == (root / "scenarios/one-part.yaml").read_text(encoding="utf-8")
+
+
+def test_the_parts_start_in_the_first_free_places(root: Path) -> None:
+    assert _launch(root, "three-shapes") == 0
+
+    assert [(part.name, part.start) for part in _run(root).parts] == [
+        ("A1", "waiting-1"),
+        ("B1", "waiting-2"),
+        ("C1", "waiting-3"),
+    ]
+
+
+def test_each_object_stands_where_the_factory_file_says(root: Path) -> None:
+    assert _launch(root) == 0
+
+    models = _models(root)
+    assert _pose(models["arm-2"])[:2] == [4.0, 0.0]
+    assert _pose(models["inspection-1"]) == pytest.approx([4.7, 0, 0, 0, 0, math.radians(270)])
+    assert _pose(models["waiting"])[:2] == [4.0, 0.55]
+    # The first of six places is 2.5 distances of 0.15 m to the left of the middle.
+    assert _pose(models["B1"])[:2] == pytest.approx([3.625, 0.55])
+
+
+def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(root: Path) -> None:
+    factory = root / "factories/standard.yaml"
+    _change(factory, "position: [4.7, 0.0], turn: 270", "position: [4.6, 0.1], turn: 280")
+    _change(factory, "position: [4.0, 0.55]", "position: [4.1, 0.6], turn: 90")
+
+    assert _launch(root) == 0
+
+    models = _models(root)
+    assert _pose(models["inspection-1"]) == pytest.approx(
+        [4.6, 0.1, 0, 0, 0, math.radians(280)], abs=1e-4
+    )
+    # The row turned by 90 degrees, so its first place is now in front of the middle.
+    assert _pose(models["waiting"]) == pytest.approx([4.1, 0.6, 0, 0, 0, math.pi / 2], abs=1e-4)
+    assert _pose(models["B1"])[:2] == pytest.approx([4.1, 0.6 - 0.375])
+    machine = next(place for place in _run(root).places if place.name == "inspection-1")
+    assert (machine.x, machine.y) == (4.6, 0.1)
+
+
+def test_the_window_looks_at_the_first_arm(root: Path) -> None:
+    assert _launch(root) == 0
+    layout = (root / "run/window.config").read_text(encoding="utf-8")
+    window = ET.fromstring(f"<gui>{layout}</gui>")  # noqa: S314 - the launcher wrote this file
+    camera = window.findtext(".//camera_pose")
+
+    x, y, _, _, _, turn = map(float, (camera or "").split())
+    arm = _run(root).arms[0]
+
+    assert math.atan2(arm.y - y, arm.x - x) == pytest.approx(turn, abs=0.1)
+
+
+def test_no_two_objects_in_one_model_have_the_same_name(root: Path) -> None:
+    """Gazebo loads nothing when a joint and a link have the same name."""
+    assert _launch(root, "three-shapes") == 0
+
+    for model in _models(root).values():
+        names = [child.attrib["name"] for child in model if child.tag in {"joint", "link"}]
+        assert len(names) == len(set(names))
+
+
+def _compose(root: Path) -> dict[str, Any]:
+    content: dict[str, Any] = yaml.safe_load(
+        (root / "run/compose.yaml").read_text(encoding="utf-8")
+    )
+    return content
+
+
+def test_only_the_device_programs_and_the_world_are_on_the_network_of_the_world_link(
+    root: Path,
+) -> None:
+    assert _launch(root) == 0
+
+    services = _compose(root)["services"]
+    on_link = {name for name, service in services.items() if "link" in service.get("networks", [])}
+    assert on_link == {"world", "arm-2", "inspection-1"}
+    assert services["scheduler"]["networks"] == ["devices"]
+    assert services["world"]["networks"] == {
+        "devices": {"aliases": ["world-clock"]},
+        "link": {"aliases": ["world-link"]},
+    }
+
+
+def test_other_computers_cannot_connect_to_the_programs(root: Path) -> None:
+    assert _launch(root) == 0
+
+    ports = [
+        port for service in _compose(root)["services"].values() for port in service.get("ports", [])
+    ]
+    assert ports
+    assert all(port.startswith("127.0.0.1:") for port in ports)
+
+
+def test_the_scheduler_stops_before_the_devices_and_the_devices_before_the_world(
+    root: Path,
+) -> None:
+    assert _launch(root) == 0
+
+    services = _compose(root)["services"]
+    assert services["scheduler"]["depends_on"].keys() == {"world", "arm-2", "inspection-1"}
+    assert services["arm-2"]["depends_on"].keys() == {"world"}
+    assert services["inspection-1"]["depends_on"].keys() == {"world"}
+
+
+def test_a_different_factory_can_replace_the_one_in_the_scenario(root: Path) -> None:
+    text = (root / "factories/standard.yaml").read_text(encoding="utf-8")
+    (root / "factories/other.yaml").write_text(
+        text.replace("name: standard", "name: other"), encoding="utf-8"
+    )
+
+    assert _launch(root, "one-part", "--factory=other") == 0
+
+    assert _run(root).factory == "other"
+
+
+@pytest.mark.parametrize(
+    ("file", "change", "problem"),
+    [
+        ("factories/standard.yaml", ("count: 6", "count: 0"), "$.areas.inspection.places[0].count"),
+        ("factories/standard.yaml", ("api: grpc", "api: magic"), "'magic' is not one of"),
+        ("factories/standard.yaml", ("{ name: arm-2", "{ name: arm-2, x: 1"), "'x' was unexpected"),
+        ("factories/standard.yaml", ("name: arm-2", "name: inspection-1"), "not unique"),
+        ("factories/standard.yaml", ("name: arm-2", "name: waiting"), "waiting is not unique"),
+        ("factories/standard.yaml", ("name: arm-2", "name: world"), "world is reserved"),
+        ("scenarios/one-part.yaml", ("B: 1", "B: 7"), "not enough waiting places"),
+        ("scenarios/one-part.yaml", ("inspection/1", "inspection/2"), "program inspection/2"),
+        ("scenarios/one-part.yaml", ("parts: { B: 1 }", "parts: { D: 1 }"), "D has no route"),
+        ("scenarios/one-part.yaml", ("name: one-part", "name: ["), "cannot be read"),
+    ],
+)
+def test_a_wrong_file_stops_the_start_with_the_reason(
+    root: Path,
+    capsys: pytest.CaptureFixture[str],
+    file: str,
+    change: tuple[str, str],
+    problem: str,
+) -> None:
+    _change(root / file, *change)
+
+    assert _launch(root) == 1
+
+    assert problem in capsys.readouterr().err
+    assert not (root / "run").exists()
+
+
+def test_a_missing_scenario_stops_the_start_with_the_reason(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _launch(root, "nothing") == 1
+
+    assert "nothing.yaml cannot be read" in capsys.readouterr().err
+
+
+def test_a_machine_type_that_the_factory_does_not_have_stops_the_start(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _change(
+        root / "factories/standard.yaml",
+        "    machines:\n"
+        "      - { name: inspection-1, type: inspection, position: [4.7, 0.0], turn: 270 }\n",
+        "",
+    )
+
+    assert _launch(root) == 1
+
+    assert "The factory standard has no inspection machine." in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("seed", ["0", "-5", "3000000000", "one"])
+def test_a_wrong_seed_stops_the_start_with_the_reason(
+    root: Path, capsys: pytest.CaptureFixture[str], seed: str
+) -> None:
+    with pytest.raises(SystemExit) as stop:
+        _launch(root, "one-part", f"--seed={seed}")
+
+    assert stop.value.code != 0
+    assert "--seed" in capsys.readouterr().err
+    assert not (root / "run").exists()

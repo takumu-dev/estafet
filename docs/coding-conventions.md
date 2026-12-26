@@ -31,6 +31,58 @@ here in full.
   and its real source. Permitted licenses: Apache 2.0, MIT, BSD, ISC, Zlib,
   BSL 1.0 and similar ones. Each version is fixed in a lock file or with a hash.
 
+## Design
+
+The five SOLID principles apply to all code:
+
+- **One reason to change.** A module or class has one task. For example, the
+  planner makes plans, and it does not send orders.
+- **Open for new parts, closed for changes.** A new type of device is a new
+  adapter. It does not change the planner, the executor or the other adapters.
+- **Each implementation keeps the promise of its interface.** Code that uses an
+  interface operates with each implementation of it, also with the one of a
+  test. It does not ask which one it has.
+- **Small interfaces.** A caller sees only what it uses. For example, an arm can
+  move a part, and a machine can process a part, but there is no interface with
+  both.
+- **Logic does not depend on technology.** The logic owns its interfaces, and
+  the code for a network, a file or a simulator implements them.
+
+Do not add an interface or a layer before two implementations need it. The one
+of a test counts.
+
+## Practices
+
+- **Ports and adapters.** The logic of a program does not know the protocol or
+  the simulator. An adapter translates between the two, and only the start of
+  the program selects the adapter.
+- **Contract tests.** A test compares each program with the definition of its
+  API in `api/`, and with the common rules for devices. Both sides of an API have
+  such a test.
+- **Explicit states.** An order, a step and a run have a fixed list of states and
+  permitted changes. The code refuses all other changes.
+- **Safe repeats.** Each order has a number. The same order with the same number
+  is safe to send again, because a device does it only one time. Each request
+  over a network has a time limit and a rule for a repeat.
+- **Traceable runs.** Each program writes one JSON object for each log line, with
+  the time, the level, the program and the run. A line about a part or an order
+  also has its name or number.
+- **Rules with random data.** The rules of a planner have tests with many random
+  cases. The seed is constant, so that a failure comes again. The check of the
+  rules does not use the code of the planner.
+- **Repeatable runs.** Each run saves its factory file, its scenario, its random
+  seed and the version of the programs. The same data gives the same run.
+- **Full factory without 3D.** Before each merge, an automatic test does a run
+  with all parts, as fast as possible and without the 3D world. This starts when
+  all devices exist.
+- **Speed limits are tests.** A check fails if the planner is too slow, or if the
+  3D world is slower than real time. This starts with the first planner that
+  searches for the best plan.
+- **Clean start and stop.** Each program reports when it is ready, and it waits
+  for the programs that it needs. When it stops, it starts no new order and lets
+  the active one end. An order that takes too long is failed, so that no order
+  stays open.
+
 ## Tests
 
 - Write the test first, and see it fail.

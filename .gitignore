@@ -27,7 +27,15 @@ __pycache__/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
+*_pb2.py
+*_pb2.pyi
+*_pb2_grpc.py
+*_pb2_grpc.pyi
 
 # TypeScript
 node_modules/
 *.generated.ts
+**/src/generated/
+
+# The saved runs
+runs/

@@ -1,0 +1,9 @@
+{
+  "order": 7,
+  "part": "B1",
+  "program": 1,
+  "state": "failed",
+  "failure": "The inspection program stopped.",
+  "accepted_at": 5,
+  "ended_at": 9
+}

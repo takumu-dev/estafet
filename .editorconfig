@@ -20,7 +20,7 @@ csharp_style_var_for_built_in_types = false:error
 csharp_style_var_when_type_is_apparent = true:error
 csharp_style_var_elsewhere = false:error
 dotnet_sort_system_directives_first = true
-dotnet_style_require_accessibility_modifiers = always:error
+dotnet_style_require_accessibility_modifiers = for_non_interface_members:error
 dotnet_style_qualification_for_field = false:error
 dotnet_style_qualification_for_property = false:error
 dotnet_style_qualification_for_method = false:error
@@ -36,8 +36,20 @@ dotnet_naming_rule.private_fields_underscore.style = underscore_camel
 dotnet_naming_rule.private_fields_underscore.severity = error
 dotnet_diagnostic.IDE1006.severity = error
 
+# The programs have no synchronization context, so ConfigureAwait changes nothing.
+dotnet_diagnostic.CA2007.severity = none
+# This rule asks for a class in place of an interface, only for speed.
+dotnet_diagnostic.CA1859.severity = none
+
 # A test name is a sentence with underscores: The_version_is_the_version_of_the_product.
 [**/tests/**.cs]
 dotnet_diagnostic.CA1707.severity = none
 # xUnit finds only public test classes.
 dotnet_diagnostic.CA1515.severity = none
+# Random test data needs a constant seed, and it is no secret.
+dotnet_diagnostic.CA5394.severity = none
+
+# The GraphQL library uses only public types. The descriptions of the schema document them.
+[scheduler/src/Estafet.Scheduler/WebApi/{Messages,GraphQLRoots}.cs]
+dotnet_diagnostic.CA1515.severity = none
+dotnet_diagnostic.CS1591.severity = none

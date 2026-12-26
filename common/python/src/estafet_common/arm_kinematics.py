@@ -1,0 +1,93 @@
+"""The shape of the arm model, and the joint positions for a point in its reach.
+
+The arm has five joints: yaw, shoulder, elbow, wrist and roll. The hand always points down. Lengths
+are in metres and angles in radians. Points are in the frame of the arm: the origin is on the floor
+under the arm.
+"""
+
+import math
+from dataclasses import dataclass
+
+JOINT_NAMES = ("yaw", "shoulder", "elbow", "wrist", "roll")
+
+SHOULDER_HEIGHT = 0.60
+UPPER_ARM_LENGTH = 0.45
+FOREARM_LENGTH = 0.40
+# From the wrist joint to the point between the fingers that holds a part.
+TOOL_LENGTH = 0.20
+
+
+type Joints = tuple[float, float, float, float, float]
+
+
+@dataclass(frozen=True, slots=True)
+class HandPose:
+    """The point between the fingers. The fingers close along the direction `turn` + 90 degrees."""
+
+    x: float
+    y: float
+    z: float
+    turn: float
+
+
+@dataclass(frozen=True, slots=True)
+class OutOfReach:
+    """The arm cannot put its hand at this point."""
+
+    x: float
+    y: float
+    z: float
+
+
+def joints_for(pose: HandPose) -> Joints | OutOfReach:
+    """Return the joint positions that put the hand at a pose, with the elbow up.
+
+    The hand is the same after half a turn, so the roll joint uses the smaller angle.
+    """
+    radius = math.hypot(pose.x, pose.y)
+    height = pose.z + TOOL_LENGTH - SHOULDER_HEIGHT
+    cos_elbow = (radius**2 + height**2 - UPPER_ARM_LENGTH**2 - FOREARM_LENGTH**2) / (
+        2 * UPPER_ARM_LENGTH * FOREARM_LENGTH
+    )
+    if not -1.0 <= cos_elbow <= 1.0:
+        return OutOfReach(pose.x, pose.y, pose.z)
+    # 0 is a link that points up, and a positive angle leans forward.
+    elbow = math.acos(cos_elbow)
+    shoulder = math.atan2(radius, height) - math.atan2(
+        FOREARM_LENGTH * math.sin(elbow),
+        UPPER_ARM_LENGTH + FOREARM_LENGTH * math.cos(elbow),
+    )
+    wrist = math.pi - shoulder - elbow
+    yaw = math.atan2(pose.y, pose.x)
+    # The hand points down, so the roll joint turns it in the opposite direction.
+    roll = math.remainder(yaw - pose.turn, math.pi)
+    return (yaw, shoulder, elbow, wrist, roll)
+
+
+def hand_pose(joints: Joints) -> HandPose:
+    """Return where the hand is with these joint positions."""
+    yaw, shoulder, elbow, wrist, roll = joints
+    forearm = shoulder + elbow
+    tool = forearm + wrist
+    radius = (
+        UPPER_ARM_LENGTH * math.sin(shoulder)
+        + FOREARM_LENGTH * math.sin(forearm)
+        + TOOL_LENGTH * math.sin(tool)
+    )
+    height = (
+        SHOULDER_HEIGHT
+        + UPPER_ARM_LENGTH * math.cos(shoulder)
+        + FOREARM_LENGTH * math.cos(forearm)
+        + TOOL_LENGTH * math.cos(tool)
+    )
+    return HandPose(radius * math.cos(yaw), radius * math.sin(yaw), height, yaw - roll)
+
+
+def _rest_joints() -> Joints:
+    joints = joints_for(HandPose(0.40, 0.0, 0.90, 0.0))
+    assert not isinstance(joints, OutOfReach)  # noqa: S101 - the point is a constant in the reach
+    return joints
+
+
+# Where the arm is before the run and after each order.
+REST_JOINTS = _rest_joints()

@@ -4,6 +4,7 @@ description = "Code that the Python programs of Estafet share"
 requires-python = ">=3.14"
 license = "Apache-2.0"
 dynamic = ["version"]
+dependencies = ["msgspec==0.23.0"]
 
 [build-system]
 requires = ["hatchling==1.33.0"]

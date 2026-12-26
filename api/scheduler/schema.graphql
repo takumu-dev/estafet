@@ -1,0 +1,129 @@
+schema {
+  query: Query
+  subscription: Subscription
+}
+
+"The GraphQL queries of the web page."
+type Query {
+  "The state of the run now."
+  run: Run!
+  "One plan of the run, or null for an unknown number."
+  plan("The number of the plan." number: Int!): Plan
+}
+
+"The GraphQL subscriptions of the web page."
+type Subscription {
+  "The events of the run from now on."
+  runEvents: RunEvent!
+}
+
+type Device {
+  name: String!
+  state: DeviceState!
+}
+
+type Part {
+  name: String!
+  type: String!
+  "The place of the part, or the arm that moves it."
+  place: String!
+}
+
+type Plan {
+  number: Int!
+  "Why the scheduler made this plan."
+  reason: String!
+  madeAt: Float!
+  steps: [PlannedStep!]!
+}
+
+type PlannedStep {
+  number: Int!
+  part: String!
+  device: String!
+  "The start of a movement. A process has no such place."
+  from: String
+  "The end of a movement. A process has no such place."
+  to: String
+  "The program of a process. A movement has no program."
+  program: Int
+  start: Float!
+  end: Float!
+}
+
+"One run of the factory. All times are in seconds on the clock of the run."
+type Run {
+  name: String!
+  version: String!
+  factory: String!
+  scenario: String!
+  state: RunState!
+  "The clock of the run now."
+  time: Float!
+  startedAt: Float
+  endedAt: Float
+  "Why the run failed."
+  error: RunError
+  "All plans of the run. The last one is active."
+  plans: [Plan!]!
+  "The steps of the active plan, with what really happened."
+  steps: [Step!]!
+  parts: [Part!]!
+  devices: [Device!]!
+}
+
+type RunError {
+  "The device with the problem, if it is known."
+  device: String
+  reason: String!
+}
+
+"Something changed. Read the run to get the new state."
+type RunEvent {
+  kind: RunEventKind!
+  time: Float!
+  "The number of the step that started or ended."
+  step: Int
+}
+
+type Step {
+  "What the plan says about this step."
+  planned: PlannedStep!
+  state: StepState!
+  startedAt: Float
+  endedAt: Float
+  "Why the step failed."
+  failure: String
+}
+
+enum DeviceState {
+  CONNECTING
+  READY
+  BUSY
+}
+
+enum RunEventKind {
+  CONNECTED
+  DEVICE_READY
+  NEW_PLAN
+  RUN_STARTED
+  STEP_STARTED
+  STEP_ENDED
+  RUN_ENDED
+  ERROR
+}
+
+enum RunState {
+  WAITING
+  RUNNING
+  DONE
+  FAILED
+  STOPPED
+}
+
+enum StepState {
+  PLANNED
+  RUNNING
+  DONE
+  FAILED
+}

@@ -1,0 +1,309 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#f9f9f9, #0b0b0b);
+  --surface: light-dark(#ffffff, #191919);
+  --text: light-dark(#191919, #efefef);
+  --quiet: light-dark(#666666, #9c9c9c);
+  --border: light-dark(rgb(11 11 11 / 10%), rgb(255 255 255 / 10%));
+  --grid: light-dark(#e7e7e7, #303030);
+  --planned: light-dark(#c2c2c2, #5c5c5c);
+  --actual: light-dark(#257de0, #338ced);
+  --good: #0aac23;
+  --critical: #dc3c3d;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  line-height: 1.45;
+  background: var(--page);
+  color: var(--text);
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  display: grid;
+  gap: 16px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+h1,
+h2,
+p,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+h1 {
+  font-size: 24px;
+}
+
+h2 {
+  font-size: 16px;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+section {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.quiet {
+  color: var(--quiet);
+  font-size: 14px;
+}
+
+.run-state {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  font-size: 18px;
+}
+
+.clock {
+  font-size: 40px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.message {
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--quiet);
+  border-radius: 4px;
+  background: var(--surface);
+}
+
+.message-error {
+  border-left-color: var(--critical);
+}
+
+/* States */
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.state-icon {
+  width: 1em;
+  color: var(--quiet);
+  text-align: center;
+}
+
+.state-running .state-icon,
+.state-busy .state-icon {
+  color: var(--actual);
+}
+
+.state-done .state-icon,
+.state-ready .state-icon {
+  color: var(--good);
+}
+
+.state-failed .state-icon {
+  color: var(--critical);
+}
+
+/* Timeline */
+
+.legend {
+  display: flex;
+  gap: 16px;
+  margin: 12px 0;
+  padding: 0;
+  color: var(--quiet);
+  font-size: 13px;
+  list-style: none;
+}
+
+.swatch {
+  display: inline-block;
+  width: 16px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 2px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  align-items: center;
+  margin-right: 24px;
+}
+
+.row-name {
+  font-size: 14px;
+}
+
+.track {
+  position: relative;
+  height: 52px;
+}
+
+.axis .track {
+  height: 20px;
+}
+
+.grid-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--grid);
+}
+
+.tick {
+  position: absolute;
+  transform: translateX(-50%);
+  color: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--text);
+}
+
+.step {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  outline-offset: 2px;
+}
+
+.bar {
+  position: absolute;
+  box-sizing: border-box;
+  border-right: 2px solid var(--surface);
+  border-radius: 0 6px 6px 0;
+  background-clip: padding-box;
+}
+
+.bar-planned {
+  background-color: var(--planned);
+}
+
+.bar-actual {
+  background-color: var(--actual);
+}
+
+.bar-failed {
+  background-color: var(--critical);
+}
+
+.bar.bar-planned {
+  top: 0;
+  height: 10px;
+}
+
+.bar.bar-actual {
+  top: 14px;
+  height: 24px;
+  overflow: hidden;
+}
+
+.bar-text {
+  padding: 0 8px;
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 24px;
+}
+
+.tooltip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 1;
+  display: none;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.tooltip-left {
+  right: 0;
+  left: auto;
+}
+
+.step:hover .tooltip,
+.step:focus .tooltip {
+  display: grid;
+}
+
+/* Tables and lists */
+
+.table-frame {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th,
+td {
+  padding: 8px;
+  border-bottom: 1px solid var(--grid);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  color: var(--quiet);
+  font-weight: 500;
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.failure {
+  color: var(--quiet);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+dl > div {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--grid);
+  font-size: 14px;
+}

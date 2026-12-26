@@ -1,0 +1,159 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Run file",
+  "description": "The data of one run for all programs. The start command makes it from a factory file and a scenario file, so that no other program must read or combine them. Lengths are in metres, angles in radians, masses in kilograms and times in seconds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run",
+    "version",
+    "seed",
+    "factory_file",
+    "scenario_file",
+    "factory",
+    "scenario",
+    "planned_arm_move",
+    "arms",
+    "machines",
+    "places",
+    "programs",
+    "parts"
+  ],
+  "properties": {
+    "run": {
+      "description": "The name of the run. All log lines and the saved run have it.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "version": {
+      "description": "The version of the programs, with the commit.",
+      "type": "string"
+    },
+    "seed": {
+      "description": "The start value for all random numbers. The same value gives the same numbers again.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "factory_file": {
+      "description": "The full text of the factory file, so that people can do the run again.",
+      "type": "string"
+    },
+    "scenario_file": {
+      "description": "The full text of the scenario file.",
+      "type": "string"
+    },
+    "factory": { "type": "string" },
+    "scenario": { "type": "string" },
+    "planned_arm_move": { "type": "number", "exclusiveMinimum": 0 },
+    "arms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "area", "api", "x", "y"],
+        "properties": {
+          "name": { "type": "string" },
+          "area": { "type": "string" },
+          "api": { "enum": ["grpc"] },
+          "x": { "type": "number" },
+          "y": { "type": "number" }
+        }
+      }
+    },
+    "machines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "area", "type"],
+        "properties": {
+          "name": { "type": "string" },
+          "area": { "type": "string" },
+          "type": { "enum": ["inspection"] }
+        }
+      }
+    },
+    "places": {
+      "description": "All places for one part. The place in a machine has the name of the machine.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "area", "type", "x", "y", "z", "turn"],
+        "properties": {
+          "name": { "type": "string" },
+          "area": { "type": "string" },
+          "type": { "enum": ["waiting", "machine"] },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "z": { "description": "The height of the surface.", "type": "number" },
+          "turn": {
+            "description": "The direction of the long side of a part in this place, seen from above.",
+            "type": "number"
+          }
+        }
+      }
+    },
+    "programs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["machine_type", "number", "duration"],
+        "properties": {
+          "machine_type": { "enum": ["inspection"] },
+          "number": { "type": "integer", "minimum": 1 },
+          "duration": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "parts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "shape",
+          "length",
+          "width",
+          "height",
+          "material",
+          "mass",
+          "start",
+          "steps",
+          "end_type"
+        ],
+        "properties": {
+          "name": { "type": "string" },
+          "type": { "type": "string" },
+          "shape": { "enum": ["plate", "block", "tube"] },
+          "length": { "type": "number" },
+          "width": { "type": "number" },
+          "height": { "type": "number" },
+          "material": { "enum": ["aluminum", "steel", "plastic"] },
+          "mass": { "type": "number" },
+          "start": { "description": "The place where the part is at the start.", "type": "string" },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["machine_type", "program"],
+              "properties": {
+                "machine_type": { "enum": ["inspection"] },
+                "program": { "type": "integer", "minimum": 1 }
+              }
+            }
+          },
+          "end_type": {
+            "description": "The type of the place where the part must be at the end.",
+            "enum": ["waiting"]
+          }
+        }
+      }
+    }
+  }
+}

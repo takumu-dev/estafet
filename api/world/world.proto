@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+// The world program connects the device programs to the simulated hardware.
+//
+// All lengths are in metres, all angles in radians, all forces in newtons, and all times in seconds
+// on the clock of the run. Positions are in the frame of the factory: x and y are the same as in the
+// factory file, and z is the height above the floor.
+package estafet.world.v1;
+
+// The private connection of the device programs. The scheduler cannot reach it.
+service WorldLink {
+  // Moves the joints of an arm smoothly to a target, and answers when the movement ends. An arm does
+  // one movement at a time: a second call gets FAILED_PRECONDITION.
+  rpc MoveJoints(MoveJointsRequest) returns (MoveJointsResponse);
+
+  // Sets the force of each finger. The force stays until the next call.
+  rpc SetFingerForce(SetFingerForceRequest) returns (SetFingerForceResponse);
+
+  // Reads the real position of a part.
+  rpc GetPart(GetPartRequest) returns (GetPartResponse);
+
+  // Tells which part is in a place.
+  rpc GetPlace(GetPlaceRequest) returns (GetPlaceResponse);
+}
+
+message MoveJointsRequest {
+  // The name of the arm in the factory file. An unknown name gets NOT_FOUND.
+  string arm = 1;
+  // One target for each joint, from the base to the hand.
+  repeated double positions = 2;
+  // How long the movement takes. The minimum is 0.1 seconds.
+  double duration = 3;
+}
+
+message MoveJointsResponse {
+  // The real joint positions at the end of the movement.
+  repeated double positions = 1;
+}
+
+message SetFingerForceRequest {
+  string arm = 1;
+  // A positive force closes the fingers, and a negative force opens them.
+  double force = 2;
+}
+
+message SetFingerForceResponse {}
+
+message GetPartRequest {
+  // The name of the part, for example "B1". An unknown name gets NOT_FOUND.
+  string part = 1;
+}
+
+message GetPartResponse {
+  // The center of the part.
+  double x = 1;
+  double y = 2;
+  double z = 3;
+  // The direction of the long side of the part, seen from above.
+  double turn = 4;
+  // The height of the part when it stands correctly.
+  double height = 5;
+}
+
+message GetPlaceRequest {
+  // The name of the place, for example "waiting-1". An unknown name gets NOT_FOUND.
+  string place = 1;
+}
+
+message GetPlaceResponse {
+  // The name of the part that stands in the place. It is empty when there is no part.
+  string part = 1;
+}

@@ -1,0 +1,116 @@
+using Estafet.Scheduler.Devices;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Estafet.Scheduler.Tests;
+
+public sealed class ConnectionKeeperTests
+{
+    private static readonly OrderReport _running = new(OrderState.Running, TimeSpan.Zero);
+    private static readonly OrderReport _done = new(OrderState.Done, TimeSpan.Zero);
+    private readonly FakeTimeProvider _realTime = new() { AutoAdvanceAmount = TimeSpan.Zero };
+    private readonly List<OrderReport> _reports = [];
+    private int _connections;
+
+    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task An_order_continues_after_a_lost_connection()
+    {
+        Task<OrderReport> order = Follow((number, receive) =>
+        {
+            receive(_running);
+            return number < 3 ? new ConnectionEnd.Lost("away") : new ConnectionEnd.Ended(_done);
+        });
+        await LetTimePassAsync(order, TimeSpan.FromSeconds(5));
+
+        Assert.Equal(_done, await order);
+        Assert.Equal(3, _connections);
+        // The second and the third connection repeat the state "running".
+        Assert.Equal([_running, _done], _reports);
+    }
+
+    [Fact]
+    public async Task An_order_is_failed_after_30_seconds_without_a_connection()
+    {
+        DateTimeOffset start = _realTime.GetUtcNow();
+
+        Task<OrderReport> order = Follow((_, _) => new ConnectionEnd.Lost("away"));
+        await LetTimePassAsync(order, TimeSpan.FromSeconds(29));
+        Assert.False(order.IsCompleted);
+        await LetTimePassAsync(order, TimeSpan.FromSeconds(2));
+
+        Assert.Equal(OrderReport.Failed("No connection for 30 seconds: away"), await order);
+        Assert.Equal([await order], _reports);
+        Assert.Equal(TimeSpan.FromSeconds(30), _realTime.GetUtcNow() - start);
+    }
+
+    [Fact]
+    public async Task The_30_seconds_start_again_after_each_answer()
+    {
+        // The connection stops for 20 seconds, comes back, and stops again for 20 seconds.
+        Task<OrderReport> order = Follow((number, receive) =>
+        {
+            if (number == 20)
+            {
+                receive(_running);
+            }
+
+            return number < 40 ? new ConnectionEnd.Lost("away") : new ConnectionEnd.Ended(_done);
+        });
+        await LetTimePassAsync(order, TimeSpan.FromSeconds(45));
+
+        Assert.Equal(_done, await order);
+    }
+
+    [Fact]
+    public async Task A_device_is_ready_after_its_first_answer()
+    {
+        int asked = 0;
+        Task ready = new ConnectionKeeper(_realTime).WaitUntilAnswerAsync(
+            _ => Task.FromResult(++asked == 100), Cancellation);
+        await LetTimePassAsync(ready, TimeSpan.FromSeconds(98));
+        Assert.False(ready.IsCompleted);
+
+        await LetTimePassAsync(ready, TimeSpan.FromSeconds(2));
+        await ready;
+
+        Assert.Equal(100, asked);
+    }
+
+    [Fact]
+    public async Task The_scheduler_asks_again_when_a_device_does_not_answer_in_time()
+    {
+        int asked = 0;
+        Task ready = new ConnectionKeeper(_realTime).WaitUntilAnswerAsync(
+            async limit =>
+            {
+                if (++asked == 1)
+                {
+                    await Task.Delay(Timeout.Infinite, limit);
+                }
+
+                return true;
+            },
+            Cancellation);
+
+        await LetTimePassAsync(ready, TimeSpan.FromSeconds(1000));
+
+        await ready;
+        Assert.Equal(2, asked);
+    }
+
+    private Task<OrderReport> Follow(Func<int, Action<OrderReport>, ConnectionEnd> connect) =>
+        new ConnectionKeeper(_realTime).FollowAsync(
+            (receive, _) => Task.FromResult(connect(++_connections, receive)),
+            _reports.Add,
+            Cancellation);
+
+    private async Task LetTimePassAsync(Task work, TimeSpan duration)
+    {
+        for (int second = 0; second < duration.TotalSeconds && !work.IsCompleted; second++)
+        {
+            _realTime.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(1, Cancellation);
+        }
+    }
+}

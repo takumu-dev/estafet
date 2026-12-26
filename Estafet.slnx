@@ -3,4 +3,8 @@
     <Project Path="common/csharp/src/Estafet.Common/Estafet.Common.csproj" />
     <Project Path="common/csharp/tests/Estafet.Common.Tests/Estafet.Common.Tests.csproj" />
   </Folder>
+  <Folder Name="/scheduler/">
+    <Project Path="scheduler/src/Estafet.Scheduler/Estafet.Scheduler.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Tests/Estafet.Scheduler.Tests.csproj" />
+  </Folder>
 </Solution>

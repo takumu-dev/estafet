@@ -1,0 +1,14 @@
+.git/
+build/
+runs/
+**/.venv/
+**/node_modules/
+**/dist/
+**/bin/
+**/obj/
+**/__pycache__/
+**/*_pb2*.py
+**/*_pb2*.pyi
+**/*.generated.ts
+**/src/generated/
+.*_cache/
