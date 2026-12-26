@@ -8,6 +8,9 @@ type _Service = dict[str, object]
 
 # In the containers, the run file is always here.
 _RUN_FILE_VOLUME = "./run.json:/run/estafet/run.json:ro"
+# Only the world gets this file. The scheduler must not know what goes wrong.
+_PROBLEMS_FILE_VOLUME = "./problems.json:/run/estafet/problems.json:ro"
+_WORLD_NETWORKS = {"devices": {"aliases": ["world-clock"]}, "link": {"aliases": ["world-link"]}}
 # The user of the computer, so that the saved runs belong to this user.
 _USER = "${ESTAFET_USER:?}"
 
@@ -45,13 +48,20 @@ def _service(program: str, networks: object, *, command: list[str] | None = None
     return service
 
 
+def _calculated_world() -> _Service:
+    """Return the world without 3D. It needs no graphics processor."""
+    service = _service("world-fast", _WORLD_NETWORKS, command=["calculate"])
+    service["volumes"] = [_RUN_FILE_VOLUME, _PROBLEMS_FILE_VOLUME]
+    return service
+
+
 def _world() -> _Service:
-    service = _service(
-        "world",
-        {"devices": {"aliases": ["world-clock"]}, "link": {"aliases": ["world-link"]}},
-        command=["serve"],
-    )
-    service["volumes"] = [_RUN_FILE_VOLUME, "./world.sdf:/run/estafet/world.sdf:ro"]
+    service = _service("world", _WORLD_NETWORKS, command=["simulate"])
+    service["volumes"] = [
+        _RUN_FILE_VOLUME,
+        _PROBLEMS_FILE_VOLUME,
+        "./world.sdf:/run/estafet/world.sdf:ro",
+    ]
     service["devices"] = ["/dev/dri"]
     service["group_add"] = ["${ESTAFET_GRAPHICS_GROUP:?}"]
     return service
@@ -76,8 +86,8 @@ def _window() -> _Service:
     return service
 
 
-def _device(program: str, name: str) -> _Service:
-    service = _service(program, ["devices", "link"], command=[name])
+def _device(program: str, *command: str) -> _Service:
+    service = _service(program, ["devices", "link"], command=[*command])
     service["depends_on"] = _after("world")
     service["stop_grace_period"] = _STOP_TIME
     return service
@@ -86,23 +96,28 @@ def _device(program: str, name: str) -> _Service:
 def _scheduler(devices: list[str]) -> _Service:
     # Not on the network "link": the scheduler uses only the APIs of the devices and the clock.
     service = _service("scheduler", ["devices"])
-    service["volumes"] = [_RUN_FILE_VOLUME, "${ESTAFET_HISTORY:?}:/var/lib/estafet"]
+    service["volumes"] = [
+        _RUN_FILE_VOLUME,
+        "${ESTAFET_HISTORY:?}:/var/lib/estafet",
+        "${ESTAFET_NUMBERS:?}:/var/lib/estafet-numbers",
+    ]
+    service["environment"] = {
+        "OrderNumbers": "/var/lib/estafet-numbers/last",
+        "StopAtEnd": "${ESTAFET_STOP_AT_END:?}",
+    }
     service["ports"] = ["127.0.0.1:${ESTAFET_PORT:?}:8080"]
     service["depends_on"] = _after("world", *devices)
     service["stop_grace_period"] = _STOP_TIME
     return service
 
 
-def compose_file(run: RunFile) -> str:
-    """Return the text of the Compose file for a run."""
-    devices = {arm.name: _device(arm.plugin, arm.name) for arm in run.arms}
+def compose_file(run: RunFile, *, fast: bool) -> str:
+    """Return the text of the Compose file for a run. A fast run has no 3D world and no window."""
+    world = {"world": _calculated_world()} if fast else {"world": _world(), "window": _window()}
+    moves = ["--planned-moves"] if fast else []
+    devices = {arm.name: _device(arm.plugin, arm.name, *moves) for arm in run.arms}
     devices |= {machine.name: _device(machine.plugin, machine.name) for machine in run.machines}
-    services = {
-        "world": _world(),
-        "window": _window(),
-        **devices,
-        "scheduler": _scheduler(list(devices)),
-    }
+    services = {**world, **devices, "scheduler": _scheduler(list(devices))}
     # Docker connects an internal network only to the containers on it.
     networks = {"devices": {}, "link": {"internal": True}}
     content = {"name": "estafet", "services": services, "networks": networks}

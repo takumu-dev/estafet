@@ -7,6 +7,7 @@ from pathlib import Path
 from estafet_launcher.combine import RunLabel, combine
 from estafet_launcher.compose_file import compose_file
 from estafet_launcher.input_files import FileProblems, read_factory, read_scenario
+from estafet_launcher.planned_problems import planned_problems
 from estafet_launcher.window_layout import window_layout
 from estafet_launcher.world_model import world_model
 
@@ -36,6 +37,7 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--run", required=True, help="the name of the run")
     parser.add_argument("--version", required=True, help="the version of the programs")
     parser.add_argument("--seed", type=_seed, default=1, help="the start value for random numbers")
+    parser.add_argument("--fast", action="store_true", help="calculate the movements, without 3D")
     parser.add_argument("--root", type=Path, default=Path(), help="the folder of the repository")
     parser.add_argument("--output", type=Path, required=True, help="the folder for the files")
     options = parser.parse_args(arguments)
@@ -51,13 +53,18 @@ def main(arguments: list[str] | None = None) -> int:
     run = combine(RunLabel(options.run, options.version, options.seed), factory, scenario)
     if isinstance(run, FileProblems):
         return _show(run)
+    problems = planned_problems(scenario, run)
+    if isinstance(problems, FileProblems):
+        return _show(problems)
 
     output: Path = options.output
     output.mkdir(parents=True, exist_ok=True)
     (output / "run.json").write_text(run.to_json(), encoding="utf-8")
-    (output / "world.sdf").write_text(world_model(run), encoding="utf-8")
-    (output / "window.config").write_text(window_layout(run), encoding="utf-8")
-    (output / "compose.yaml").write_text(compose_file(run), encoding="utf-8")
+    (output / "problems.json").write_text(problems.to_json(), encoding="utf-8")
+    if not options.fast:
+        (output / "world.sdf").write_text(world_model(run), encoding="utf-8")
+        (output / "window.config").write_text(window_layout(run), encoding="utf-8")
+    (output / "compose.yaml").write_text(compose_file(run, fast=options.fast), encoding="utf-8")
     return 0
 
 

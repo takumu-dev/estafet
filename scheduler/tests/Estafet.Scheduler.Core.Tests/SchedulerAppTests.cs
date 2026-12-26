@@ -367,7 +367,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
             ["History"] = _folder,
             ["ReadyFile"] = Path.Combine(_folder, "ready"),
         });
-        SchedulerApp.AddModules(builder, Example.Run(), _clock, _realTime, _devices);
+        SchedulerApp.AddModules(builder, Example.Run(), _clock, _realTime, _devices, Example.OrderNumbers());
         // The recorder is the last one, so all modules know an event when a test sees it.
         _ = builder.Services.AddSingleton<IRunObserver>(_recorder);
         _app = SchedulerApp.Build(builder);

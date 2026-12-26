@@ -1,5 +1,8 @@
 using System.Text.Json;
+using Estafet.Scheduler.Execution;
+using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Runs;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Tests;
 
@@ -10,6 +13,10 @@ internal static class Example
     public static JsonElement NoSettings { get; } = JsonDocument.Parse("{}").RootElement;
 
     public static string RunFilePath => Path.Combine(AppContext.BaseDirectory, "example.json");
+
+    /// <summary>The first number is 1, and no file keeps the numbers.</summary>
+    public static OrderNumbers OrderNumbers() => Assert.IsType<Checked<OrderNumbers>.Valid>(
+        Execution.OrderNumbers.Open("", new FakeTimeProvider())).Value;
 
     /// <summary>One part, one arm, one inspection machine and some places.</summary>
     public static RunFile Run(int parts = 1, int places = 3, int stepsPerPart = 1) => new(

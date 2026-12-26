@@ -3,7 +3,7 @@
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import msgspec
 import yaml
@@ -100,6 +100,16 @@ class TypeEntry:
     mass: float
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProblemEntry:
+    """What goes wrong in one step of a part. The first step has the number 1."""
+
+    part: str
+    step: int
+    extra_seconds: float = 0.0
+    inspection: Literal["rejected"] | None = None
+
+
 @dataclass(frozen=True, slots=True)
 class Scenario:
     """The contents of a scenario file, and its full text."""
@@ -111,6 +121,7 @@ class Scenario:
     types: dict[str, TypeEntry]
     parts: dict[str, int]
     programs: dict[str, dict[str, float]] = field(default_factory=dict)
+    problems: tuple[ProblemEntry, ...] = ()
 
 
 def _with_text_keys(value: object) -> object:

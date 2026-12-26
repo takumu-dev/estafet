@@ -1,0 +1,55 @@
+using Estafet.Scheduler.Execution;
+using Estafet.Scheduler.Plugins;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Estafet.Scheduler.Tests;
+
+public sealed class OrderNumbersTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("estafet-").FullName;
+
+    private string FilePath => Path.Combine(_folder, "numbers");
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Fact]
+    public void Each_run_has_larger_numbers_than_the_run_before_also_after_a_sudden_stop()
+    {
+        int last = 0;
+        for (int run = 0; run < 3; run++)
+        {
+            // Nobody closes the numbers, and the time of the computer stands still.
+            OrderNumbers numbers = Open(new FakeTimeProvider());
+            for (int order = 0; order < 250; order++)
+            {
+                int next = numbers.Next();
+                Assert.True(next > last, $"The run {run} uses the number {next} again.");
+                last = next;
+            }
+        }
+    }
+
+    [Fact]
+    public void A_later_date_gives_larger_numbers_than_the_file()
+    {
+        File.WriteAllText(FilePath, "5");
+        FakeTimeProvider realTime = new(new DateTimeOffset(2000, 1, 1, 1, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(3601, Open(realTime).Next());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("many")]
+    [InlineData("99999999999")]
+    public void A_file_without_a_number_is_not_valid(string content)
+    {
+        File.WriteAllText(FilePath, content);
+
+        _ = Assert.IsType<Checked<OrderNumbers>.NotValid>(
+            OrderNumbers.Open(FilePath, new FakeTimeProvider()));
+    }
+
+    private OrderNumbers Open(FakeTimeProvider realTime) =>
+        Assert.IsType<Checked<OrderNumbers>.Valid>(OrderNumbers.Open(FilePath, realTime)).Value;
+}

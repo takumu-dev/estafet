@@ -1,3 +1,6 @@
+using System.Globalization;
+using Estafet.Scheduler.Plugins;
+
 namespace Estafet.Scheduler.Execution;
 
 /// <summary>
@@ -6,16 +9,78 @@ namespace Estafet.Scheduler.Execution;
 /// </summary>
 /// <remarks>
 /// The numbers start with the seconds since the year 2000. Thus they are larger than all numbers of the
-/// runs before, if a run has fewer orders than seconds and the computer has the correct date.
+/// runs before, if a run has fewer orders than seconds and the computer has the correct date. A fast
+/// run can have more orders than seconds, so a file can also keep the largest number.
 /// </remarks>
-/// <param name="realTime">The time of the computer.</param>
-internal sealed class OrderNumbers(TimeProvider realTime)
+internal sealed class OrderNumbers
 {
+    /// <summary>The file changes only one time for so many numbers.</summary>
+    private const int _block = 100;
     private static readonly DateTimeOffset _zero = new(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private readonly Lock _lock = new();
+    private readonly string _file;
 
     /// <summary>The device APIs permit only positive numbers of 32 bits, which is sufficient until the
     /// year 2068.</summary>
-    private int _last = (int)Math.Max(0, (realTime.GetUtcNow() - _zero).TotalSeconds);
+    private int _last;
 
-    public int Next() => Interlocked.Increment(ref _last);
+    /// <summary>No run after this one uses the numbers up to this one.</summary>
+    private int _reserved;
+
+    private OrderNumbers(int last, string file)
+    {
+        _last = _reserved = last;
+        _file = file;
+    }
+
+    /// <summary>Reads the file with the largest number of the runs before.</summary>
+    /// <param name="file">The file. It can be missing. Without a name, there is no file.</param>
+    /// <param name="realTime">The time of the computer.</param>
+    public static Checked<OrderNumbers> Open(string file, TimeProvider realTime)
+    {
+        int seconds = (int)Math.Max(0, (realTime.GetUtcNow() - _zero).TotalSeconds);
+        try
+        {
+            int saved = File.Exists(file)
+                ? int.Parse(File.ReadAllText(file), NumberStyles.None, CultureInfo.InvariantCulture)
+                : 0;
+            OrderNumbers numbers = new(Math.Max(seconds, saved), file);
+            // A folder that is not correct stops the start, and not the run.
+            numbers.Reserve();
+            return new Checked<OrderNumbers>.Valid(numbers);
+        }
+        catch (Exception error)
+            when (error is IOException or UnauthorizedAccessException or FormatException or OverflowException)
+        {
+            return new Checked<OrderNumbers>.NotValid(
+                $"The file {file} cannot keep the order numbers: {error.Message}");
+        }
+    }
+
+    public int Next()
+    {
+        lock (_lock)
+        {
+            if (_last == _reserved)
+            {
+                Reserve();
+            }
+
+            return ++_last;
+        }
+    }
+
+    /// <summary>Writes the end of the next block before the first use of its numbers. Thus a stop at
+    /// each moment is safe.</summary>
+    private void Reserve()
+    {
+        _reserved += _block;
+        if (_file.Length > 0)
+        {
+            // The move replaces the file in one step, so the file is never empty.
+            string next = _file + ".next";
+            File.WriteAllText(next, _reserved.ToString(CultureInfo.InvariantCulture));
+            File.Move(next, _file, overwrite: true);
+        }
+    }
 }

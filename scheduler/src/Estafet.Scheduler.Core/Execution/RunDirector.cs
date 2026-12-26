@@ -11,6 +11,7 @@ internal sealed class RunDirector(
     RunFile run,
     DeviceSet devices,
     IRunningClock clock,
+    OrderNumbers numbers,
     RunEventPublisher events,
     TimeProvider realTime) : BackgroundService
 {
@@ -78,7 +79,7 @@ internal sealed class RunDirector(
                 Plan plan = new(1, "First plan", now, steps);
                 events.Publish(new PlanMade(now, plan));
                 events.Publish(new RunStarted(now));
-                Executor executor = new(devices, clock, new OrderNumbers(realTime), events);
+                Executor executor = new(devices, clock, numbers, events);
                 Task<RunEnded> execution = executor.ExecuteAsync(plan, stop, abort);
                 hold.Dispose();
                 return await execution;

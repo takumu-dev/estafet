@@ -76,7 +76,7 @@ public sealed class DeviceConnectionsTests
         RunEnded end = await new Executor(
                 devices,
                 new WatchedClock(_clock),
-                new OrderNumbers(new FakeTimeProvider()),
+                Example.OrderNumbers(),
                 new RunEventPublisher([]))
             .ExecuteAsync(plan, Cancellation, Cancellation);
 

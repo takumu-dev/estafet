@@ -25,6 +25,9 @@ internal abstract class FakePlugin(string name, string vendor, string model) : I
     /// <summary>What the clocks of the devices show when the clock of the run shows zero.</summary>
     public TimeSpan ClockStart { get; set; }
 
+    /// <summary>The last report of each order.</summary>
+    public OrderReport End { get; set; } = new(OrderState.Done);
+
     protected Checked<T> Connect<T>(
         DeviceEntry entry, PluginServices services, Func<FakeDevice, T> convert)
     {
@@ -38,6 +41,7 @@ internal abstract class FakePlugin(string name, string vendor, string model) : I
         {
             ClockStart = ClockStart,
             KnownNumbers = _knownNumbers,
+            End = End,
         });
         return new Checked<T>.Valid(convert(Devices[^1]));
     }

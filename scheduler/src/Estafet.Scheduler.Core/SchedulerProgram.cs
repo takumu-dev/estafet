@@ -1,5 +1,6 @@
 using Estafet.Scheduler.Clocks;
 using Estafet.Scheduler.Devices;
+using Estafet.Scheduler.Execution;
 using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Runs;
 
@@ -14,7 +15,8 @@ public static class SchedulerProgram
     /// <param name="plugins">The plugins that a factory can use.</param>
     /// <param name="clocks">The clocks that the setting <c>Clock</c> can select.</param>
     /// <param name="cancellationToken">Stops the scheduler, as a signal of the user does.</param>
-    /// <returns>The exit code. It is not 0 when the run file or a setting is not correct.</returns>
+    /// <returns>The exit code. It is not 0 when the run file or a setting is not correct, or when a run
+    /// with the setting <c>StopAtEnd</c> is not complete.</returns>
     public static Task<int> RunAsync(
         string[] args,
         IReadOnlyList<IDevicePlugin> plugins,
@@ -40,13 +42,18 @@ public static class SchedulerProgram
             case Checked<RunFile>.NotValid(string reason):
                 return await FailAsync($"The run file is not valid: {reason}");
             case Checked<RunFile>.Valid(RunFile run):
-                return SelectClock(settings.Clock, clocks, builder.Configuration, realTime) switch
+                return (
+                    SelectClock(settings.Clock, clocks, builder.Configuration, realTime),
+                    OrderNumbers.Open(settings.OrderNumbers, realTime)) switch
                 {
-                    Checked<IRunningClock>.Valid(IRunningClock clock) => await RunAsync(
-                        builder, run, plugins, clock, realTime, cancellationToken),
-                    Checked<IRunningClock>.NotValid(string reason) =>
+                    (Checked<IRunningClock>.Valid(IRunningClock clock),
+                        Checked<OrderNumbers>.Valid(OrderNumbers numbers)) => await RunAsync(
+                            builder, run, plugins, clock, numbers, realTime, cancellationToken),
+                    (Checked<IRunningClock>.NotValid(string reason), _) =>
                         await FailAsync($"The settings are not valid: {reason}"),
-                    _ => throw new InvalidOperationException("The result of the clock is unknown."),
+                    (_, Checked<OrderNumbers>.NotValid(string reason)) =>
+                        await FailAsync($"The settings are not valid: OrderNumbers: {reason}"),
+                    _ => throw new InvalidOperationException("The result of the settings is unknown."),
                 };
             default:
                 throw new InvalidOperationException("The result of the reader is unknown.");
@@ -69,6 +76,7 @@ public static class SchedulerProgram
         RunFile run,
         IReadOnlyList<IDevicePlugin> plugins,
         IRunningClock clock,
+        OrderNumbers numbers,
         TimeProvider realTime,
         CancellationToken cancellationToken)
     {
@@ -78,12 +86,12 @@ public static class SchedulerProgram
             case Checked<DeviceSet>.Valid(DeviceSet devices):
                 await using (devices)
                 {
-                    SchedulerApp.AddModules(builder, run, clock, realTime, devices);
+                    SchedulerApp.AddModules(builder, run, clock, realTime, devices, numbers);
                     await using WebApplication app = SchedulerApp.Build(builder);
+                    StopAtEnd? end = app.Services.GetService<StopAtEnd>();
                     await app.RunAsync(cancellationToken);
+                    return end?.ExitCode ?? 0;
                 }
-
-                return 0;
             case Checked<DeviceSet>.NotValid(string reason):
                 return await FailAsync($"The run file is not valid: {reason}");
             default:

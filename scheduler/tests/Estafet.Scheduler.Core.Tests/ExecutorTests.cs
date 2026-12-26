@@ -239,7 +239,7 @@ public sealed class ExecutorTests : IAsyncDisposable
     private Executor NewExecutor(DeviceSet devices, bool devicesUseClock = true) => new(
         devices,
         _runningClock = new WatchedClock(_clock, devicesUseClock),
-        new OrderNumbers(new FakeTimeProvider()),
+        Example.OrderNumbers(),
         new RunEventPublisher([_recorder]));
 
     private static Plan PlanOf(params PlannedStep[] steps) => new(1, "First plan", default, steps);

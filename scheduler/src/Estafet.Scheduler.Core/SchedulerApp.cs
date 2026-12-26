@@ -22,12 +22,14 @@ internal static class SchedulerApp
     /// <param name="clock">The clock of the run.</param>
     /// <param name="realTime">The time of the computer.</param>
     /// <param name="devices">The devices of the run.</param>
+    /// <param name="numbers">Gives the numbers of the orders.</param>
     public static void AddModules(
         WebApplicationBuilder builder,
         RunFile run,
         IRunningClock clock,
         TimeProvider realTime,
-        DeviceSet devices)
+        DeviceSet devices,
+        OrderNumbers numbers)
     {
         SchedulerSettings settings = builder.Configuration.Get<SchedulerSettings>() ?? new();
         IServiceCollection services = builder.Services;
@@ -37,7 +39,8 @@ internal static class SchedulerApp
             .AddSingleton(clock)
             .AddSingleton<IRunClock>(clock)
             .AddSingleton(realTime)
-            .AddSingleton(devices);
+            .AddSingleton(devices)
+            .AddSingleton(numbers);
         AddLogs(builder, run);
 
         _ = services
@@ -55,6 +58,13 @@ internal static class SchedulerApp
             .AddHostedService<RunDirector>()
             .Configure<HostOptions>(host =>
                 host.ShutdownTimeout = RunDirector.ActiveOrderLimit + TimeSpan.FromSeconds(5));
+
+        if (settings.StopAtEnd)
+        {
+            _ = services
+                .AddSingleton<StopAtEnd>()
+                .AddSingleton<IRunObserver>(provider => provider.GetRequiredService<StopAtEnd>());
+        }
 
         _ = AddGraphQL(services);
     }
