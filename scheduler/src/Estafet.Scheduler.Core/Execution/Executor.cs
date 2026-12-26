@@ -57,18 +57,30 @@ internal sealed class Executor(
             List<PlannedStep> ready = [.. waiting.Where(step => before[step].All(done.Contains))];
             foreach (PlannedStep step in ready)
             {
-                if (failure is null && !stop.IsCancellationRequested)
+                if (failure is not null || stop.IsCancellationRequested)
                 {
-                    _ = waiting.Remove(step);
-                    active.Add(ExecuteStepAsync(step, abort));
+                    return;
+                }
+
+                switch (numbers.Next())
+                {
+                    case Checked<int>.Valid(int number):
+                        _ = waiting.Remove(step);
+                        active.Add(ExecuteStepAsync(number, step, abort));
+                        break;
+                    case Checked<int>.NotValid(string reason):
+                        failure = new RunOutcome.Failed(null, reason);
+                        break;
+                    default:
+                        throw new InvalidOperationException("The result of the check is unknown.");
                 }
             }
         }
     }
 
-    private async Task<StepResult> ExecuteStepAsync(PlannedStep step, CancellationToken abort)
+    private async Task<StepResult> ExecuteStepAsync(
+        int number, PlannedStep step, CancellationToken abort)
     {
-        int number = numbers.Next();
         // The clock stands still until the device has the order, and again from the last report until
         // the next steps start.
         IClockHold hold = clock.Hold();
@@ -81,8 +93,11 @@ internal sealed class Executor(
             {
                 hold = clock.Hold();
             }
+            else
+            {
+                events.Publish(new OrderReported(clock.Now, number, step, InTimeOfRun(report)));
+            }
 
-            events.Publish(new OrderReported(clock.Now, number, step, InTimeOfRun(report)));
             clock.CountReport(number);
             earlier.Dispose();
         }
@@ -99,6 +114,14 @@ internal sealed class Executor(
         }
 
         last = InTimeOfRun(last);
+        if (last.EndedAt is TimeSpan endedAt)
+        {
+            // The device can get a time, and end its order, before the scheduler gets this time.
+            await ((Task)hold.WaitUntilAsync(endedAt, abort))
+                .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+
+        events.Publish(new OrderReported(clock.Now, number, step, last));
         events.Publish(new StepEnded(last.EndedAt ?? clock.Now, number, step, last));
         return new StepResult(step, FailureOf(step, last), hold);
     }

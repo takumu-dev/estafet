@@ -16,7 +16,7 @@ public sealed class RestInspectionMachineTests : IAsyncDisposable
     private static readonly string _done = Read("done");
     private static readonly TimeSpan _start = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan _askInterval = TimeSpan.FromSeconds(3);
-    private readonly CountingClock _clock = new();
+    private readonly JumpingClock _clock = new();
     private readonly ScriptedServer _server = new();
     private readonly HttpClient _http;
     private readonly List<OrderReport> _reports = [];
@@ -142,39 +142,6 @@ public sealed class RestInspectionMachineTests : IAsyncDisposable
 
     private Task<OrderReport> ProcessAsync() => _machine.ProcessAsync(
         new ProcessOrder(7, "B1", 1), _reports.Add, TestContext.Current.CancellationToken);
-
-    /// <summary>Counts how many times the clock can move.</summary>
-    private sealed class CountingClock : IRunClock
-    {
-        private readonly JumpingClock _clock = new();
-
-        public TimeSpan Now => _clock.Now;
-
-        public int Holds { get; private set; }
-
-        public int TimesFree { get; private set; }
-
-        public IClockHold Hold()
-        {
-            Holds++;
-            return new CountedHold(this, _clock.Hold());
-        }
-
-        private sealed class CountedHold(CountingClock clock, IClockHold hold) : IClockHold
-        {
-            public Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken)
-            {
-                clock.TimesFree++;
-                return hold.WaitUntilAsync(time, cancellationToken);
-            }
-
-            public void Dispose()
-            {
-                clock.Holds--;
-                clock.TimesFree++;
-            }
-        }
-    }
 
     /// <summary>Gives one prepared answer for each request.</summary>
     private sealed class ScriptedServer : HttpMessageHandler

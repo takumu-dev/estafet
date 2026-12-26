@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Problems file",
-  "description": "What goes wrong in one run. The start command makes it from the section problems of the scenario file. Only the world program gets this file, and it tells a machine about a problem when the step starts. Thus the scheduler cannot know a problem before it occurs.",
+  "description": "What goes wrong in one run. The start command makes it from the section problems of the scenario file. Only the world program reads this file, and it tells a machine about a problem when the step starts. Thus the scheduler does not plan with a problem before it occurs.",
   "type": "object",
   "additionalProperties": false,
   "required": ["problems"],

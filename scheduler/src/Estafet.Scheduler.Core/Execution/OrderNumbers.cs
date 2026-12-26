@@ -49,38 +49,52 @@ internal sealed class OrderNumbers
             numbers.Reserve();
             return new Checked<OrderNumbers>.Valid(numbers);
         }
-        catch (Exception error)
-            when (error is IOException or UnauthorizedAccessException or FormatException or OverflowException)
+        catch (Exception error) when (IsFileProblem(error) || error is FormatException or OverflowException)
         {
-            return new Checked<OrderNumbers>.NotValid(
-                $"The file {file} cannot keep the order numbers: {error.Message}");
+            return new Checked<OrderNumbers>.NotValid(ReasonOf(file, error));
         }
     }
 
-    public int Next()
+    /// <summary>Returns a new number, or the reason why the file cannot keep more numbers.</summary>
+    public Checked<int> Next()
     {
         lock (_lock)
         {
-            if (_last == _reserved)
+            try
             {
-                Reserve();
-            }
+                if (_last == _reserved)
+                {
+                    Reserve();
+                }
 
-            return ++_last;
+                return new Checked<int>.Valid(++_last);
+            }
+            catch (Exception error) when (IsFileProblem(error))
+            {
+                return new Checked<int>.NotValid(ReasonOf(_file, error));
+            }
         }
     }
+
+    private static bool IsFileProblem(Exception error) =>
+        error is IOException or UnauthorizedAccessException;
+
+    private static string ReasonOf(string file, Exception error) =>
+        $"The file {file} cannot keep the order numbers: {error.Message}";
 
     /// <summary>Writes the end of the next block before the first use of its numbers. Thus a stop at
     /// each moment is safe.</summary>
     private void Reserve()
     {
-        _reserved += _block;
+        int end = _reserved + _block;
         if (_file.Length > 0)
         {
             // The move replaces the file in one step, so the file is never empty.
             string next = _file + ".next";
-            File.WriteAllText(next, _reserved.ToString(CultureInfo.InvariantCulture));
+            File.WriteAllText(next, end.ToString(CultureInfo.InvariantCulture));
             File.Move(next, _file, overwrite: true);
         }
+
+        _reserved = end;
     }
 }

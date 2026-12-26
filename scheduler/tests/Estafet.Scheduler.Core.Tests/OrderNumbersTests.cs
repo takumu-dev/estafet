@@ -23,7 +23,7 @@ public sealed class OrderNumbersTests : IDisposable
             OrderNumbers numbers = Open(new FakeTimeProvider());
             for (int order = 0; order < 250; order++)
             {
-                int next = numbers.Next();
+                int next = Take(numbers);
                 Assert.True(next > last, $"The run {run} uses the number {next} again.");
                 last = next;
             }
@@ -38,7 +38,7 @@ public sealed class OrderNumbersTests : IDisposable
 
         for (int order = 0; order < 250; order++)
         {
-            int next = numbers.Next();
+            int next = Take(numbers);
             int saved = int.Parse(File.ReadAllText(FilePath), CultureInfo.InvariantCulture);
             Assert.True(saved >= next, $"The file has {saved}, and the number {next} is in use.");
         }
@@ -50,7 +50,7 @@ public sealed class OrderNumbersTests : IDisposable
         File.WriteAllText(FilePath, "5");
         FakeTimeProvider realTime = new(new DateTimeOffset(2000, 1, 1, 1, 0, 0, TimeSpan.Zero));
 
-        Assert.Equal(3601, Open(realTime).Next());
+        Assert.Equal(3601, Take(Open(realTime)));
     }
 
     [Theory]
@@ -64,6 +64,29 @@ public sealed class OrderNumbersTests : IDisposable
         _ = Assert.IsType<Checked<OrderNumbers>.NotValid>(
             OrderNumbers.Open(FilePath, new FakeTimeProvider()));
     }
+
+    [Fact]
+    public void A_folder_that_disappears_gives_the_reason_and_no_number()
+    {
+        OrderNumbers numbers = Open(new FakeTimeProvider());
+        for (int order = 0; order < 100; order++)
+        {
+            _ = Take(numbers);
+        }
+
+        Directory.Delete(_folder, recursive: true);
+
+        Assert.Contains(
+            FilePath,
+            Assert.IsType<Checked<int>.NotValid>(numbers.Next()).Reason,
+            StringComparison.Ordinal);
+        // The numbers continue when the folder is there again.
+        _ = Directory.CreateDirectory(_folder);
+        Assert.Equal(101, Take(numbers));
+    }
+
+    private static int Take(OrderNumbers numbers) =>
+        Assert.IsType<Checked<int>.Valid>(numbers.Next()).Value;
 
     private OrderNumbers Open(FakeTimeProvider realTime) =>
         Assert.IsType<Checked<OrderNumbers>.Valid>(OrderNumbers.Open(FilePath, realTime)).Value;

@@ -26,7 +26,7 @@ from estafet_world.service import (
     SteppedClockService,
     WorldLinkService,
 )
-from estafet_world.steps import SteppedClock
+from estafet_world.steps import SCHEDULER, SteppedClock
 from estafet_world.world import World
 
 _LOG = logging.getLogger("world")
@@ -65,6 +65,14 @@ async def _serve(
     await clock_server.stop(None)
 
 
+def _devices(run: RunFile) -> list[str]:
+    return [device.name for device in (*run.arms, *run.machines)]
+
+
+def _programs(run: RunFile) -> list[str]:
+    return [*_devices(run), SCHEDULER]
+
+
 def _link_server(run: RunFile, places: Places, problems: ProblemsFile) -> grpc.aio.Server:
     """Make the server with the functions that both worlds have."""
     processes = Processes([machine.name for machine in run.machines], places, problems.problems)
@@ -91,7 +99,7 @@ async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Name
         world = World(run, gazebo)
         link_server = _link_server(run, world, problems)
         world_pb2_grpc.add_ArmHardwareServicer_to_server(ArmHardwareService(world), link_server)
-        async with _serve(options, ClockService(gazebo.clock), link_server):
+        async with _serve(options, ClockService(gazebo.clock, _programs(run)), link_server):
             speed = asyncio.create_task(_report_speed(gazebo.clock))
             await asyncio.wait([stop, stopped], return_when=asyncio.FIRST_COMPLETED)
             speed.cancel()
@@ -108,7 +116,7 @@ async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Name
 
 async def _calculate(run: RunFile, problems: ProblemsFile, options: argparse.Namespace) -> int:
     stop = stop_event()
-    clock = SteppedClock([device.name for device in (*run.arms, *run.machines)])
+    clock = SteppedClock(_devices(run))
     world = CalculatedWorld(run)
     link_server = _link_server(run, world, problems)
     world_pb2_grpc.add_CalculatedMovesServicer_to_server(CalculatedMovesService(world), link_server)
@@ -148,11 +156,11 @@ def main() -> int:
     if isinstance(run, RunFileError):
         _LOG.error("%s", run.reason)
         return 1
+    start_log("world", run.run)
     problems = read_problems_file(options.problems)
     if isinstance(problems, ProblemsFileError):
         _LOG.error("%s", problems.reason)
         return 1
-    start_log("world", run.run)
     start = _simulate if options.command == "simulate" else _calculate
     return asyncio.run(start(run, problems, options))
 

@@ -29,6 +29,7 @@ let clock: RunClock;
 let inPlace: PartInPlace | Unavailable;
 let step: PlannedStep | Unavailable;
 let looks: number;
+let started: number[];
 let inspections: Inspections;
 let server: FastifyInstance;
 
@@ -38,12 +39,16 @@ beforeEach(() => {
   inPlace = { kind: "part", name: "B1" };
   step = { kind: "step", extraSeconds: 0, result: "accepted" };
   looks = 0;
+  started = [];
   const place = {
     readPart: (): Promise<PartInPlace | Unavailable> => {
       looks += 1;
       return Promise.resolve(inPlace);
     },
-    startStep: () => Promise.resolve(step),
+    startStep: (order: number): Promise<PlannedStep | Unavailable> => {
+      started.push(order);
+      return Promise.resolve(step);
+    },
   };
   inspections = new Inspections(clock, place, new Map([[1, 20]]));
   server = createServer(inspections);
@@ -77,6 +82,7 @@ test("an order goes from accepted to running and done, with times on the clock o
     status: 201,
     body: { ...order7, state: "accepted", accepted_at: 100 },
   });
+  expect(started).toEqual([7]);
 
   await moveClockTo(119.9);
   expect((await send("GET", "/inspections/7")).body).toEqual({

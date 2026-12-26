@@ -1,3 +1,4 @@
+using Estafet.Scheduler.Clocks;
 using Estafet.Scheduler.Devices;
 using Estafet.Scheduler.Execution;
 using Estafet.Scheduler.Planning;
@@ -223,6 +224,31 @@ public sealed class ExecutorTests : IAsyncDisposable
         Assert.Equal((0, 3), (_runningClock.Holds, _runningClock.TimesFree));
     }
 
+    /// <summary>A device can get a time before the scheduler gets it. The next step would otherwise
+    /// start too early, and only on some computers.</summary>
+    [Fact]
+    public async Task The_next_step_starts_when_the_clock_shows_the_end_of_the_step_before()
+    {
+        TestClock clock = new();
+        Task<RunEnded> execution = NewExecutor(_devices, clock).ExecuteAsync(
+            PlanOf(Move(1, "B1", "rack", "machine"), Process(2, "B1")), Cancellation, Cancellation);
+        await WaitForOrdersAsync(_arm);
+
+        // The arm says that it ends at 10 seconds.
+        clock.AdvanceTo(TimeSpan.FromSeconds(9.5));
+        await Task.Delay(50, Cancellation);
+        Assert.Empty(_machine.Orders);
+        clock.AdvanceTo(TimeSpan.FromSeconds(10));
+        await WaitForOrdersAsync(_machine);
+        clock.AdvanceTo(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(TimeSpan.FromSeconds(20), (await execution).Time);
+        Assert.Equal(
+            [TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(20)],
+            _recorder.Events.OfType<OrderReported>()
+                .Where(reported => reported.Report.IsFinal).Select(reported => reported.Time));
+    }
+
     [Fact]
     public async Task The_clock_knows_all_reports_that_arrived()
     {
@@ -231,13 +257,38 @@ public sealed class ExecutorTests : IAsyncDisposable
         Assert.Equal([1, 1, 2, 2], _runningClock.Reports);
     }
 
+    [Fact]
+    public async Task A_step_without_an_order_number_ends_the_run_with_the_reason()
+    {
+        string folder = Directory.CreateTempSubdirectory("estafet-").FullName;
+        OrderNumbers numbers = Assert.IsType<Checked<OrderNumbers>.Valid>(
+            OrderNumbers.Open(Path.Combine(folder, "numbers"), new FakeTimeProvider())).Value;
+        while (Assert.IsType<Checked<int>.Valid>(numbers.Next()).Value < 99)
+        {
+            // Only one number is left.
+        }
+
+        Directory.Delete(folder, recursive: true);
+        Executor executor = new(
+            _devices, _runningClock, numbers, new RunEventPublisher([_recorder]));
+
+        (_, RunOutcome outcome) = await executor.ExecuteAsync(
+            PlanOf(Move(1, "B1", "rack", "machine"), Process(2, "B1")), Cancellation, Cancellation);
+
+        RunOutcome.Failed failure = Assert.IsType<RunOutcome.Failed>(outcome);
+        Assert.Null(failure.Device);
+        Assert.Contains("order numbers", failure.Reason, StringComparison.Ordinal);
+        _ = Assert.Single(_arm.Orders);
+        Assert.Empty(_machine.Orders);
+    }
+
     private static MoveStep Move(int number, string part, string from, string to) =>
         new(number, part, "arm", default, default, from, to);
 
     private static ProcessStep Process(int number, string part) =>
         new(number, part, "machine", default, default, 1);
 
-    private Executor NewExecutor(DeviceSet devices, WatchedClock clock) => new(
+    private Executor NewExecutor(DeviceSet devices, IRunningClock clock) => new(
         devices,
         clock,
         Example.OrderNumbers(),

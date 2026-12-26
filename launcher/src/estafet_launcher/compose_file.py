@@ -8,7 +8,7 @@ type _Service = dict[str, object]
 
 # In the containers, the run file is always here.
 _RUN_FILE_VOLUME = "./run.json:/run/estafet/run.json:ro"
-# Only the world gets this file. The scheduler must not know what goes wrong.
+# Only the world reads this file. The other programs get to know a problem when it occurs.
 _PROBLEMS_FILE_VOLUME = "./problems.json:/run/estafet/problems.json:ro"
 _WORLD_NETWORKS = {"devices": {"aliases": ["world-clock"]}, "link": {"aliases": ["world-link"]}}
 # The user of the computer, so that the saved runs belong to this user.

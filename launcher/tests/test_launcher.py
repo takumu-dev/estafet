@@ -440,6 +440,7 @@ def test_only_the_world_gets_the_planned_problems(root: Path) -> None:
         ),
         ("[{ part: A1, step: 1 }]", "three-shapes.yaml, $.problems[0]"),
         ("[{ part: A1, step: 1, extra_seconds: -5 }]", "$.problems[0].extra_seconds"),
+        ("[{ part: A1, step: 1, step: 2 }]", "The name 'step' is there two times."),
         (
             "[{ part: A1, step: 1, extra_seconds: .nan }]",
             "three-shapes.yaml, $.problems[0].extra_seconds: nan is not a finite number",

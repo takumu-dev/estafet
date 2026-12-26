@@ -167,6 +167,28 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         Assert.True(answer.Confirmation.Worked);
     }
 
+    [Fact]
+    public async Task The_scheduler_reports_its_work_only_one_time()
+    {
+        _fake.SentReports = new OrderReports { Order = 7, Count = 0 };
+        _fake.LaterTime = 2;
+        using (_clock.Hold())
+        {
+            // This work is complete before the first time.
+        }
+
+        await StartServerAsync();
+        while (_clock.Now < TimeSpan.FromSeconds(2))
+        {
+            await LetTimePassAsync(seconds: 1);
+        }
+
+        _ = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        FollowRequest first = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        FollowRequest second = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        Assert.Equal((true, false), (first.Confirmation.Worked, second.Confirmation.Worked));
+    }
+
     private async Task AssertClockEndsAsync()
     {
         await LetTimePassAsync(seconds: 500);
@@ -236,6 +258,9 @@ public sealed class SimulatedClockTests : IAsyncDisposable
 
         public double? Time { get; set; } = 1;
 
+        /// <summary>The time after the first confirmation.</summary>
+        public double? LaterTime { get; set; }
+
         public void Close()
         {
             _end.SetResult();
@@ -268,17 +293,29 @@ public sealed class SimulatedClockTests : IAsyncDisposable
                 await responseStream.WriteAsync(response, context.CancellationToken);
             }
 
-            if (SentReports is not null)
+            if (SentReports is not null
+                && await ReadAnswerAsync(requestStream, end, context.CancellationToken)
+                && LaterTime is double later)
             {
-                Task<bool> answer = requestStream.MoveNext(context.CancellationToken);
-                if (await Task.WhenAny(answer, end) == answer && await answer)
-                {
-                    await Requests.Writer.WriteAsync(
-                        requestStream.Current, context.CancellationToken);
-                }
+                await responseStream.WriteAsync(
+                    new FollowResponse { Time = later, MustConfirm = true }, context.CancellationToken);
+                _ = await ReadAnswerAsync(requestStream, end, context.CancellationToken);
             }
 
             await end;
+        }
+
+        private async Task<bool> ReadAnswerAsync(
+            IAsyncStreamReader<FollowRequest> requests, Task end, CancellationToken cancellationToken)
+        {
+            Task<bool> answer = requests.MoveNext(cancellationToken);
+            if (await Task.WhenAny(answer, end) != answer || !await answer)
+            {
+                return false;
+            }
+
+            await Requests.Writer.WriteAsync(requests.Current, cancellationToken);
+            return true;
         }
     }
 }

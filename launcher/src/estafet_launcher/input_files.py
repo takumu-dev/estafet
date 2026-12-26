@@ -2,10 +2,10 @@
 
 import json
 import math
-from collections.abc import Iterator
+from collections.abc import Hashable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal, cast, override
 
 import msgspec
 import yaml
@@ -150,6 +150,26 @@ class Scenario:
     problems: tuple[ProblemEntry, ...] = ()
 
 
+class _RepeatedNameError(yaml.YAMLError):
+    """A name is there two times in the same section."""
+
+
+class _Loader(yaml.SafeLoader):
+    """Reads YAML. The standard loader ignores the first one of two equal names."""
+
+    @override
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Hashable, Any]:
+        names = set[str]()
+        for key, _ in node.value:
+            if isinstance(key, yaml.ScalarNode):
+                if key.value in names:
+                    line = key.start_mark.line + 1
+                    message = f"Line {line}: The name {key.value!r} is there two times."
+                    raise _RepeatedNameError(message)
+                names.add(key.value)
+        return super().construct_mapping(node, deep)
+
+
 def _with_text_keys(value: object) -> object:
     """Return the value with text as keys, because YAML reads the key 1 as a number."""
     if isinstance(value, dict):
@@ -175,7 +195,7 @@ def _read_checked(path: Path, schema_path: Path) -> tuple[str, object] | FilePro
     """Return the text of a file and its contents."""
     try:
         text = path.read_text(encoding="utf-8")
-        content = _with_text_keys(yaml.safe_load(text))
+        content = _with_text_keys(yaml.load(text, _Loader))  # noqa: S506 - it is a SafeLoader
     except (OSError, yaml.YAMLError) as error:
         return FileProblems((f"{path.name} cannot be read: {error}",))
     if odd := tuple(f"{path.name}, {reason}" for reason in _odd_numbers(content)):

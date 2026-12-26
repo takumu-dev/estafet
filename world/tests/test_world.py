@@ -62,7 +62,7 @@ async def channel(simulation: FakeSimulation) -> AsyncIterator[grpc.aio.Channel]
     run = read_run_file(EXAMPLE)
     assert isinstance(run, RunFile)
     server = grpc.aio.server()
-    clock_pb2_grpc.add_ClockServicer_to_server(ClockService(simulation.clock), server)
+    clock_pb2_grpc.add_ClockServicer_to_server(ClockService(simulation.clock, ["arm-2"]), server)
     world = World(run, simulation)
     processes = Processes(["inspection-1"], world, [Problem("B1", 1, 12.5, rejected=False)])
     world_pb2_grpc.add_WorldLinkServicer_to_server(WorldLinkService(world, processes), server)
@@ -271,3 +271,11 @@ async def test_the_clock_sends_the_time_now_and_then_each_tenth_of_a_second(
     simulation.clock.advance_to(5.11)
 
     assert (await following).time == 5.11
+
+
+async def test_a_program_that_is_not_in_the_run_gets_no_time(channel: grpc.aio.Channel) -> None:
+    clock: clock_pb2_grpc.ClockAsyncStub = clock_pb2_grpc.ClockStub(channel)
+    call = clock.Follow()
+    await call.write(clock_pb2.FollowRequest(join=clock_pb2.Join(program="arm-9")))
+
+    assert await call.code() is grpc.StatusCode.NOT_FOUND

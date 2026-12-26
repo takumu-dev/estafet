@@ -1,7 +1,7 @@
 """The gRPC services of the world program. See api/clock/ and api/world/."""
 
 import math
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Collection
 from typing import Never, cast
 
 import grpc
@@ -29,19 +29,37 @@ _MIN_DURATION = 0.1
 type _FollowContext = grpc.aio.ServicerContext[clock_pb2.FollowRequest, clock_pb2.FollowResponse]
 
 
+async def _read_name(
+    requests: AsyncIterator[clock_pb2.FollowRequest], context: _FollowContext
+) -> str:
+    """Read the first message, which has the name of the program."""
+    first = await anext(requests, clock_pb2.FollowRequest())
+    if not first.HasField("join"):
+        await context.abort(
+            grpc.StatusCode.INVALID_ARGUMENT, "The first message must have the program."
+        )
+    return first.join.program
+
+
+async def _refuse_program(context: _FollowContext, name: str) -> Never:
+    await context.abort(grpc.StatusCode.NOT_FOUND, f"The run has no program {name!r}.")
+
+
 class ClockService(clock_pb2_grpc.ClockServicer):
     """Sends the time of the 3D world. It does not wait for the programs."""
 
-    def __init__(self, clock: RunClock) -> None:
-        """Use the clock of the simulation."""
+    def __init__(self, clock: RunClock, programs: Collection[str]) -> None:
+        """Use the clock of the simulation, and know the programs of the run."""
         self._clock = clock
+        self._programs = programs
 
     async def Follow(
-        self,
-        request_iterator: AsyncIterator[clock_pb2.FollowRequest],  # noqa: ARG002 - gRPC gives this
-        context: _FollowContext,  # noqa: ARG002 - gRPC gives this
+        self, request_iterator: AsyncIterator[clock_pb2.FollowRequest], context: _FollowContext
     ) -> AsyncIterator[clock_pb2.FollowResponse]:
         """Send the time now, and then after each interval."""
+        name = await _read_name(request_iterator, context)
+        if name not in self._programs:
+            await _refuse_program(context, name)
         while True:
             now = self._clock.now
             yield clock_pb2.FollowResponse(time=now)
@@ -59,16 +77,10 @@ class SteppedClockService(clock_pb2_grpc.ClockServicer):
         self, request_iterator: AsyncIterator[clock_pb2.FollowRequest], context: _FollowContext
     ) -> AsyncIterator[clock_pb2.FollowResponse]:
         """Send each time to one program, and wait for its confirmation."""
-        first = await anext(request_iterator, clock_pb2.FollowRequest())
-        if not first.HasField("join"):
-            await context.abort(
-                grpc.StatusCode.INVALID_ARGUMENT, "The first message must have the program."
-            )
-        follower = self._clock.follower(first.join.program)
+        name = await _read_name(request_iterator, context)
+        follower = self._clock.follower(name)
         if follower is None:
-            await context.abort(
-                grpc.StatusCode.NOT_FOUND, f"The run has no program {first.join.program!r}."
-            )
+            await _refuse_program(context, name)
         while True:
             question = await follower.next_question()
             yield clock_pb2.FollowResponse(
