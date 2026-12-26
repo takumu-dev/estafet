@@ -45,7 +45,8 @@ The scheduler has one plugin for each device API. The plugins for the
 [inspection machine](scheduler/src/Estafet.Scheduler.Plugins.Inspection) are good
 examples.
 
-1. Make a project that uses only `Estafet.Scheduler.Plugins`. Its public class
+1. Make a project that uses only `Estafet.Scheduler.Plugins`, and for a gRPC API
+   also `Estafet.Scheduler.GrpcConnections`. Its public class
    implements `IArmPlugin` or `IMachinePlugin`. The class has the name of the
    plugin, and the list of the products (vendor and model) that it supports.
 2. Make a test project with a class that inherits `ArmPluginRules` or

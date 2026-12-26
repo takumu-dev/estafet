@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Tests;
 
@@ -21,6 +22,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     private readonly string _folder = Directory.CreateTempSubdirectory("estafet-").FullName;
     private readonly RunClock _clock = new();
     private readonly EventRecorder _recorder = new();
+    private readonly FakeTimeProvider _realTime = new();
     private readonly TaskCompletionSource<string> _lostClock = new();
     private readonly FakeDevice _arm;
     private readonly FakeDevice _machine;
@@ -85,6 +87,31 @@ public sealed class SchedulerAppTests : IAsyncDisposable
             {"name":"inspection-1","vendor":"Acme","model":"Eye 1","state":"READY"}]}}
             """.ReplaceLineEndings(""),
             run.GetRawText());
+    }
+
+    /// <summary>An address with an error looks the same as a device that is off.</summary>
+    [Fact]
+    public async Task A_device_without_an_answer_gives_one_warning_and_the_run_waits_for_it()
+    {
+        TaskCompletionSource ready = new();
+        _arm.Ready = ready.Task;
+        _ = await StartAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<DeviceReady>();
+
+        _realTime.Advance(TimeSpan.FromSeconds(29));
+        await Task.Delay(50, Cancellation);
+        Assert.Empty(_recorder.Events.OfType<DeviceSilent>());
+        _realTime.Advance(TimeSpan.FromSeconds(1));
+        DeviceSilent warning = await _recorder.WaitForAsync<DeviceSilent>();
+        _realTime.Advance(TimeSpan.FromMinutes(10));
+        await Task.Delay(50, Cancellation);
+        Assert.Empty(_recorder.Events.OfType<PlanMade>());
+        ready.SetResult();
+        _ = await _recorder.WaitForAsync<RunEnded>();
+
+        Assert.Equal(("arm-2", "http://arm-2"), (warning.Device, warning.Address));
+        _ = Assert.Single(_recorder.Events.OfType<DeviceSilent>());
     }
 
     [Fact]
@@ -342,6 +369,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         });
         _ = builder.Services.AddSingleton<FollowClock>(
             cancellation => _lostClock.Task.WaitAsync(cancellation));
+        _ = builder.Services.AddSingleton<TimeProvider>(_realTime);
         SchedulerApp.AddModules(builder, Example.Run(), _clock, _devices);
         // The recorder is the last one, so all modules know an event when a test sees it.
         _ = builder.Services.AddSingleton<IRunObserver>(_recorder);

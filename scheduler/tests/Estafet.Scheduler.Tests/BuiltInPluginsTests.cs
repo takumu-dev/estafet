@@ -41,12 +41,12 @@ public sealed class BuiltInPluginsTests
                 TestContext.Current.CancellationToken);
             Console.SetError(errors);
 
-            int exitCode = await SchedulerProgram.RunAsync([$"--RunFile={path}"], BuiltInPlugins.All);
+            int exitCode = await SchedulerProgram.RunAsync(
+                [$"--RunFile={path}"], BuiltInPlugins.All, TestContext.Current.CancellationToken);
 
             Assert.Equal(1, exitCode);
             Assert.Equal(
-                "The run file is not valid: arm-2: The plugin magic does not exist for an arm. "
-                + "The plugins are: arm-grpc.",
+                "The run file is not valid: arm-2: There is no plugin magic for an arm, only arm-grpc.",
                 errors.ToString().Trim());
         }
         finally
@@ -60,7 +60,8 @@ public sealed class BuiltInPluginsTests
     public void The_core_knows_no_plugin() =>
         Assert.DoesNotContain(
             typeof(SchedulerProgram).Assembly.GetReferencedAssemblies(),
-            reference => reference.Name!.StartsWith($"{_interface.Name}.", StringComparison.Ordinal));
+            reference => reference.Name?.StartsWith(
+                $"{_interface.Name}.", StringComparison.Ordinal) == true);
 
     /// <summary>The compiler writes this version into each plugin, so the scheduler can compare it.
     /// </summary>
@@ -73,8 +74,10 @@ public sealed class BuiltInPluginsTests
                 reference => reference.Name == _interface.Name).Version));
 
     [Fact]
-    public void A_plugin_uses_only_the_interface_and_no_other_part_of_the_scheduler() =>
-        Assert.All(BuiltInPlugins.All, plugin => Assert.DoesNotContain(
-            plugin.GetType().Assembly.GetReferencedAssemblies(),
-            reference => reference.Name == typeof(SchedulerProgram).Assembly.GetName().Name));
+    public void A_plugin_uses_only_the_interface_and_the_common_rules_for_grpc() =>
+        Assert.All(BuiltInPlugins.All, plugin => Assert.Empty(
+            plugin.GetType().Assembly.GetReferencedAssemblies()
+                .Select(reference => reference.Name)
+                .Where(name => name?.StartsWith("Estafet.Scheduler", StringComparison.Ordinal) == true)
+                .Except([_interface.Name, "Estafet.Scheduler.GrpcConnections"])));
 }

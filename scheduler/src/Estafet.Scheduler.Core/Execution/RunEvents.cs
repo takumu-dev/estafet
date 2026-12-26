@@ -9,6 +9,9 @@ internal abstract record RunEvent(TimeSpan Time);
 /// <summary>A device answered for the first time.</summary>
 internal sealed record DeviceReady(TimeSpan Time, string Device) : RunEvent(Time);
 
+/// <summary>A device did not answer for some time. Its address can be incorrect.</summary>
+internal sealed record DeviceSilent(TimeSpan Time, string Device, string Address) : RunEvent(Time);
+
 /// <summary>There is a new plan.</summary>
 internal sealed record PlanMade(TimeSpan Time, Plan Plan) : RunEvent(Time);
 

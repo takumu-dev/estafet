@@ -10,21 +10,29 @@ public static class SchedulerProgram
     /// <summary>Does one run, and stops after a signal of the user.</summary>
     /// <param name="args">The settings, for example <c>--RunFile=run.json</c>.</param>
     /// <param name="plugins">The plugins that a factory can use.</param>
+    /// <param name="cancellationToken">Stops the scheduler, as a signal of the user does.</param>
     /// <returns>The exit code. It is not 0 when the run file is not correct.</returns>
-    public static async Task<int> RunAsync(string[] args, IReadOnlyList<IDevicePlugin> plugins)
+    public static async Task<int> RunAsync(
+        string[] args,
+        IReadOnlyList<IDevicePlugin> plugins,
+        CancellationToken cancellationToken = default)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
         SchedulerSettings settings = builder.Configuration.Get<SchedulerSettings>() ?? new();
         return RunFileReader.Read(settings.RunFile) switch
         {
-            Checked<RunFile>.Valid(RunFile run) => await RunAsync(builder, run, plugins),
+            Checked<RunFile>.Valid(RunFile run) =>
+                await RunAsync(builder, run, plugins, cancellationToken),
             Checked<RunFile>.NotValid(string reason) => await FailAsync(reason),
             _ => throw new InvalidOperationException("The result of the reader is unknown."),
         };
     }
 
     private static async Task<int> RunAsync(
-        WebApplicationBuilder builder, RunFile run, IReadOnlyList<IDevicePlugin> plugins)
+        WebApplicationBuilder builder,
+        RunFile run,
+        IReadOnlyList<IDevicePlugin> plugins,
+        CancellationToken cancellationToken)
     {
         RunClock clock = new();
         DeviceConnections connections = new(plugins, new PluginServices(clock, TimeProvider.System));
@@ -35,7 +43,7 @@ public static class SchedulerProgram
                 {
                     SchedulerApp.AddModules(builder, run, clock, devices);
                     await using WebApplication app = SchedulerApp.Build(builder);
-                    await app.RunAsync();
+                    await app.RunAsync(cancellationToken);
                 }
 
                 return 0;

@@ -14,6 +14,9 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine
 
     public List<object> Orders { get; } = [];
 
+    /// <summary>The device answers when this is complete.</summary>
+    public Task Ready { get; set; } = Task.CompletedTask;
+
     /// <summary>The last report of each order.</summary>
     public OrderReport End { get; set; } = new(OrderState.Done);
 
@@ -31,7 +34,8 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine
         return ValueTask.CompletedTask;
     }
 
-    public Task WaitUntilReadyAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task WaitUntilReadyAsync(CancellationToken cancellationToken) =>
+        Ready.WaitAsync(cancellationToken);
 
     public Task<OrderReport> MoveAsync(
         MoveOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>

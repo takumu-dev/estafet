@@ -14,13 +14,17 @@ internal sealed class RunDirector(
     DeviceSet devices,
     IRunClock clock,
     FollowClock followClock,
-    RunEventPublisher events) : BackgroundService
+    RunEventPublisher events,
+    TimeProvider realTime) : BackgroundService
 {
     /// <summary>
     /// How long the active orders can continue after the user stops the scheduler. A movement of an
     /// arm needs less time, so no arm stops with a part in the air.
     /// </summary>
     public static readonly TimeSpan ActiveOrderLimit = TimeSpan.FromSeconds(30);
+
+    /// <summary>A device that starts at the same time as the scheduler needs less time.</summary>
+    private static readonly TimeSpan _answerLimit = TimeSpan.FromSeconds(30);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -82,7 +86,18 @@ internal sealed class RunDirector(
 
     private async Task WaitUntilReadyAsync(IDevice device, CancellationToken cancellationToken)
     {
-        await device.WaitUntilReadyAsync(cancellationToken);
+        Task ready = device.WaitUntilReadyAsync(cancellationToken);
+        try
+        {
+            await ready.WaitAsync(_answerLimit, realTime, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            string address = run.Devices.Single(entry => entry.Name == device.Name).Address;
+            events.Publish(new DeviceSilent(clock.Now, device.Name, address));
+            await ready;
+        }
+
         events.Publish(new DeviceReady(clock.Now, device.Name));
     }
 }

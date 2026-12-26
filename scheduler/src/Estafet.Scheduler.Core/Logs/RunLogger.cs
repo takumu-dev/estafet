@@ -14,6 +14,9 @@ internal sealed partial class RunLogger(ILogger<RunLogger> logger) : IRunObserve
             case DeviceReady(_, string device):
                 LogDeviceReady(device);
                 break;
+            case DeviceSilent(_, string device, string address):
+                LogDeviceSilent(device, address);
+                break;
             case PlanMade(_, Plan plan):
                 LogPlan(plan.Number, plan.Steps.Count);
                 break;
@@ -42,6 +45,11 @@ internal sealed partial class RunLogger(ILogger<RunLogger> logger) : IRunObserve
 
     [LoggerMessage(LogLevel.Information, "The device {Device} is ready.")]
     private partial void LogDeviceReady(string device);
+
+    [LoggerMessage(
+        LogLevel.Warning,
+        "The device {Device} does not answer yet. Its address in the factory file is {Address}.")]
+    private partial void LogDeviceSilent(string device, string address);
 
     [LoggerMessage(LogLevel.Information, "Plan {Plan} has {Count} steps.")]
     private partial void LogPlan(int plan, int count);

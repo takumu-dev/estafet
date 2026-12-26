@@ -54,7 +54,7 @@ public sealed class DeviceConnectionsTests
     [Fact]
     public async Task A_new_machine_type_needs_only_a_plugin()
     {
-        FakeMachinePlugin washers = new("test-washer", "Wash 1");
+        FakeMachinePlugin washers = new("test-washer", model: "Wash 1");
         RunFile run = Example.Run();
         run = run with
         {
@@ -89,7 +89,7 @@ public sealed class DeviceConnectionsTests
             run with { Arms = [run.Arms[0] with { Plugin = "magic" }] });
 
         Assert.Equal(
-            "arm-2: The plugin magic does not exist for an arm. The plugins are: test-arm.",
+            "arm-2: There is no plugin magic for an arm, only test-arm.",
             reason);
     }
 
@@ -102,7 +102,7 @@ public sealed class DeviceConnectionsTests
             run with { Arms = [run.Arms[0] with { Plugin = "test-machine" }] });
 
         Assert.Equal(
-            "arm-2: The plugin test-machine does not exist for an arm. The plugins are: test-arm.",
+            "arm-2: There is no plugin test-machine for an arm, only test-arm.",
             reason);
     }
 
@@ -118,8 +118,8 @@ public sealed class DeviceConnectionsTests
             run with { Machines = [run.Machines[0] with { Vendor = vendor, Model = model }] });
 
         Assert.Equal(
-            $"inspection-1: The plugin test-machine does not support the product {vendor} {model}. "
-            + "It supports: Acme Eye 1, Acme Eye 1 Pro.",
+            $"inspection-1: The plugin test-machine does not support the product {vendor} {model}, "
+            + "only Acme Eye 1, Acme Eye 1 Pro.",
             reason);
         Assert.Empty(_machines.Entries);
     }
@@ -134,7 +134,7 @@ public sealed class DeviceConnectionsTests
             run with { Arms = [run.Arms[0], run.Arms[0] with { Name = "arm-3", Plugin = "magic" }] });
 
         Assert.Equal(
-            "arm-3: The plugin magic does not exist for an arm. The plugins are: test-arm. "
+            "arm-3: There is no plugin magic for an arm, only test-arm. "
             + "inspection-1: The address is empty.",
             reason);
         Assert.True(Assert.Single(_arms.Devices).IsClosed, "The connection to arm-2 is open.");

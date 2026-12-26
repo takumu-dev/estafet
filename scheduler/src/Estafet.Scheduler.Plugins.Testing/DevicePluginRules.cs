@@ -165,8 +165,9 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
         await LetTimePassAsync(order, seconds: 500);
         AssertFailed(await order.WaitAsync(_patience, Cancellation));
-        Assert.True(
-            _realTime.GetUtcNow() - start >= _connectionLimit, "The order failed too early.");
+        // A plugin needs some more time to see the problem, and between two tries.
+        Assert.InRange(
+            _realTime.GetUtcNow() - start, _connectionLimit, 2 * _connectionLimit);
     }
 
     /// <summary>The scheduler does not wait for an order that takes too long.</summary>

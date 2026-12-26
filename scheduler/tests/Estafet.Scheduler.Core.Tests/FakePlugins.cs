@@ -3,12 +3,12 @@ using Estafet.Scheduler.Plugins;
 namespace Estafet.Scheduler.Tests;
 
 /// <summary>What the two plugins of the tests have in common.</summary>
-internal abstract class FakePlugin(string name, string model) : IDevicePlugin
+internal abstract class FakePlugin(string name, string vendor, string model) : IDevicePlugin
 {
     public string Name => name;
 
     public IReadOnlyList<DeviceProduct> Products { get; } =
-        [new("Acme", model), new("Acme", model + " Pro")];
+        [new(vendor, model), new(vendor, model + " Pro")];
 
     /// <summary>What the scheduler said about each device.</summary>
     public List<DeviceEntry> Entries { get; } = [];
@@ -33,14 +33,17 @@ internal abstract class FakePlugin(string name, string model) : IDevicePlugin
     }
 }
 
-internal sealed class FakeArmPlugin() : FakePlugin("test-arm", "Arm 1"), IArmPlugin
+internal sealed class FakeArmPlugin(
+    string name = "test-arm", string vendor = "Acme", string model = "Arm 1")
+    : FakePlugin(name, vendor, model), IArmPlugin
 {
     public Checked<IArm> Connect(DeviceEntry device, PluginServices services) =>
         Connect<IArm>(device, services, fake => fake);
 }
 
-internal sealed class FakeMachinePlugin(string name = "test-machine", string model = "Eye 1")
-    : FakePlugin(name, model), IMachinePlugin
+internal sealed class FakeMachinePlugin(
+    string name = "test-machine", string vendor = "Acme", string model = "Eye 1")
+    : FakePlugin(name, vendor, model), IMachinePlugin
 {
     public Checked<IMachine> Connect(DeviceEntry device, PluginServices services) =>
         Connect<IMachine>(device, services, fake => fake);

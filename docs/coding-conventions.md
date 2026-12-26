@@ -59,7 +59,8 @@ of a test counts.
   the program selects the adapter.
 - **Device plugins.** The adapters of the scheduler for the devices are plugins,
   and each one is a separate project. A plugin uses only the interface project
-  `Estafet.Scheduler.Plugins`, and the core of the scheduler uses no plugin. Only
+  `Estafet.Scheduler.Plugins`, and for gRPC also the common rules for connections
+  in `Estafet.Scheduler.GrpcConnections`. The core uses no plugin. Only
   the plugin reads the address and the settings of its device. A plugin does not
   know if the device is real or simulated.
 - **Contract tests.** A test compares each program with the definition of its

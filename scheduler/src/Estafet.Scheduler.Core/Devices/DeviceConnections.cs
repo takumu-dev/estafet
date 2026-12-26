@@ -64,7 +64,7 @@ internal sealed class DeviceConnections(
         {
             string names = string.Join(", ", candidates.Select(plugin => plugin.Name));
             return new Checked<TDevice>.NotValid(
-                $"The plugin {device.Plugin} does not exist for {kind}. The plugins are: {names}.");
+                $"There is no plugin {device.Plugin} for {kind}, only {names}.");
         }
 
         DeviceProduct product = new(device.Vendor, device.Model);
@@ -74,7 +74,7 @@ internal sealed class DeviceConnections(
                 ", ", plugin.Products.Select(product => $"{product.Vendor} {product.Model}"));
             return new Checked<TDevice>.NotValid(
                 $"The plugin {plugin.Name} does not support the product {product.Vendor} "
-                + $"{product.Model}. It supports: {supported}.");
+                + $"{product.Model}, only {supported}.");
         }
 
         return connect(
