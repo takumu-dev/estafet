@@ -139,8 +139,10 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         Assert.False(answer.Confirmation.Worked);
     }
 
-    [Fact]
-    public async Task The_scheduler_confirms_its_work_again_after_a_lost_connection()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_scheduler_confirms_its_work_again_after_a_lost_connection(bool isSudden)
     {
         _fake.SentReports = new OrderReports { Order = 7, Count = 0 };
         IClockHold work = _clock.Hold();
@@ -152,6 +154,11 @@ public sealed class SimulatedClockTests : IAsyncDisposable
 
         _ = await _fake.Requests.Reader.ReadAsync(Cancellation);
         // The connection ends during the work.
+        if (isSudden)
+        {
+            _fake.Abort();
+        }
+
         _fake.Close();
         await Task.Delay(100, Cancellation);
         work.Dispose();
@@ -271,6 +278,9 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         /// <see cref="Requests"/>.</summary>
         public OrderReports? SentReports { get; set; }
 
+        /// <summary>Cuts the connection, as a program that stops suddenly does.</summary>
+        public Action Abort { get; private set; } = () => { };
+
         public Channel<FollowRequest> Requests { get; } =
             Channel.CreateUnbounded<FollowRequest>();
 
@@ -280,6 +290,7 @@ public sealed class SimulatedClockTests : IAsyncDisposable
             ServerCallContext context)
         {
             Task end = _end.Task;
+            Abort = context.GetHttpContext().Abort;
             _ = await requestStream.MoveNext(context.CancellationToken);
             await Requests.Writer.WriteAsync(requestStream.Current, context.CancellationToken);
             if (Time is double time)

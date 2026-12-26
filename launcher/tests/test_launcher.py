@@ -274,15 +274,25 @@ def test_a_wrong_file_stops_the_start_with_the_reason(
     assert not (root / "run").exists()
 
 
+@pytest.mark.parametrize(
+    ("name", "reason"),
+    [
+        ("[one: }", "Line 2: "),
+        ("!!map 5", "Line 2: "),
+        ("2026-99-99", "month must be in"),
+        ("&a [*a]", "a value is inside itself."),
+    ],
+)
 def test_a_file_that_is_not_yaml_stops_the_start_with_one_sentence(
-    root: Path, capsys: pytest.CaptureFixture[str]
+    root: Path, capsys: pytest.CaptureFixture[str], name: str, reason: str
 ) -> None:
-    (root / "scenarios/one-part.yaml").write_text("version: 1\nname: [one: }\n", encoding="utf-8")
+    text = f"version: 1\nname: {name}\n"
+    (root / "scenarios/one-part.yaml").write_text(text, encoding="utf-8")
 
     assert _launch(root) == 1
 
     (error,) = capsys.readouterr().err.splitlines()
-    assert error.startswith("one-part.yaml cannot be read: Line 2: ")
+    assert error.startswith(f"one-part.yaml cannot be read: {reason}")
 
 
 def test_a_file_that_is_not_utf_8_stops_the_start_with_the_reason(

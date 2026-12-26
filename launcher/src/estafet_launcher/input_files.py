@@ -158,7 +158,10 @@ class _Loader(yaml.SafeLoader):
     """Reads YAML. The standard loader ignores the first one of two equal names."""
 
     @override
-    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Hashable, Any]:
+    def construct_mapping(self, node: yaml.Node, deep: bool = False) -> dict[Hashable, Any]:
+        if not isinstance(node, yaml.MappingNode):
+            problem = "this value is not a list of names with values"
+            raise yaml.MarkedYAMLError(problem=problem, problem_mark=node.start_mark)
         names = set[str]()
         for key, _ in node.value:
             if isinstance(key, yaml.ScalarNode):
@@ -169,10 +172,12 @@ class _Loader(yaml.SafeLoader):
         return super().construct_mapping(node, deep)
 
 
-def _reason_of(error: OSError | UnicodeDecodeError | yaml.YAMLError) -> str:
+def _reason_of(error: Exception) -> str:
     """Explain in one sentence why a file is not readable."""
     if isinstance(error, yaml.MarkedYAMLError) and error.problem_mark is not None:
         return f"Line {error.problem_mark.line + 1}: {error.problem}."
+    if isinstance(error, RecursionError):
+        return "a value is inside itself."
     return " ".join(str(error).split())
 
 
@@ -211,7 +216,7 @@ def _read_checked(path: Path, schema_path: Path) -> tuple[str, object] | FilePro
     try:
         text = path.read_text(encoding="utf-8")
         content = _as_in_json(yaml.load(text, _Loader))  # noqa: S506 - it is a SafeLoader
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+    except (OSError, ValueError, RecursionError, yaml.YAMLError) as error:
         return FileProblems((f"{path.name} cannot be read: {_reason_of(error)}",))
     if odd := tuple(f"{path.name}, {reason}" for reason in _find_odd_values(content)):
         return FileProblems(odd)

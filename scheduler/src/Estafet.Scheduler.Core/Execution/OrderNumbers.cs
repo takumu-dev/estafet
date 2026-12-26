@@ -50,60 +50,60 @@ internal sealed class OrderNumbers
                 : 0;
             OrderNumbers numbers = new(Math.Max(seconds, saved), file);
             // A folder that is not correct stops the start, and not the run.
-            numbers.Reserve();
-            return new Checked<OrderNumbers>.Valid(numbers);
+            return numbers.Reserve() is string reason
+                ? new Checked<OrderNumbers>.NotValid(reason)
+                : new Checked<OrderNumbers>.Valid(numbers);
         }
-        catch (Exception error) when (IsProblem(error) || error is FormatException)
+        catch (Exception error)
+            when (IsFileProblem(error) || error is FormatException or OverflowException)
         {
-            return new Checked<OrderNumbers>.NotValid(ReasonOf(file, error));
+            return new Checked<OrderNumbers>.NotValid(ReasonOf(file, error.Message));
         }
     }
 
-    /// <summary>Returns a new number, or the reason why the file cannot keep more numbers.</summary>
+    /// <summary>Returns a new number, or the reason why there are no more numbers.</summary>
     public Checked<int> Next()
     {
         lock (_lock)
         {
-            try
-            {
-                if (_last == _reserved)
-                {
-                    Reserve();
-                }
-
-                return new Checked<int>.Valid(++_last);
-            }
-            catch (Exception error) when (IsProblem(error))
-            {
-                return new Checked<int>.NotValid(ReasonOf(_file, error));
-            }
+            return _last == _reserved && Reserve() is string reason
+                ? new Checked<int>.NotValid(reason)
+                : new Checked<int>.Valid(++_last);
         }
     }
 
-    private static bool IsProblem(Exception error) =>
-        error is IOException or UnauthorizedAccessException or OverflowException;
+    private static bool IsFileProblem(Exception error) =>
+        error is IOException or UnauthorizedAccessException;
 
-    private static string ReasonOf(string file, Exception error) =>
-        $"The file {file} cannot keep the order numbers: {error.Message}";
+    private static string ReasonOf(string file, string problem) =>
+        $"The file {file} cannot keep the order numbers: {problem}";
 
     /// <summary>Writes the end of the next block before the first use of its numbers. Thus a stop at
-    /// each moment is safe.</summary>
-    private void Reserve()
+    /// each moment is safe. Returns the reason when this is not possible.</summary>
+    private string? Reserve()
     {
         if (_reserved > int.MaxValue - _block)
         {
-            throw new OverflowException("There are no more numbers.");
+            return ReasonOf(_file, "There are no more numbers.");
         }
 
         int end = _reserved + _block;
         if (_file.Length > 0)
         {
-            // The move replaces the file in one step, so the file is never empty.
-            string next = _file + ".next";
-            File.WriteAllText(next, end.ToString(CultureInfo.InvariantCulture));
-            File.Move(next, _file, overwrite: true);
+            try
+            {
+                // The move replaces the file in one step, so the file is never empty.
+                string next = _file + ".next";
+                File.WriteAllText(next, end.ToString(CultureInfo.InvariantCulture));
+                File.Move(next, _file, overwrite: true);
+            }
+            catch (Exception error) when (IsFileProblem(error))
+            {
+                return ReasonOf(_file, error.Message);
+            }
         }
 
         _reserved = end;
+        return null;
     }
 }
