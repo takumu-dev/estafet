@@ -19,6 +19,9 @@ type Subscription {
 
 type Device {
   name: String!
+  "The company that makes the device."
+  vendor: String!
+  model: String!
   state: DeviceState!
 }
 

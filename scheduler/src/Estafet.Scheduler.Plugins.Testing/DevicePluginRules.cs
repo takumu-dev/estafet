@@ -1,0 +1,302 @@
+using System.Text.Json;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Estafet.Scheduler.Plugins.Testing;
+
+/// <summary>
+/// The standard tests for all plugins. A test class of a plugin gets them when it inherits from
+/// <see cref="ArmPluginRules{TPlugin}"/> or <see cref="MachinePluginRules{TPlugin}"/>. The plugin
+/// needs more tests for the words of its own API.
+/// </summary>
+/// <typeparam name="TDevice">What the plugin connects to.</typeparam>
+public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
+    where TDevice : IDevice
+{
+    private const int _order = 7;
+    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _connectionLimit = TimeSpan.FromSeconds(30);
+    private readonly FakeTimeProvider _realTime = new();
+    private readonly IDevicePlugin _plugin;
+    private readonly List<OrderReport> _reports = [];
+    private TestDevice? _program;
+    private TDevice? _device;
+
+    private protected DevicePluginRules(IDevicePlugin plugin) => _plugin = plugin;
+
+    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    private TestDevice Program => _program ?? throw new InvalidOperationException("Not started.");
+
+    private TDevice Device => _device ?? throw new InvalidOperationException("Not connected.");
+
+    /// <summary>Starts a device program and connects the plugin to it.</summary>
+    public async ValueTask InitializeAsync()
+    {
+        _program = await StartDeviceAsync();
+        _device = Assert.IsType<Checked<TDevice>.Valid>(Connect(_program.Address, "{}")).Value;
+    }
+
+    /// <summary>Closes the connection and stops the device program.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (_device is not null)
+        {
+            await _device.DisposeAsync();
+        }
+
+        if (_program is not null)
+        {
+            await _program.DisposeAsync();
+        }
+
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>The name goes into the factory file, so it has the form of all names there.</summary>
+    [Fact]
+    public void The_name_of_the_plugin_has_only_small_letters_digits_and_hyphens() =>
+        Assert.Matches("^[a-z][a-z0-9-]*$", _plugin.Name);
+
+    /// <summary>The scheduler refuses a product that is not in this list.</summary>
+    [Fact]
+    public void Each_product_has_a_vendor_and_a_model()
+    {
+        Assert.NotEmpty(_plugin.Products);
+        Assert.All(_plugin.Products, product =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(product.Vendor), "The vendor is empty.");
+            Assert.False(string.IsNullOrWhiteSpace(product.Model), "The model is empty.");
+        });
+    }
+
+    /// <summary>The scheduler finds a device by its name.</summary>
+    [Fact]
+    public void The_device_has_the_name_from_the_factory_file() =>
+        Assert.Equal("device-1", Device.Name);
+
+    /// <summary>An incorrect address must stop the start, and not the run.</summary>
+    [Fact]
+    public void An_empty_address_is_refused_with_a_reason() => AssertRefused(Connect("", "{}"));
+
+    /// <summary>A setting with an incorrect name would otherwise have no effect.</summary>
+    [Fact]
+    public void An_unknown_setting_is_refused_with_a_reason() =>
+        AssertRefused(Connect(Program.Address, """{"no_such_setting": 1}"""));
+
+    /// <summary>The run starts when all devices are ready.</summary>
+    [Fact]
+    public async Task The_device_is_ready_when_it_answers()
+    {
+        Program.Disconnect();
+        Task ready = Device.WaitUntilReadyAsync(Cancellation);
+        await LetTimePassAsync(ready, seconds: 60);
+        Assert.False(ready.IsCompleted, "The device is ready, but it did not answer.");
+
+        Program.Reconnect();
+
+        await LetTimePassAsync(ready, seconds: 100);
+        await ready.WaitAsync(_patience, Cancellation);
+    }
+
+    /// <summary>The scheduler needs each state, and exactly one last state.</summary>
+    [Fact]
+    public async Task An_order_reports_its_states_until_it_is_done()
+    {
+        Task<OrderReport> order = await StartOrderAsync();
+
+        Program.Show(OrderState.Done);
+
+        OrderReport last = await order.WaitAsync(_patience, Cancellation);
+        Assert.Equal(OrderState.Done, last.State);
+        AssertOneLastReport(last);
+    }
+
+    /// <summary>People see the reason on the web page.</summary>
+    [Fact]
+    public async Task A_failed_order_has_a_reason()
+    {
+        Task<OrderReport> order = await StartOrderAsync();
+
+        Program.Show(OrderState.Failed);
+
+        OrderReport last = await order.WaitAsync(_patience, Cancellation);
+        AssertFailed(last);
+        AssertOneLastReport(last);
+    }
+
+    /// <summary>The device answered, so a repeat of the order cannot help.</summary>
+    [Fact]
+    public async Task A_refused_order_is_failed_and_is_not_sent_again()
+    {
+        Program.RefuseOrders();
+
+        AssertFailed(await SendAsync(Cancellation).WaitAsync(_patience, Cancellation));
+
+        Assert.Equal([_order], Program.OrderNumbers);
+    }
+
+    /// <summary>A robot must not move two times because of a problem with the network.</summary>
+    [Fact]
+    public async Task An_order_continues_with_the_same_number_after_a_lost_connection()
+    {
+        Task<OrderReport> order = await StartOrderAsync();
+        Program.Disconnect();
+        await LetTimePassAsync(order, seconds: 5);
+        Assert.False(order.IsCompleted, "The order ended with the connection.");
+        Program.Show(OrderState.Done);
+
+        Program.Reconnect();
+
+        await LetTimePassAsync(order, seconds: 100);
+        OrderReport last = await order.WaitAsync(_patience, Cancellation);
+        Assert.Equal(OrderState.Done, last.State);
+        AssertOneLastReport(last);
+        Assert.All(Program.OrderNumbers, number => Assert.Equal(_order, number));
+    }
+
+    /// <summary>The run then stops with an error, and does not wait without an end.</summary>
+    [Fact]
+    public async Task An_order_is_failed_after_30_seconds_without_a_connection()
+    {
+        Task<OrderReport> order = await StartOrderAsync();
+        DateTimeOffset start = _realTime.GetUtcNow();
+
+        Program.Disconnect();
+
+        await LetTimePassAsync(order, seconds: 500);
+        AssertFailed(await order.WaitAsync(_patience, Cancellation));
+        Assert.True(
+            _realTime.GetUtcNow() - start >= _connectionLimit, "The order failed too early.");
+    }
+
+    /// <summary>The scheduler does not wait for an order that takes too long.</summary>
+    [Fact]
+    public async Task An_abort_ends_the_wait_for_an_order()
+    {
+        using CancellationTokenSource abort = new();
+        Task<OrderReport> order = await StartOrderAsync(abort.Token);
+
+        await abort.CancelAsync();
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => order.WaitAsync(_patience, Cancellation));
+    }
+
+    /// <summary>Starts a program that speaks the API of the device. Each test gets a new one.
+    /// </summary>
+    protected abstract Task<TestDevice> StartDeviceAsync();
+
+    private protected abstract Checked<TDevice> Connect(DeviceEntry device, PluginServices services);
+
+    private protected abstract Task<OrderReport> SendAsync(
+        TDevice device, int order, Action<OrderReport> onReport, CancellationToken cancellationToken);
+
+    private static void AssertRefused(Checked<TDevice> result) =>
+        Assert.NotEmpty(Assert.IsType<Checked<TDevice>.NotValid>(result).Reason);
+
+    private static void AssertFailed(OrderReport last)
+    {
+        Assert.Equal(OrderState.Failed, last.State);
+        Assert.False(string.IsNullOrWhiteSpace(last.Failure), "The failure has no reason.");
+    }
+
+    private Checked<TDevice> Connect(string address, string settings)
+    {
+        using var json = JsonDocument.Parse(settings);
+        return Connect(
+            new DeviceEntry("device-1", _plugin.Products[0], address, json.RootElement.Clone()),
+            new PluginServices(new JumpingClock(), _realTime));
+    }
+
+    /// <summary>Sends an order, and waits until the plugin reports that it runs.</summary>
+    private async Task<Task<OrderReport>> StartOrderAsync(CancellationToken? abort = null)
+    {
+        Program.Show(OrderState.Running);
+        Task<OrderReport> order = SendAsync(abort ?? Cancellation);
+        long start = TimeProvider.System.GetTimestamp();
+        while (!Reports().Any(report => report.State is OrderState.Running))
+        {
+            Assert.False(order.IsCompleted, "The order ended before it was running.");
+            Assert.True(
+                TimeProvider.System.GetElapsedTime(start) < _patience,
+                "The plugin did not report that the order runs.");
+            await Task.Delay(1, Cancellation);
+        }
+
+        return order;
+    }
+
+    private Task<OrderReport> SendAsync(CancellationToken cancellationToken) =>
+        SendAsync(Device, _order, Receive, cancellationToken);
+
+    private void Receive(OrderReport report)
+    {
+        lock (_reports)
+        {
+            _reports.Add(report);
+        }
+    }
+
+    private List<OrderReport> Reports()
+    {
+        lock (_reports)
+        {
+            return [.. _reports];
+        }
+    }
+
+    private void AssertOneLastReport(OrderReport last)
+    {
+        List<OrderReport> reports = Reports();
+        Assert.Equal(last, reports[^1]);
+        _ = Assert.Single(reports, report => report.IsFinal);
+    }
+
+    /// <summary>Moves the time of the computer for the plugin, until the work ends.</summary>
+    private async Task LetTimePassAsync(Task work, int seconds)
+    {
+        for (int second = 0; second < seconds && !work.IsCompleted; second++)
+        {
+            _realTime.Advance(TimeSpan.FromSeconds(1));
+            // A slow computer needs real time for each new connection.
+            await Task.Delay(20, Cancellation);
+        }
+    }
+}
+
+/// <summary>The standard tests for the plugin of an arm.</summary>
+/// <typeparam name="TPlugin">The plugin.</typeparam>
+public abstract class ArmPluginRules<TPlugin>() : DevicePluginRules<IArm>(new TPlugin())
+    where TPlugin : IArmPlugin, new()
+{
+    private readonly TPlugin _plugin = new();
+
+    private protected override Checked<IArm> Connect(DeviceEntry device, PluginServices services) =>
+        _plugin.Connect(device, services);
+
+    private protected override Task<OrderReport> SendAsync(
+        IArm device,
+        int order,
+        Action<OrderReport> onReport,
+        CancellationToken cancellationToken) =>
+        device.MoveAsync(
+            new MoveOrder(order, "B1", "waiting-1", "machine-1"), onReport, cancellationToken);
+}
+
+/// <summary>The standard tests for the plugin of a machine.</summary>
+/// <typeparam name="TPlugin">The plugin.</typeparam>
+public abstract class MachinePluginRules<TPlugin>() : DevicePluginRules<IMachine>(new TPlugin())
+    where TPlugin : IMachinePlugin, new()
+{
+    private readonly TPlugin _plugin = new();
+
+    private protected override Checked<IMachine> Connect(
+        DeviceEntry device, PluginServices services) => _plugin.Connect(device, services);
+
+    private protected override Task<OrderReport> SendAsync(
+        IMachine device,
+        int order,
+        Action<OrderReport> onReport,
+        CancellationToken cancellationToken) =>
+        device.ProcessAsync(new ProcessOrder(order, "B1", 1), onReport, cancellationToken);
+}

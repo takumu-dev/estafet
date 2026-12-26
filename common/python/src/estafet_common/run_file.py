@@ -6,8 +6,6 @@ from typing import Literal
 
 import msgspec
 
-type ArmApi = Literal["grpc"]
-type MachineType = Literal["inspection"]
 type WaitingType = Literal["waiting"]
 type PlaceType = Literal["waiting", "machine"]
 type Shape = Literal["plate", "block", "tube"]
@@ -15,23 +13,34 @@ type Material = Literal["aluminum", "steel", "plastic"]
 
 
 @dataclass(frozen=True, slots=True)
-class Arm:
-    """An arm, and the position of its base on the floor."""
+class Device:
+    """What all devices have. Only the plugin of the scheduler reads the address and the settings.
+
+    A new device type needs a new plugin, and no change here.
+    """
 
     name: str
     area: str
-    api: ArmApi
+    plugin: str
+    vendor: str
+    model: str
+    address: str
+    settings: dict[str, object]
+
+
+@dataclass(frozen=True, slots=True)
+class Arm(Device):
+    """An arm, and the position of its base on the floor."""
+
     x: float
     y: float
 
 
 @dataclass(frozen=True, slots=True)
-class Machine:
+class Machine(Device):
     """A machine. Its place for a part has the same name."""
 
-    name: str
-    area: str
-    type: MachineType
+    type: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +60,7 @@ class Place:
 class Program:
     """A process program of a machine type, and its time in seconds."""
 
-    machine_type: MachineType
+    machine_type: str
     number: int
     duration: float
 
@@ -60,7 +69,7 @@ class Program:
 class Step:
     """One process of a part."""
 
-    machine_type: MachineType
+    machine_type: str
     program: int
 
 

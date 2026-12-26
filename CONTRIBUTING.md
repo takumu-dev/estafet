@@ -38,6 +38,28 @@ pull request.
   docker exec estafet-arm-2-1 /opt/estafet/bin/python -m estafet_arm_grpc.grip_test
   ```
 
+## Support a new device
+
+The scheduler has one plugin for each device API. The plugins for the
+[gRPC arm](scheduler/src/Estafet.Scheduler.Plugins.ArmGrpc) and for the
+[inspection machine](scheduler/src/Estafet.Scheduler.Plugins.Inspection) are good
+examples.
+
+1. Make a project that uses only `Estafet.Scheduler.Plugins`. Its public class
+   implements `IArmPlugin` or `IMachinePlugin`. The class has the name of the
+   plugin, and the list of the products (vendor and model) that it supports.
+2. Make a test project with a class that inherits `ArmPluginRules` or
+   `MachinePluginRules` from `Estafet.Scheduler.Plugins.Testing`. The class only
+   starts a small server that behaves as the device. The rules then test, for
+   example, a lost connection.
+3. Add the plugin to `BuiltInPlugins.cs` in `scheduler/src/Estafet.Scheduler`.
+4. To simulate the device, add a program with the name of the plugin to the
+   `Dockerfile` and to `start.sh`, and its name to `combine.py` in `launcher/`.
+
+A new type of machine, for example a washing machine, needs no more steps: the
+type in the factory file and in the steps of a scenario is only a name. Until
+now, the 3D world draws all machines as an inspection machine.
+
 ## Branches
 
 | Branch           | Use                               | Made from | Goes into            |

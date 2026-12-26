@@ -2,54 +2,6 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
-      "Google.Protobuf": {
-        "type": "Direct",
-        "requested": "[3.37.1, )",
-        "resolved": "3.37.1",
-        "contentHash": "VqdUbXoLypd3ujQCN4Z06LOlBDMUQT76pLHUhyZDBUdhFRbKUiNljmHyWWUx9MYCLAeenTVoe+mP2jaqnaUsbQ=="
-      },
-      "Grpc.Net.Client": {
-        "type": "Direct",
-        "requested": "[2.85.0, )",
-        "resolved": "2.85.0",
-        "contentHash": "BPMA5mb96ihVQfXTuIUpC1aie2I0ODBD6QCc0UXYS5zQMK6sJW5yck8NZ2ffvGHfOanWyn2Yg0tJbYY3nV+zIw==",
-        "dependencies": {
-          "Grpc.Net.Common": "2.85.0"
-        }
-      },
-      "Grpc.Tools": {
-        "type": "Direct",
-        "requested": "[2.86.0, )",
-        "resolved": "2.86.0",
-        "contentHash": "JkqBry18MoDq1aycMNT6VVDl4QXZHvmqqVM2OCxrBIuEiglrPmnJekcL6NWTlpfllzXjxzzFBNvpyqH2PrWzyQ=="
-      },
-      "HotChocolate.AspNetCore": {
-        "type": "Direct",
-        "requested": "[16.8.3, )",
-        "resolved": "16.8.3",
-        "contentHash": "FRU8ko7xYXEzuQrRJqjPL1cUfELvOtMzupN0VhG6a4JOMcX5mumVf1lEG527xvADDG/HgyMrSi2BODFUp4o2Gg==",
-        "dependencies": {
-          "ChilliCream.Nitro.App": "33.0.1",
-          "HotChocolate": "16.8.3",
-          "HotChocolate.AspNetCore.Pipeline": "16.8.3",
-          "HotChocolate.Subscriptions.InMemory": "16.8.3",
-          "HotChocolate.Transport.Formatters": "16.8.3",
-          "HotChocolate.Transport.Sockets": "16.8.3",
-          "HotChocolate.Types.Scalars.Upload": "16.8.3",
-          "HotChocolate.Utilities.DependencyInjection": "16.8.3"
-        }
-      },
-      "Microsoft.Data.Sqlite": {
-        "type": "Direct",
-        "requested": "[10.0.16, )",
-        "resolved": "10.0.16",
-        "contentHash": "98azstUy8QV2x7su+vY6fTRiEDBny1kBd+v+TzXbI0gIt7PfTHoSFh/jrPKKsWCqWSNNm91d0LxK5A5gUcLWmQ==",
-        "dependencies": {
-          "Microsoft.Data.Sqlite.Core": "10.0.16",
-          "SQLitePCLRaw.bundle_e_sqlite3": "2.1.14",
-          "SQLitePCLRaw.core": "2.1.14"
-        }
-      },
       "ChilliCream.Nitro.App": {
         "type": "Transitive",
         "resolved": "33.0.1",
@@ -541,6 +493,83 @@
         "contentHash": "gxtkN3a+9biu9V9Zd5NaTO6VZWXAnS2mhQ0R/VXmSPoTuiQNZsakKikrKpDtKxrL5nUYzbRsHtl40WNq+ZBKKg==",
         "dependencies": {
           "System.IO.Hashing": "8.0.0"
+        }
+      },
+      "estafet.scheduler.core": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.GrpcConnections": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Google.Protobuf": "[3.37.1, )",
+          "Grpc.Net.Client": "[2.85.0, )",
+          "HotChocolate.AspNetCore": "[16.8.3, )",
+          "Microsoft.Data.Sqlite": "[10.0.16, )"
+        }
+      },
+      "estafet.scheduler.grpcconnections": {
+        "type": "Project",
+        "dependencies": {
+          "Grpc.Net.Client": "[2.85.0, )"
+        }
+      },
+      "estafet.scheduler.plugins": {
+        "type": "Project"
+      },
+      "estafet.scheduler.plugins.armgrpc": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.GrpcConnections": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Google.Protobuf": "[3.37.1, )",
+          "Grpc.Net.Client": "[2.85.0, )"
+        }
+      },
+      "estafet.scheduler.plugins.inspection": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )"
+        }
+      },
+      "Google.Protobuf": {
+        "type": "CentralTransitive",
+        "requested": "[3.37.1, )",
+        "resolved": "3.37.1",
+        "contentHash": "VqdUbXoLypd3ujQCN4Z06LOlBDMUQT76pLHUhyZDBUdhFRbKUiNljmHyWWUx9MYCLAeenTVoe+mP2jaqnaUsbQ=="
+      },
+      "Grpc.Net.Client": {
+        "type": "CentralTransitive",
+        "requested": "[2.85.0, )",
+        "resolved": "2.85.0",
+        "contentHash": "BPMA5mb96ihVQfXTuIUpC1aie2I0ODBD6QCc0UXYS5zQMK6sJW5yck8NZ2ffvGHfOanWyn2Yg0tJbYY3nV+zIw==",
+        "dependencies": {
+          "Grpc.Net.Common": "2.85.0"
+        }
+      },
+      "HotChocolate.AspNetCore": {
+        "type": "CentralTransitive",
+        "requested": "[16.8.3, )",
+        "resolved": "16.8.3",
+        "contentHash": "FRU8ko7xYXEzuQrRJqjPL1cUfELvOtMzupN0VhG6a4JOMcX5mumVf1lEG527xvADDG/HgyMrSi2BODFUp4o2Gg==",
+        "dependencies": {
+          "ChilliCream.Nitro.App": "33.0.1",
+          "HotChocolate": "16.8.3",
+          "HotChocolate.AspNetCore.Pipeline": "16.8.3",
+          "HotChocolate.Subscriptions.InMemory": "16.8.3",
+          "HotChocolate.Transport.Formatters": "16.8.3",
+          "HotChocolate.Transport.Sockets": "16.8.3",
+          "HotChocolate.Types.Scalars.Upload": "16.8.3",
+          "HotChocolate.Utilities.DependencyInjection": "16.8.3"
+        }
+      },
+      "Microsoft.Data.Sqlite": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "98azstUy8QV2x7su+vY6fTRiEDBny1kBd+v+TzXbI0gIt7PfTHoSFh/jrPKKsWCqWSNNm91d0LxK5A5gUcLWmQ==",
+        "dependencies": {
+          "Microsoft.Data.Sqlite.Core": "10.0.16",
+          "SQLitePCLRaw.bundle_e_sqlite3": "2.1.14",
+          "SQLitePCLRaw.core": "2.1.14"
         }
       }
     }

@@ -26,8 +26,8 @@ export const exampleRun: Run = {
   ],
   parts: [{ name: "B1", type: "B", place: "inspection-1" }],
   devices: [
-    { name: "arm-2", state: "READY" },
-    { name: "inspection-1", state: "BUSY" },
+    { name: "arm-2", vendor: "Ostrimek", model: "T6", state: "READY" },
+    { name: "inspection-1", vendor: "Okulavo", model: "S2", state: "BUSY" },
   ],
 };
 

@@ -28,7 +28,9 @@ starts and ends. Ctrl+C stops the run. An active movement of an arm ends first.
 | `./start.sh --help`         | Shows all options                       |
 
 The file in `factories/` has the position of each object. If you change a
-position, the object moves in the 3D world at the next start.
+position, the object moves in the 3D world at the next start. For each arm and
+each machine, the file also has the vendor, the model, the plugin of the
+scheduler and the address. The vendors and the models are not real.
 
 Each run has a folder in `runs/`, with a SQLite file of its plan and its orders,
 and with all data that is necessary to do the run again.
@@ -50,6 +52,11 @@ flowchart LR
 
 The world link is the hardware of the devices: it has the motors and the
 sensors. The scheduler has no connection to it.
+
+The scheduler knows no device API itself. A plugin translates the orders for one
+type of device, and the factory file says which plugin each device uses. Thus a
+new device API needs [a new plugin](CONTRIBUTING.md#support-a-new-device), and no
+change of the planner or of the other plugins.
 
 ## Repository
 

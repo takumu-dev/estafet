@@ -5,19 +5,10 @@
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Grpc.AspNetCore.Server" />
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
-    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="xunit.v3" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/Estafet.Scheduler/Estafet.Scheduler.csproj" />
+    <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
     <None Include="../../../api/run-file/example.json" CopyToOutputDirectory="PreserveNewest" />
-    <None
-      Include="../../../api/inspection/examples/*.json"
-      LinkBase="inspection"
-      CopyToOutputDirectory="PreserveNewest"
-    />
-    <None Include="../../../api/scheduler/schema.graphql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

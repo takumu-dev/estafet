@@ -7,7 +7,7 @@ from typing import Any, cast
 
 import msgspec
 import yaml
-from estafet_common.run_file import ArmApi, MachineType, Material, Shape, WaitingType
+from estafet_common.run_file import Material, Shape, WaitingType
 from jsonschema import Draft202012Validator
 
 
@@ -25,22 +25,29 @@ class PlannedTimes:
     arm_move: float
 
 
-@dataclass(frozen=True, slots=True)
-class ArmEntry:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DeviceEntry:
+    """What all devices have in the factory file. The scheduler checks the plugin data."""
+
+    name: str
+    position: tuple[float, float]
+    plugin: str
+    vendor: str
+    model: str
+    address: str
+    settings: dict[str, object] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ArmEntry(DeviceEntry):
     """An arm in the factory file."""
 
-    name: str
-    api: ArmApi
-    position: tuple[float, float]
 
-
-@dataclass(frozen=True, slots=True)
-class MachineEntry:
+@dataclass(frozen=True, slots=True, kw_only=True)
+class MachineEntry(DeviceEntry):
     """A machine in the factory file. The angle is in degrees."""
 
-    name: str
-    type: MachineType
-    position: tuple[float, float]
+    type: str
     turn: float = 0.0
 
 
@@ -103,7 +110,7 @@ class Scenario:
     routes: dict[str, RouteEntry]
     types: dict[str, TypeEntry]
     parts: dict[str, int]
-    programs: dict[MachineType, dict[str, float]] = field(default_factory=dict)
+    programs: dict[str, dict[str, float]] = field(default_factory=dict)
 
 
 def _with_text_keys(value: object) -> object:

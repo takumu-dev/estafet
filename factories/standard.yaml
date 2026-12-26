@@ -4,8 +4,21 @@ name: standard
 planned_times: { arm_move: 17 }
 areas:
   inspection:
-    arm: { name: arm-2, api: grpc, position: [4.0, 0.0] }
+    arm:
+      name: arm-2
+      vendor: Ostrimek
+      model: T6
+      plugin: arm-grpc
+      address: http://arm-2:50051
+      position: [4.0, 0.0]
     machines:
-      - { name: inspection-1, type: inspection, position: [4.7, 0.0], turn: 270 }
+      - name: inspection-1
+        type: inspection
+        vendor: Okulavo
+        model: S2
+        plugin: inspection
+        address: http://inspection-1:8080
+        position: [4.7, 0.0]
+        turn: 270
     places:
       - { name: waiting, type: waiting, count: 6, position: [4.0, 0.55] }

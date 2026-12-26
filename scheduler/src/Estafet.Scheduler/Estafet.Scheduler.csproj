@@ -1,16 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
-    <PackageReference Include="Google.Protobuf" />
-    <PackageReference Include="Grpc.Net.Client" />
-    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
-    <PackageReference Include="HotChocolate.AspNetCore" />
-    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <ProjectReference Include="../Estafet.Scheduler.Core/Estafet.Scheduler.Core.csproj" />
+    <!-- One line for each plugin that is built together with the scheduler. -->
+    <ProjectReference Include="../Estafet.Scheduler.Plugins.ArmGrpc/Estafet.Scheduler.Plugins.ArmGrpc.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.Plugins.Inspection/Estafet.Scheduler.Plugins.Inspection.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Not api/world: the scheduler must not use the private connection of the devices. -->
-    <!-- The tests use the server side of these APIs. -->
-    <Protobuf Include="../../../api/arm-grpc/arm.proto" GrpcServices="Both" Access="Internal" />
-    <Protobuf Include="../../../api/clock/clock.proto" GrpcServices="Both" Access="Internal" />
     <InternalsVisibleTo Include="Estafet.Scheduler.Tests" />
   </ItemGroup>
 </Project>

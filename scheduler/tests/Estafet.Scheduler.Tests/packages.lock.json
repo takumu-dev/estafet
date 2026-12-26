@@ -2,27 +2,6 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
-      "Grpc.AspNetCore.Server": {
-        "type": "Direct",
-        "requested": "[2.85.0, )",
-        "resolved": "2.85.0",
-        "contentHash": "0ECGrMKizFFYCqgHP7SMcOmC0z3eCIRekExrgp9rPj6Lner+0ZyCTjiArJ6h5vfBV7W13D1ypPY2uwyTkBbnMg==",
-        "dependencies": {
-          "Grpc.Net.Common": "2.85.0"
-        }
-      },
-      "Microsoft.AspNetCore.TestHost": {
-        "type": "Direct",
-        "requested": "[10.0.16, )",
-        "resolved": "10.0.16",
-        "contentHash": "G4ero9erG3WYmyjMrf/wQmon4igVyDNupJSPuT7CRUnSGHo1GV2lHOtmrxEuVyZgWgwQCT6mf193EzkGnxrfvA=="
-      },
-      "Microsoft.Extensions.TimeProvider.Testing": {
-        "type": "Direct",
-        "requested": "[10.11.1, )",
-        "resolved": "10.11.1",
-        "contentHash": "+ao8Sj5oSSANi3rM1JN0u/76bTE61Afxb2idMhlLjB84Z/bFArnUQeRrXOqzqaqj8bxqPQQUKXwv3jai+IN+GA=="
-      },
       "xunit.v3": {
         "type": "Direct",
         "requested": "[4.0.4, )",
@@ -45,7 +24,9 @@
         "resolved": "16.8.3",
         "contentHash": "vVXSbSbStd6oeSDwD1sbGu0eqAsq/2ydl6T7Jl2MxhpBRiCRMRM73mVBf6Iepg8CBSLlNeEaeyCbCoKrI+6ilA==",
         "dependencies": {
-          "GreenDonut.Abstractions": "16.8.3"
+          "GreenDonut.Abstractions": "16.8.3",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0",
+          "Microsoft.Extensions.ObjectPool": "10.0.0"
         }
       },
       "GreenDonut.Abstractions": {
@@ -171,7 +152,8 @@
           "HotChocolate.Text.Json": "16.8.3",
           "HotChocolate.Types.Abstractions": "16.8.3",
           "HotChocolate.Utilities.Buffers": "16.8.3",
-          "HotChocolate.Utilities.Tasks": "16.8.3"
+          "HotChocolate.Utilities.Tasks": "16.8.3",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0"
         }
       },
       "HotChocolate.Execution.Configuration.Abstractions": {
@@ -179,7 +161,8 @@
         "resolved": "16.8.3",
         "contentHash": "DAG+4NNdnQPruIlDtUd6YOqSv0e3DwmIKhc9SnLx67cUJ9lKR8Kque4p7TxHK5qDrU7UIETu5vdV90ELpHVWGw==",
         "dependencies": {
-          "HotChocolate.Abstractions": "16.8.3"
+          "HotChocolate.Abstractions": "16.8.3",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0"
         }
       },
       "HotChocolate.Execution.Operation.Abstractions": {
@@ -197,7 +180,8 @@
         "contentHash": "hjft4cG8JXioPfXagbrOXHjl2rg3S4Ot3pmGBihQepRifuvqILZzKKtBfeJf2jsZM0oOyyvdTMXZHkVMQIHseQ==",
         "dependencies": {
           "HotChocolate.Execution.Abstractions": "16.8.3",
-          "HotChocolate.Validation": "16.8.3"
+          "HotChocolate.Validation": "16.8.3",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0"
         }
       },
       "HotChocolate.Execution.Projections": {
@@ -250,7 +234,8 @@
         "resolved": "16.8.3",
         "contentHash": "tUlj+3uWYm+S5L+M78RR72oqhoEdRMViPp+XiqY4hVvcajV9MmLs01hMcQXQESZmPTvxXjKqgpWkxcogyP+/Iw==",
         "dependencies": {
-          "HotChocolate.Utilities.Buffers": "16.8.3"
+          "HotChocolate.Utilities.Buffers": "16.8.3",
+          "Microsoft.Extensions.ObjectPool": "10.0.0"
         }
       },
       "HotChocolate.Language.Utf8": {
@@ -302,7 +287,8 @@
         "resolved": "16.8.3",
         "contentHash": "cM14SPueEqbuveKhnb1D1hIBLbt2gs2GQDM6vKGgq799FVzlpZ+H16ieLJF4qX5SRkhn9uJEWCplX6jW5FhGxQ==",
         "dependencies": {
-          "HotChocolate.PersistedOperations.Abstractions": "16.8.3"
+          "HotChocolate.PersistedOperations.Abstractions": "16.8.3",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0"
         }
       },
       "HotChocolate.Primitives": {
@@ -329,7 +315,8 @@
         "contentHash": "a/U9NQWVapfCeQ7H+Dvt4HJz2wIzudUgq7MEOfhLrQNcH2GAemJ6WUChRKdvmd8XWMZMHavLk30d5jcDRfEvRQ==",
         "dependencies": {
           "HotChocolate.Execution.Configuration.Abstractions": "16.8.3",
-          "HotChocolate.Subscriptions": "16.8.3"
+          "HotChocolate.Subscriptions": "16.8.3",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0"
         }
       },
       "HotChocolate.Text.Json": {
@@ -375,7 +362,10 @@
           "HotChocolate.Types.Abstractions": "16.8.3",
           "HotChocolate.Utilities": "16.8.3",
           "HotChocolate.Utilities.Base36": "16.8.3",
-          "HotChocolate.Utilities.DependencyInjection": "16.8.3"
+          "HotChocolate.Utilities.DependencyInjection": "16.8.3",
+          "Microsoft.Extensions.DependencyInjection": "10.0.0",
+          "Microsoft.Extensions.ObjectPool": "10.0.0",
+          "Microsoft.Extensions.Options": "10.0.0"
         }
       },
       "HotChocolate.Types.Abstractions": {
@@ -445,7 +435,8 @@
         "contentHash": "zCQuNwktenM28yvGHS68TgRJ+SUGHa2Cl/IKbheNz6KDmnBLLBVPY/inFLvZvsVTqOsd4LvXMU0jLaNlvARGsA==",
         "dependencies": {
           "HotChocolate.Utilities.Buffers": "16.8.3",
-          "HotChocolate.Utilities.Tasks": "16.8.3"
+          "HotChocolate.Utilities.Tasks": "16.8.3",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0"
         }
       },
       "HotChocolate.Utilities.Base36": {
@@ -461,7 +452,10 @@
       "HotChocolate.Utilities.DependencyInjection": {
         "type": "Transitive",
         "resolved": "16.8.3",
-        "contentHash": "OSHNTA3M07MvLokg5E7ywm/IBF0CgwbX/H2IaqbnXYnALU2t473luJu88n3XFdgaZORzWda5xVx75IDUD+4M2Q=="
+        "contentHash": "OSHNTA3M07MvLokg5E7ywm/IBF0CgwbX/H2IaqbnXYnALU2t473luJu88n3XFdgaZORzWda5xVx75IDUD+4M2Q==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection": "10.0.0"
+        }
       },
       "HotChocolate.Utilities.Tasks": {
         "type": "Transitive",
@@ -474,7 +468,8 @@
         "contentHash": "AD3HILszk7hxQe4CLiPTP+FOrVUPlJ+DuTX9iQKqSSsXZGkosAc/Fb3/KAbiN20xzQFSf8uFbIOdEwmUSwmU+g==",
         "dependencies": {
           "HotChocolate.Execution.Abstractions": "16.8.3",
-          "HotChocolate.Types.Abstractions": "16.8.3"
+          "HotChocolate.Types.Abstractions": "16.8.3",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0"
         }
       },
       "Microsoft.ApplicationInsights": {
@@ -494,6 +489,46 @@
         "dependencies": {
           "SQLitePCLRaw.core": "2.1.14"
         }
+      },
+      "Microsoft.Extensions.DependencyInjection": {
+        "type": "Transitive",
+        "resolved": "10.0.0",
+        "contentHash": "f0RBabswJq+gRu5a+hWIobrLWiUYPKMhCD9WO3sYBAdSy3FFH14LMvLVFZc2kPSCimBLxSuitUhsd6tb0TAY6A==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0"
+        }
+      },
+      "Microsoft.Extensions.DependencyInjection.Abstractions": {
+        "type": "Transitive",
+        "resolved": "10.0.0",
+        "contentHash": "L3AdmZ1WOK4XXT5YFPEwyt0ep6l8lGIPs7F5OOBZc77Zqeo01Of7XXICy47628sdVl0v/owxYJTe86DTgFwKCA=="
+      },
+      "Microsoft.Extensions.Logging.Abstractions": {
+        "type": "Transitive",
+        "resolved": "8.0.1",
+        "contentHash": "RIFgaqoaINxkM2KTOw72dmilDmTrYA0ns2KW4lDz4gZ2+o6IQ894CzmdL3StM2oh7QQq44nCWiqKqc4qUI9Jmg==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "8.0.1"
+        }
+      },
+      "Microsoft.Extensions.ObjectPool": {
+        "type": "Transitive",
+        "resolved": "10.0.0",
+        "contentHash": "bpeCq0IYmVLACyEUMzFIOQX+zZUElG1t+nu1lSxthe7B+1oNYking7b91305+jNB6iwojp9fqTY9O+Nh7ULQxg=="
+      },
+      "Microsoft.Extensions.Options": {
+        "type": "Transitive",
+        "resolved": "10.0.0",
+        "contentHash": "8oCAgXOow5XDrY9HaXX1QmH3ORsyZO/ANVHBlhLyCeWTH5Sg4UuqZeOTWJi6484M+LqSx0RqQXDJtdYy2BNiLQ==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0",
+          "Microsoft.Extensions.Primitives": "10.0.0"
+        }
+      },
+      "Microsoft.Extensions.Primitives": {
+        "type": "Transitive",
+        "resolved": "10.0.0",
+        "contentHash": "inRnbpCS0nwO/RuoZIAqxQUuyjaknOOnCEZB55KSMMjRhl0RQDttSmLSGsUJN3RQ3ocf5NDLFd2mOQViHqMK5w=="
       },
       "Microsoft.Testing.Extensions.Telemetry": {
         "type": "Transitive",
@@ -572,11 +607,6 @@
         "resolved": "2.4.0",
         "contentHash": "fJIX+GT2UvWVSQZao3edfm39+zRfOHbXVJoU/c0OON2C3fuyO2UWXqvwd/GfDeKbsmNAkHyS34VWtQv0wnydJw=="
       },
-      "xunit.v3.assert": {
-        "type": "Transitive",
-        "resolved": "4.0.4",
-        "contentHash": "DDFUAIz/vzEEcEmsjBJ3+CrGWQu/GTmOzVSr11+onWucsA6JKY/k25yQG9dGCOzF27DV/g+yhWeI1k7YWmYhAg=="
-      },
       "xunit.v3.common": {
         "type": "Transitive",
         "resolved": "4.0.4",
@@ -596,14 +626,6 @@
           "Microsoft.Testing.Platform.MSBuild": "2.5.3",
           "xunit.v3.extensibility.core": "[4.0.4]",
           "xunit.v3.runner.inproc.console": "[4.0.4]"
-        }
-      },
-      "xunit.v3.extensibility.core": {
-        "type": "Transitive",
-        "resolved": "4.0.4",
-        "contentHash": "HridVtNMjkbvFrsC6N5FVWs6q2PyxD6RtlCSFGTpgwnc8diFCRTnPCBgeeEzf1fOGhyPZMAXX68UPCuWWa+0yA==",
-        "dependencies": {
-          "xunit.v3.common": "[4.0.4]"
         }
       },
       "xunit.v3.mtp-v2": {
@@ -646,10 +668,53 @@
       "estafet.scheduler": {
         "type": "Project",
         "dependencies": {
+          "Estafet.Scheduler.Core": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.ArmGrpc": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.Inspection": "[0.0.0, )"
+        }
+      },
+      "estafet.scheduler.core": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.GrpcConnections": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
           "Google.Protobuf": "[3.37.1, )",
           "Grpc.Net.Client": "[2.85.0, )",
           "HotChocolate.AspNetCore": "[16.8.3, )",
           "Microsoft.Data.Sqlite": "[10.0.16, )"
+        }
+      },
+      "estafet.scheduler.grpcconnections": {
+        "type": "Project",
+        "dependencies": {
+          "Grpc.Net.Client": "[2.85.0, )"
+        }
+      },
+      "estafet.scheduler.plugins": {
+        "type": "Project"
+      },
+      "estafet.scheduler.plugins.armgrpc": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.GrpcConnections": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Google.Protobuf": "[3.37.1, )",
+          "Grpc.Net.Client": "[2.85.0, )"
+        }
+      },
+      "estafet.scheduler.plugins.inspection": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )"
+        }
+      },
+      "estafet.scheduler.plugins.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Microsoft.Extensions.TimeProvider.Testing": "[10.11.1, )",
+          "xunit.v3.assert": "[4.0.4, )",
+          "xunit.v3.extensibility.core": "[4.0.4, )"
         }
       },
       "Google.Protobuf": {
@@ -664,7 +729,8 @@
         "resolved": "2.85.0",
         "contentHash": "BPMA5mb96ihVQfXTuIUpC1aie2I0ODBD6QCc0UXYS5zQMK6sJW5yck8NZ2ffvGHfOanWyn2Yg0tJbYY3nV+zIw==",
         "dependencies": {
-          "Grpc.Net.Common": "2.85.0"
+          "Grpc.Net.Common": "2.85.0",
+          "Microsoft.Extensions.Logging.Abstractions": "8.0.1"
         }
       },
       "HotChocolate.AspNetCore": {
@@ -692,6 +758,27 @@
           "Microsoft.Data.Sqlite.Core": "10.0.16",
           "SQLitePCLRaw.bundle_e_sqlite3": "2.1.14",
           "SQLitePCLRaw.core": "2.1.14"
+        }
+      },
+      "Microsoft.Extensions.TimeProvider.Testing": {
+        "type": "CentralTransitive",
+        "requested": "[10.11.1, )",
+        "resolved": "10.11.1",
+        "contentHash": "+ao8Sj5oSSANi3rM1JN0u/76bTE61Afxb2idMhlLjB84Z/bFArnUQeRrXOqzqaqj8bxqPQQUKXwv3jai+IN+GA=="
+      },
+      "xunit.v3.assert": {
+        "type": "CentralTransitive",
+        "requested": "[4.0.4, )",
+        "resolved": "4.0.4",
+        "contentHash": "DDFUAIz/vzEEcEmsjBJ3+CrGWQu/GTmOzVSr11+onWucsA6JKY/k25yQG9dGCOzF27DV/g+yhWeI1k7YWmYhAg=="
+      },
+      "xunit.v3.extensibility.core": {
+        "type": "CentralTransitive",
+        "requested": "[4.0.4, )",
+        "resolved": "4.0.4",
+        "contentHash": "HridVtNMjkbvFrsC6N5FVWs6q2PyxD6RtlCSFGTpgwnc8diFCRTnPCBgeeEzf1fOGhyPZMAXX68UPCuWWa+0yA==",
+        "dependencies": {
+          "xunit.v3.common": "[4.0.4]"
         }
       }
     }

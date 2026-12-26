@@ -1,0 +1,80 @@
+using System.Reflection;
+using Estafet.Scheduler.Devices;
+using Estafet.Scheduler.Plugins;
+using Estafet.Scheduler.Plugins.Testing;
+using Estafet.Scheduler.Runs;
+
+namespace Estafet.Scheduler.Tests;
+
+/// <summary>The start program is the only one that knows the plugins.</summary>
+public sealed class BuiltInPluginsTests
+{
+    private static readonly string _example = Path.Combine(AppContext.BaseDirectory, "example.json");
+    private static readonly AssemblyName _interface = typeof(IDevicePlugin).Assembly.GetName();
+
+    [Fact]
+    public async Task The_plugins_support_the_devices_in_the_example()
+    {
+        RunFile run = Assert.IsType<Checked<RunFile>.Valid>(RunFileReader.Read(_example)).Value;
+        DeviceConnections connections = new(
+            BuiltInPlugins.All, new PluginServices(new JumpingClock(), TimeProvider.System));
+
+        Checked<DeviceSet> result = await connections.ConnectAsync(run);
+
+        await using DeviceSet devices = Assert.IsType<Checked<DeviceSet>.Valid>(result).Value;
+        Assert.Equal(["arm-2", "inspection-1"], devices.All.Select(device => device.Name));
+    }
+
+    [Fact]
+    public async Task An_unknown_plugin_stops_the_start_with_one_sentence()
+    {
+        string path = Path.GetTempFileName();
+        TextWriter before = Console.Error;
+        await using StringWriter errors = new();
+        try
+        {
+            string text = await File.ReadAllTextAsync(
+                _example, TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(
+                path,
+                text.Replace("\"arm-grpc\"", "\"magic\"", StringComparison.Ordinal),
+                TestContext.Current.CancellationToken);
+            Console.SetError(errors);
+
+            int exitCode = await SchedulerProgram.RunAsync([$"--RunFile={path}"], BuiltInPlugins.All);
+
+            Assert.Equal(1, exitCode);
+            Assert.Equal(
+                "The run file is not valid: arm-2: The plugin magic does not exist for an arm. "
+                + "The plugins are: arm-grpc.",
+                errors.ToString().Trim());
+        }
+        finally
+        {
+            Console.SetError(before);
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void The_core_knows_no_plugin() =>
+        Assert.DoesNotContain(
+            typeof(SchedulerProgram).Assembly.GetReferencedAssemblies(),
+            reference => reference.Name!.StartsWith($"{_interface.Name}.", StringComparison.Ordinal));
+
+    /// <summary>The compiler writes this version into each plugin, so the scheduler can compare it.
+    /// </summary>
+    [Fact]
+    public void Each_plugin_says_for_which_version_of_the_interface_it_was_built() =>
+        Assert.All(BuiltInPlugins.All, plugin => Assert.Equal(
+            _interface.Version,
+            Assert.Single(
+                plugin.GetType().Assembly.GetReferencedAssemblies(),
+                reference => reference.Name == _interface.Name).Version));
+
+    [Fact]
+    public void A_plugin_uses_only_the_interface_and_no_other_part_of_the_scheduler() =>
+        Assert.All(BuiltInPlugins.All, plugin => Assert.DoesNotContain(
+            plugin.GetType().Assembly.GetReferencedAssemblies(),
+            reference => reference.Name == typeof(SchedulerProgram).Assembly.GetName().Name));
+}

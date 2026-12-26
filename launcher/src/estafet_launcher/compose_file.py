@@ -95,8 +95,8 @@ def _scheduler(devices: list[str]) -> _Service:
 
 def compose_file(run: RunFile) -> str:
     """Return the text of the Compose file for a run."""
-    devices = {arm.name: _device(f"arm-{arm.api}", arm.name) for arm in run.arms}
-    devices |= {machine.name: _device(machine.type, machine.name) for machine in run.machines}
+    devices = {arm.name: _device(arm.plugin, arm.name) for arm in run.arms}
+    devices |= {machine.name: _device(machine.plugin, machine.name) for machine in run.machines}
     services = {
         "world": _world(),
         "window": _window(),

@@ -7,8 +7,31 @@
   "factory": "small",
   "scenario": "example",
   "planned_arm_move": 17,
-  "arms": [{ "name": "arm-2", "area": "inspection", "api": "grpc", "x": 4.0, "y": 0.0 }],
-  "machines": [{ "name": "inspection-1", "area": "inspection", "type": "inspection" }],
+  "arms": [
+    {
+      "name": "arm-2",
+      "area": "inspection",
+      "plugin": "arm-grpc",
+      "vendor": "Ostrimek",
+      "model": "T6",
+      "address": "http://arm-2:50051",
+      "settings": {},
+      "x": 4.0,
+      "y": 0.0
+    }
+  ],
+  "machines": [
+    {
+      "name": "inspection-1",
+      "area": "inspection",
+      "type": "inspection",
+      "plugin": "inspection",
+      "vendor": "Okulavo",
+      "model": "S2",
+      "address": "http://inspection-1:8080",
+      "settings": { "ask_interval": 1 }
+    }
+  ],
   "places": [
     {
       "name": "waiting-1",

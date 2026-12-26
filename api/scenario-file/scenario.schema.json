@@ -16,14 +16,12 @@
     "programs": {
       "description": "For each machine type, the process time of each program number.",
       "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "inspection": {
-          "type": "object",
-          "minProperties": 1,
-          "propertyNames": { "pattern": "^[1-9][0-9]*$" },
-          "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
-        }
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "propertyNames": { "pattern": "^[1-9][0-9]*$" },
+        "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
       }
     },
     "routes": {
@@ -40,7 +38,7 @@
             "description": "The machine type and the program number, for example inspection/1.",
             "type": "array",
             "minItems": 1,
-            "items": { "type": "string", "pattern": "^inspection/[1-9][0-9]*$" }
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*/[1-9][0-9]*$" }
           },
           "end": { "enum": ["waiting"] }
         }

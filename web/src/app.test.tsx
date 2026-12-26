@@ -40,6 +40,16 @@ describe("the page", () => {
     ]);
   });
 
+  it("shows which product each device is", () => {
+    render(<RunPage run={exampleRun} isConnected />);
+
+    const devices = within(screen.getByRole("region", { name: "Devices" }));
+    expect(devices.getAllByRole("term").map((name) => name.textContent)).toEqual([
+      "arm-2 Ostrimek T6",
+      "inspection-1 Okulavo S2",
+    ]);
+  });
+
   it("shows the device and the reason when the run fails", () => {
     render(
       <RunPage

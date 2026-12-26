@@ -75,6 +75,32 @@ def test_the_run_file_has_all_that_is_necessary_to_do_the_run_again(root: Path) 
     assert run.scenario_file == (root / "scenarios/one-part.yaml").read_text(encoding="utf-8")
 
 
+def test_the_scheduler_gets_the_plugin_data_of_each_device_without_a_change(root: Path) -> None:
+    _change(
+        root / "factories/standard.yaml",
+        "address: http://inspection-1:8080\n",
+        "address: any text at all\n        settings: { ask_interval: 0.5, 7: [yes, no] }\n",
+    )
+
+    assert _launch(root) == 0
+
+    run = _run(root)
+    arm, machine = run.arms[0], run.machines[0]
+    assert (arm.plugin, arm.vendor, arm.model) == ("arm-grpc", "Ostrimek", "T6")
+    assert (arm.address, arm.settings) == ("http://arm-2:50051", {})
+    assert (machine.plugin, machine.vendor, machine.model) == ("inspection", "Okulavo", "S2")
+    assert machine.address == "any text at all"
+    assert machine.settings == {"ask_interval": 0.5, "7": [True, False]}
+
+
+def test_each_device_has_the_simulated_program_of_its_plugin(root: Path) -> None:
+    assert _launch(root) == 0
+
+    services = _compose(root)["services"]
+    assert services["arm-2"]["image"].startswith("estafet-arm-grpc:")
+    assert services["inspection-1"]["image"].startswith("estafet-inspection:")
+
+
 def test_the_parts_start_in_the_first_free_places(root: Path) -> None:
     assert _launch(root, "three-shapes") == 0
 
@@ -98,7 +124,7 @@ def test_each_object_stands_where_the_factory_file_says(root: Path) -> None:
 
 def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(root: Path) -> None:
     factory = root / "factories/standard.yaml"
-    _change(factory, "position: [4.7, 0.0], turn: 270", "position: [4.6, 0.1], turn: 280")
+    _change(factory, "[4.7, 0.0]\n        turn: 270", "[4.6, 0.1]\n        turn: 280")
     _change(factory, "position: [4.0, 0.55]", "position: [4.1, 0.6], turn: 90")
 
     assert _launch(root) == 0
@@ -193,13 +219,29 @@ def test_a_different_factory_can_replace_the_one_in_the_scenario(root: Path) -> 
     ("file", "change", "problem"),
     [
         ("factories/standard.yaml", ("count: 6", "count: 0"), "$.areas.inspection.places[0].count"),
-        ("factories/standard.yaml", ("api: grpc", "api: magic"), "'magic' is not one of"),
-        ("factories/standard.yaml", ("{ name: arm-2", "{ name: arm-2, x: 1"), "'x' was unexpected"),
+        ("factories/standard.yaml", ("plugin: arm-grpc", "plugin: 7"), "7 is not of type"),
+        ("factories/standard.yaml", ("model: S2", "model: ''"), "machines[0].model"),
+        (
+            "factories/standard.yaml",
+            ("plugin: arm-grpc", "plugin: magic"),
+            "arm-2: The start command has no simulated arm for the plugin magic.",
+        ),
+        (
+            "factories/standard.yaml",
+            ("plugin: inspection", "plugin: arm-grpc"),
+            "inspection-1: The start command has no simulated machine for the plugin arm-grpc.",
+        ),
+        (
+            "factories/standard.yaml",
+            ("name: arm-2", "name: arm-2\n      x: 1"),
+            "'x' was unexpected",
+        ),
         ("factories/standard.yaml", ("name: arm-2", "name: inspection-1"), "not unique"),
         ("factories/standard.yaml", ("name: arm-2", "name: waiting"), "waiting is not unique"),
         ("factories/standard.yaml", ("name: arm-2", "name: world"), "world is reserved"),
         ("scenarios/one-part.yaml", ("B: 1", "B: 7"), "not enough waiting places"),
         ("scenarios/one-part.yaml", ("inspection/1", "inspection/2"), "program inspection/2"),
+        ("scenarios/one-part.yaml", ("inspection/1", "washing/1"), "has no washing machine"),
         ("scenarios/one-part.yaml", ("parts: { B: 1 }", "parts: { D: 1 }"), "D has no route"),
         ("scenarios/one-part.yaml", ("name: one-part", "name: ["), "cannot be read"),
     ],
@@ -230,12 +272,7 @@ def test_a_missing_scenario_stops_the_start_with_the_reason(
 def test_a_machine_type_that_the_factory_does_not_have_stops_the_start(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _change(
-        root / "factories/standard.yaml",
-        "    machines:\n"
-        "      - { name: inspection-1, type: inspection, position: [4.7, 0.0], turn: 270 }\n",
-        "",
-    )
+    _change(root / "factories/standard.yaml", "type: inspection", "type: washing")
 
     assert _launch(root) == 1
 

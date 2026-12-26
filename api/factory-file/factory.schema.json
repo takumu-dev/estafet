@@ -30,6 +30,29 @@
       "pattern": "^[a-z][a-z0-9-]*$",
       "maxLength": 40
     },
+    "product_name": { "type": "string", "pattern": "^\\S(.*\\S)?$", "maxLength": 40 },
+    "plugin": {
+      "description": "The part of the scheduler that knows the API of this device, for example arm-grpc. The scheduler shows the names of all its plugins when this name is unknown.",
+      "$ref": "#/$defs/name"
+    },
+    "vendor": {
+      "description": "The company that makes the device.",
+      "$ref": "#/$defs/product_name"
+    },
+    "model": {
+      "description": "The name that the vendor gives to this type of device. The plugin must support it.",
+      "$ref": "#/$defs/product_name"
+    },
+    "address": {
+      "description": "Where the scheduler finds the device. Only the plugin reads this text, because each API has its own form of address. The start command gives each simulated device its name as its network name.",
+      "type": "string",
+      "minLength": 1
+    },
+    "settings": {
+      "description": "More settings for the plugin. Each plugin has its own ones.",
+      "type": "object",
+      "default": {}
+    },
     "position": {
       "description": "x and y on the floor of the factory.",
       "type": "array",
@@ -50,10 +73,14 @@
         "arm": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["name", "api", "position"],
+          "required": ["name", "plugin", "vendor", "model", "address", "position"],
           "properties": {
             "name": { "$ref": "#/$defs/name" },
-            "api": { "enum": ["grpc"] },
+            "plugin": { "$ref": "#/$defs/plugin" },
+            "vendor": { "$ref": "#/$defs/vendor" },
+            "model": { "$ref": "#/$defs/model" },
+            "address": { "$ref": "#/$defs/address" },
+            "settings": { "$ref": "#/$defs/settings" },
             "position": { "$ref": "#/$defs/position" }
           }
         },
@@ -63,10 +90,18 @@
             "description": "The position is the center of the place for the part.",
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "type", "position"],
+            "required": ["name", "type", "plugin", "vendor", "model", "address", "position"],
             "properties": {
               "name": { "$ref": "#/$defs/name" },
-              "type": { "enum": ["inspection"] },
+              "type": {
+                "description": "What the machine does. The steps of a scenario use this name.",
+                "$ref": "#/$defs/name"
+              },
+              "plugin": { "$ref": "#/$defs/plugin" },
+              "vendor": { "$ref": "#/$defs/vendor" },
+              "model": { "$ref": "#/$defs/model" },
+              "address": { "$ref": "#/$defs/address" },
+              "settings": { "$ref": "#/$defs/settings" },
               "position": { "$ref": "#/$defs/position" },
               "turn": { "$ref": "#/$defs/turn" }
             }
