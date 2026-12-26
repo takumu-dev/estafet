@@ -1,4 +1,4 @@
-"""Starts Gazebo and the services of the world program."""
+"""Starts one of the two worlds, and the services for the other programs."""
 
 import argparse
 import asyncio
@@ -6,15 +6,27 @@ import logging
 import os
 import sys
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import grpc
 from estafet_api import clock_pb2_grpc, world_pb2_grpc
 from estafet_common import RunClock
+from estafet_common.problems_file import ProblemsFile, ProblemsFileError, read_problems_file
 from estafet_common.program import READY_FILE, start_log, stop_event
 from estafet_common.run_file import RunFile, RunFileError, read_run_file
 
-from estafet_world.service import ClockService, WorldLinkService
+from estafet_world.calculated import CalculatedWorld
+from estafet_world.processes import Places, Processes
+from estafet_world.service import (
+    ArmHardwareService,
+    CalculatedMovesService,
+    ClockService,
+    SteppedClockService,
+    WorldLinkService,
+)
+from estafet_world.steps import SteppedClock
 from estafet_world.world import World
 
 _LOG = logging.getLogger("world")
@@ -35,8 +47,34 @@ async def _report_speed(clock: RunClock) -> None:
         _LOG.info("The speed of the 3D world is %.2f.", speed)
 
 
-async def _serve(run: RunFile, options: argparse.Namespace) -> int:
-    # Only the container of this program has the libraries of Gazebo.
+@asynccontextmanager
+async def _serve(
+    options: argparse.Namespace, clock: clock_pb2_grpc.ClockServicer, link_server: grpc.aio.Server
+) -> AsyncIterator[None]:
+    """Give the services to the other programs during the block."""
+    clock_server = grpc.aio.server()
+    clock_pb2_grpc.add_ClockServicer_to_server(clock, clock_server)
+    clock_server.add_insecure_port(options.clock_address)
+    link_server.add_insecure_port(options.link_address)
+    await clock_server.start()
+    await link_server.start()
+    READY_FILE.touch()
+    _LOG.info("The world is ready.")
+    yield
+    await link_server.stop(_CLOSE_SECONDS)
+    await clock_server.stop(None)
+
+
+def _link_server(run: RunFile, places: Places, problems: ProblemsFile) -> grpc.aio.Server:
+    """Make the server with the functions that both worlds have."""
+    processes = Processes([machine.name for machine in run.machines], places, problems.problems)
+    server = grpc.aio.server()
+    world_pb2_grpc.add_WorldLinkServicer_to_server(WorldLinkService(places, processes), server)
+    return server
+
+
+async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Namespace) -> int:
+    # Only the container of the 3D world has the libraries of Gazebo.
     from estafet_world.gazebo import Gazebo  # noqa: PLC0415 - see above
 
     simulator = await asyncio.create_subprocess_exec(
@@ -50,24 +88,13 @@ async def _serve(run: RunFile, options: argparse.Namespace) -> int:
             _LOG.error("Gazebo did not load all arms and parts of the run.")
             return 1
 
-        clock_server = grpc.aio.server()
-        clock_pb2_grpc.add_ClockServicer_to_server(ClockService(gazebo.clock), clock_server)
-        clock_server.add_insecure_port(options.clock_address)
-        link_server = grpc.aio.server()
-        world_pb2_grpc.add_WorldLinkServicer_to_server(
-            WorldLinkService(World(run, gazebo)), link_server
-        )
-        link_server.add_insecure_port(options.link_address)
-        await clock_server.start()
-        await link_server.start()
-        READY_FILE.touch()
-        _LOG.info("The world is ready.")
-
-        speed = asyncio.create_task(_report_speed(gazebo.clock))
-        await asyncio.wait([stop, stopped], return_when=asyncio.FIRST_COMPLETED)
-        speed.cancel()
-        await link_server.stop(_CLOSE_SECONDS)
-        await clock_server.stop(None)
+        world = World(run, gazebo)
+        link_server = _link_server(run, world, problems)
+        world_pb2_grpc.add_ArmHardwareServicer_to_server(ArmHardwareService(world), link_server)
+        async with _serve(options, ClockService(gazebo.clock), link_server):
+            speed = asyncio.create_task(_report_speed(gazebo.clock))
+            await asyncio.wait([stop, stopped], return_when=asyncio.FIRST_COMPLETED)
+            speed.cancel()
         if stopped.done():
             _LOG.error("Gazebo stopped with the code %d.", stopped.result())
             return 1
@@ -79,29 +106,55 @@ async def _serve(run: RunFile, options: argparse.Namespace) -> int:
             await stopped
 
 
+async def _calculate(run: RunFile, problems: ProblemsFile, options: argparse.Namespace) -> int:
+    stop = stop_event()
+    clock = SteppedClock([device.name for device in (*run.arms, *run.machines)])
+    world = CalculatedWorld(run)
+    link_server = _link_server(run, world, problems)
+    world_pb2_grpc.add_CalculatedMovesServicer_to_server(CalculatedMovesService(world), link_server)
+    async with _serve(options, SteppedClockService(clock), link_server):
+        moving = asyncio.create_task(clock.run())
+        await stop.wait()
+        moving.cancel()
+    _LOG.info(
+        "The world stopped after %d clock steps with an average of %.2f ms.",
+        clock.steps,
+        clock.average_step * 1000,
+    )
+    return 0
+
+
 def main() -> int:
     """Start the program. Return the exit code."""
     parser = argparse.ArgumentParser(prog="estafet-world", description=__doc__)
     subcommands = parser.add_subparsers(dest="command", required=True)
-    serve = subcommands.add_parser("serve", help="start the simulation")
-    serve.add_argument("--run-file", type=Path, default=Path("/run/estafet/run.json"))
-    serve.add_argument("--world", type=Path, default=Path("/run/estafet/world.sdf"))
-    # Each address is on a different network, so that the scheduler can reach only the clock.
-    serve.add_argument("--clock-address", default="world-clock:50052")
-    serve.add_argument("--link-address", default="world-link:50051")
+    simulate = subcommands.add_parser("simulate", help="start the 3D world")
+    simulate.add_argument("--world", type=Path, default=Path("/run/estafet/world.sdf"))
+    calculate = subcommands.add_parser("calculate", help="start the fast world without 3D")
+    for command in (simulate, calculate):
+        command.add_argument("--run-file", type=Path, default=Path("/run/estafet/run.json"))
+        command.add_argument("--problems", type=Path, default=Path("/run/estafet/problems.json"))
+        # Each address is on a different network, so that the scheduler can reach only the clock.
+        command.add_argument("--clock-address", default="world-clock:50052")
+        command.add_argument("--link-address", default="world-link:50051")
     window = subcommands.add_parser("window", help="show the simulation in a window")
     window.add_argument("--layout", default="/run/estafet/window.config")
     options = parser.parse_args()
 
     if options.command == "window":
-        command = ["gz", "sim", "-g", "-v", "1", "--gui-config", options.layout]
-        os.execvp("gz", command)  # noqa: S606, S607 - only the layout is not constant
+        window_command = ["gz", "sim", "-g", "-v", "1", "--gui-config", options.layout]
+        os.execvp("gz", window_command)  # noqa: S606, S607 - only the layout is not constant
     run = read_run_file(options.run_file)
     if isinstance(run, RunFileError):
         _LOG.error("%s", run.reason)
         return 1
+    problems = read_problems_file(options.problems)
+    if isinstance(problems, ProblemsFileError):
+        _LOG.error("%s", problems.reason)
+        return 1
     start_log("world", run.run)
-    return asyncio.run(_serve(run, options))
+    start = _simulate if options.command == "simulate" else _calculate
+    return asyncio.run(start(run, problems, options))
 
 
 if __name__ == "__main__":

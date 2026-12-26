@@ -29,7 +29,7 @@ public sealed class RealClockTests
     [Fact]
     public async Task A_wait_ends_when_the_clock_shows_its_time_and_not_before()
     {
-        Task wait = _clock.WaitUntilAsync(TimeSpan.FromSeconds(2), Cancellation);
+        Task wait = _clock.Hold().WaitUntilAsync(TimeSpan.FromSeconds(2), Cancellation);
 
         _realTime.Advance(TimeSpan.FromSeconds(1.9));
         await Task.Delay(20, Cancellation);
@@ -43,7 +43,7 @@ public sealed class RealClockTests
     [Fact]
     public async Task A_wait_for_a_very_short_time_does_not_end_too_early()
     {
-        Task wait = _clock.WaitUntilAsync(TimeSpan.FromTicks(1), Cancellation);
+        Task wait = _clock.Hold().WaitUntilAsync(TimeSpan.FromTicks(1), Cancellation);
 
         await Task.Delay(20, Cancellation);
         Assert.False(wait.IsCompleted, "The wait ended before the clock moved.");
@@ -57,7 +57,7 @@ public sealed class RealClockTests
     {
         _realTime.Advance(TimeSpan.FromSeconds(5));
 
-        await _clock.WaitUntilAsync(TimeSpan.FromSeconds(4), Cancellation)
+        await _clock.Hold().WaitUntilAsync(TimeSpan.FromSeconds(4), Cancellation)
             .WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
     }
 
@@ -65,7 +65,7 @@ public sealed class RealClockTests
     public async Task A_wait_can_be_cancelled()
     {
         using CancellationTokenSource stop = new();
-        Task wait = _clock.WaitUntilAsync(TimeSpan.FromSeconds(1), stop.Token);
+        Task wait = _clock.Hold().WaitUntilAsync(TimeSpan.FromSeconds(1), stop.Token);
 
         await stop.CancelAsync();
 

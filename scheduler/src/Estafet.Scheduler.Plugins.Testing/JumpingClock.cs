@@ -19,14 +19,28 @@ public sealed class JumpingClock : IRunClock
     }
 
     /// <inheritdoc/>
-    public Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken)
+    public IClockHold Hold() => new Work(this);
+
+    private void JumpTo(TimeSpan time)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         lock (_lock)
         {
             _now = time > _now ? time : _now;
         }
+    }
 
-        return Task.CompletedTask;
+    private sealed class Work(JumpingClock clock) : IClockHold
+    {
+        public Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            clock.JumpTo(time);
+            return Task.CompletedTask;
+        }
+
+        public void Dispose()
+        {
+            // This clock moves only when somebody waits, so it needs no hold.
+        }
     }
 }

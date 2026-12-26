@@ -7,19 +7,33 @@ import grpc
 import pytest
 from estafet_api import clock_pb2, clock_pb2_grpc, world_pb2, world_pb2_grpc
 from estafet_arm_grpc.mover import PartPose
-from estafet_arm_grpc.orders import MoveFailure
-from estafet_arm_grpc.world_link import GrpcWorldLink, follow_clock, open_channel
+from estafet_arm_grpc.orders import MoveFailure, OrderReports
+from estafet_arm_grpc.world_link import (
+    GrpcPlacesLink,
+    GrpcWorldLink,
+    follow_clock,
+    open_channel,
+)
 from estafet_common import RunClock
 
 JOINTS = (0.1, 0.2, 0.3, 0.4, 0.5)
 
 
-class FakeWorld(world_pb2_grpc.WorldLinkServicer, clock_pb2_grpc.ClockServicer):
+class FakeWorld(
+    world_pb2_grpc.ArmHardwareServicer,
+    world_pb2_grpc.WorldLinkServicer,
+    world_pb2_grpc.CalculatedMovesServicer,
+    clock_pb2_grpc.ClockServicer,
+):
     """A world program with fixed answers. It writes down each request."""
 
     def __init__(self) -> None:
         self.requests: list[object] = []
-        self.times = [1.0, 2.0]
+        # The times that each connection gets.
+        self.times = [[1.0], [2.0]]
+        self.must_confirm = False
+        self.all_confirmed = asyncio.Event()
+        self.clock_messages: list[clock_pb2.FollowRequest] = []
         # While this event is not set, no request gets an answer.
         self.answers = asyncio.Event()
         self.answers.set()
@@ -49,15 +63,36 @@ class FakeWorld(world_pb2_grpc.WorldLinkServicer, clock_pb2_grpc.ClockServicer):
         return world_pb2.GetPartResponse(x=1, y=2, z=3, turn=4, height=5)
 
     async def GetPlace(
-        self, _request: world_pb2.GetPlaceRequest, _context: object
+        self, request: world_pb2.GetPlaceRequest, _context: object
     ) -> world_pb2.GetPlaceResponse:
-        # An arm has no sensor in the places.
+        await self.answers.wait()
+        return world_pb2.GetPlaceResponse(part="B1" if request.place == "waiting-1" else "")
+
+    async def StartProcess(
+        self, _request: world_pb2.StartProcessRequest, _context: object
+    ) -> world_pb2.StartProcessResponse:
+        # An arm does not process a part.
         raise NotImplementedError
 
-    async def Watch(
-        self, _request: clock_pb2.WatchRequest, _context: object
-    ) -> AsyncIterator[clock_pb2.WatchResponse]:
-        yield clock_pb2.WatchResponse(time=self.times.pop(0))
+    async def PutPart(
+        self,
+        request: world_pb2.PutPartRequest,
+        context: grpc.aio.ServicerContext[world_pb2.PutPartRequest, world_pb2.PutPartResponse],
+    ) -> world_pb2.PutPartResponse:
+        self.requests.append(request)
+        if request.place == "waiting-2":
+            await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "The place is full.")
+        return world_pb2.PutPartResponse()
+
+    async def Follow(
+        self, request_iterator: AsyncIterator[clock_pb2.FollowRequest], _context: object
+    ) -> AsyncIterator[clock_pb2.FollowResponse]:
+        self.clock_messages.append(await anext(request_iterator))
+        for time in self.times.pop(0):
+            yield clock_pb2.FollowResponse(time=time, must_confirm=self.must_confirm)
+            if self.must_confirm:
+                self.clock_messages.append(await anext(request_iterator))
+        self.all_confirmed.set()
 
 
 @pytest.fixture
@@ -69,6 +104,8 @@ def world() -> FakeWorld:
 async def channel(world: FakeWorld) -> AsyncIterator[grpc.aio.Channel]:
     server = grpc.aio.server()
     world_pb2_grpc.add_WorldLinkServicer_to_server(world, server)
+    world_pb2_grpc.add_ArmHardwareServicer_to_server(world, server)
+    world_pb2_grpc.add_CalculatedMovesServicer_to_server(world, server)
     clock_pb2_grpc.add_ClockServicer_to_server(world, server)
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
@@ -116,10 +153,55 @@ async def test_the_arm_does_not_wait_forever_for_the_world_program(
 
 async def test_the_clock_continues_after_the_connection_stops(channel: grpc.aio.Channel) -> None:
     clock = RunClock()
-    following = asyncio.create_task(follow_clock(channel, clock))
+    following = asyncio.create_task(follow_clock(channel, "arm-2", clock, lambda: None))
 
     async with asyncio.timeout(5):
         await clock.wait_until(2.0)
 
     following.cancel()
     assert clock.now == 2.0
+
+
+async def test_the_arm_confirms_a_time_when_its_work_ended(
+    world: FakeWorld, channel: grpc.aio.Channel
+) -> None:
+    world.times = [[1.0, 1.5]]
+    world.must_confirm = True
+    clock = RunClock()
+    reports = iter([OrderReports(7, 3), None])
+    hold = clock.hold()
+    following = asyncio.create_task(follow_clock(channel, "arm-2", clock, lambda: next(reports)))
+    async with asyncio.timeout(5):
+        await clock.wait_until(1.0)
+        await asyncio.sleep(0.05)
+        assert clock.now == 1.0
+
+        hold.release()
+
+        await clock.wait_until(1.5)
+        await world.all_confirmed.wait()
+    following.cancel()
+
+    assert world.clock_messages == [
+        clock_pb2.FollowRequest(join=clock_pb2.Join(program="arm-2")),
+        clock_pb2.FollowRequest(
+            confirmation=clock_pb2.Confirmation(
+                worked=True, reports=clock_pb2.OrderReports(order=7, count=3)
+            )
+        ),
+        clock_pb2.FollowRequest(confirmation=clock_pb2.Confirmation(worked=False)),
+    ]
+
+
+async def test_the_places_of_the_calculated_world_can_be_read_and_changed(
+    world: FakeWorld, channel: grpc.aio.Channel
+) -> None:
+    link = GrpcPlacesLink(channel, answer_seconds=5)
+
+    assert await link.part_in("waiting-1") == "B1"
+    assert await link.part_in("waiting-2") == ""
+    assert await link.put_part("B1", "inspection-1") is None
+    assert await link.put_part("B1", "waiting-2") == MoveFailure(
+        "The world program did not do a request: The place is full."
+    )
+    assert world.requests[0] == world_pb2.PutPartRequest(part="B1", place="inspection-1")

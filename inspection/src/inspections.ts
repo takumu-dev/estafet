@@ -39,13 +39,26 @@ const stopping: StartResult = {
 /** The place for a part in the machine. */
 export interface PartPlace {
   /** Returns the name of the part that stands in the machine. */
-  readPart(): Promise<PartInPlace>;
+  readPart(): Promise<PartInPlace | Unavailable>;
+  /** Says that the machine starts to work on its part. Returns how the work goes. */
+  startStep(): Promise<PlannedStep | Unavailable>;
 }
 
 export type PartInPlace =
-  | { readonly kind: "part"; readonly name: string }
-  | { readonly kind: "empty" }
-  | { readonly kind: "unavailable"; readonly message: string };
+  { readonly kind: "part"; readonly name: string } | { readonly kind: "empty" };
+
+/** What the machine finds, and how much longer than the time of its program it needs. */
+export interface PlannedStep {
+  readonly kind: "step";
+  readonly extraSeconds: number;
+  readonly result: "accepted" | "rejected";
+}
+
+/** Nobody can look into the machine now. */
+export interface Unavailable {
+  readonly kind: "unavailable";
+  readonly message: string;
+}
 
 /** Does one inspection at a time, and remembers all orders of the run. */
 export class Inspections {
@@ -116,6 +129,10 @@ export class Inspections {
       const message = `The part ${request.part} is not in the machine.`;
       return { kind: "refused", reason: "no_part", message };
     }
+    const step = await this.#place.startStep();
+    if (step.kind === "unavailable") {
+      return { kind: "refused", reason: "unavailable", message: step.message };
+    }
     // The program can stop while the machine looks for the part.
     if (this.#isStopping()) {
       return stopping;
@@ -127,17 +144,23 @@ export class Inspections {
     };
     this.#orders.set(request.order, inspection);
     this.#active = request.order;
-    this.#work = this.#inspect(inspection, duration);
+    this.#work = this.#inspect(inspection, duration + step.extraSeconds, step.result);
     return { kind: "started", inspection };
   }
 
-  async #inspect(inspection: Inspection, duration: number): Promise<void> {
+  async #inspect(
+    inspection: Inspection,
+    duration: number,
+    result: PlannedStep["result"],
+  ): Promise<void> {
+    const hold = this.#clock.hold();
     this.#change({ ...inspection, state: "running" });
-    await this.#clock.waitUntil(inspection.acceptedAt + duration);
+    await hold.waitUntil(inspection.acceptedAt + duration);
     // A stop can end the order before its time.
     if (this.#active === inspection.order) {
-      this.#end(inspection, { state: "done", result: "accepted" });
+      this.#end(inspection, { state: "done", result });
     }
+    hold.release();
   }
 
   #end(

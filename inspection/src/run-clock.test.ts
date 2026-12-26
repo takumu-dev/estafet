@@ -27,3 +27,58 @@ test("the clock never goes back", async () => {
   expect(clock.now).toBe(5);
   await clock.waitUntil(5);
 });
+
+test("the clock is idle when all work ended", async () => {
+  const clock = new RunClock();
+  const [first, second] = [clock.hold(), clock.hold()];
+  let isIdle = false;
+  const idle = clock.waitUntilIdle().then(() => {
+    isIdle = true;
+  });
+
+  first.release();
+  // A second release does not end the work of a different one.
+  first.release();
+  await new Promise(setImmediate);
+  expect(isIdle).toBe(false);
+
+  second.release();
+  await idle;
+});
+
+test("the clock is idle while its work waits, and not before the work ends after that", async () => {
+  const clock = new RunClock();
+  const ends: number[] = [];
+  const hold = clock.hold();
+  const work = async (): Promise<void> => {
+    await hold.waitUntil(2);
+    // The clock does not wait for the time of the computer, only for this work.
+    await new Promise(setImmediate);
+    ends.push(clock.now);
+    hold.release();
+  };
+  const working = work();
+  await clock.waitUntilIdle();
+  expect(ends).toEqual([]);
+
+  clock.advanceTo(2);
+  await clock.waitUntilIdle();
+
+  expect(ends).toEqual([2]);
+  await working;
+});
+
+test("the clock knows if there was work since the last question", async () => {
+  const clock = new RunClock();
+  expect(clock.takeWorked()).toBe(false);
+
+  const hold = clock.hold();
+  expect(clock.takeWorked()).toBe(true);
+  const waiting = hold.waitUntil(1);
+  clock.advanceTo(0.5);
+  expect(clock.takeWorked()).toBe(false);
+
+  clock.advanceTo(1);
+  expect(clock.takeWorked()).toBe(true);
+  await waiting;
+});

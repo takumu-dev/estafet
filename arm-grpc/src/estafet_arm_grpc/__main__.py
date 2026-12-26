@@ -14,8 +14,14 @@ from estafet_common.run_file import RunFile, RunFileError, read_run_file
 
 from estafet_arm_grpc.mover import Mover
 from estafet_arm_grpc.orders import Orders
+from estafet_arm_grpc.planned_mover import PlannedMover
 from estafet_arm_grpc.service import ArmService
-from estafet_arm_grpc.world_link import GrpcWorldLink, follow_clock, open_channel
+from estafet_arm_grpc.world_link import (
+    GrpcPlacesLink,
+    GrpcWorldLink,
+    follow_clock,
+    open_channel,
+)
 
 _LOG = logging.getLogger("arm")
 # How long a connection can stay open after the last order, in seconds of real time.
@@ -38,8 +44,15 @@ async def _serve(run: RunFile, options: argparse.Namespace) -> int:
         open_channel(options.link_address) as link_channel,
         asyncio.TaskGroup() as tasks,
     ):
-        following = tasks.create_task(follow_clock(clock_channel, clock))
-        mover = Mover(arm, places, GrpcWorldLink(link_channel, arm.name), clock)
+        if options.planned_moves:
+            planned = PlannedMover(GrpcPlacesLink(link_channel), clock, run.planned_arm_move)
+            orders = Orders(clock, planned.move)
+        else:
+            mover = Mover(arm, places, GrpcWorldLink(link_channel, arm.name), clock)
+            orders = Orders(clock, mover.move)
+        following = tasks.create_task(
+            follow_clock(clock_channel, arm.name, clock, orders.take_new_reports)
+        )
         # The time of the run is necessary for the first order.
         first_time = tasks.create_task(clock.wait_until(sys.float_info.min))
         stopping = tasks.create_task(stop.wait())
@@ -48,7 +61,6 @@ async def _serve(run: RunFile, options: argparse.Namespace) -> int:
             first_time.cancel()
             following.cancel()
             return 0
-        orders = Orders(clock, mover.move)
         server = grpc.aio.server()
         arm_pb2_grpc.add_ArmServicer_to_server(ArmService(orders, places), server)
         server.add_insecure_port(options.address)
@@ -68,6 +80,11 @@ def main() -> int:
     """Start the program. Return the exit code."""
     parser = argparse.ArgumentParser(prog="estafet-arm-grpc", description=__doc__)
     parser.add_argument("name", help="the name of the arm in the factory file")
+    parser.add_argument(
+        "--planned-moves",
+        action="store_true",
+        help="use the planned time of the factory file for each move, and no joints",
+    )
     parser.add_argument("--run-file", type=Path, default=Path("/run/estafet/run.json"))
     parser.add_argument("--address", default="0.0.0.0:50051")  # the port is open only in Docker
     parser.add_argument("--clock-address", default="world-clock:50052")

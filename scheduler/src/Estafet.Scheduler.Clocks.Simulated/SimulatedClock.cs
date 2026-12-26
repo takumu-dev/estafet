@@ -10,10 +10,11 @@ namespace Estafet.Scheduler.Clocks.Simulated;
 /// <summary>Shows the time of the world program, which simulates the factory.</summary>
 public sealed class SimulatedClock : IRunningClock
 {
+    private const string _program = "scheduler";
     private const string _addressSetting = "ClockAddress";
     private const string _standardAddress = "http://world-clock:50052";
     private static readonly TimeSpan _pause = TimeSpan.FromSeconds(1);
-    private readonly RunClock _clock = new();
+    private readonly RunClock _clock;
     private readonly Uri _address;
     private readonly TimeProvider _realTime;
 
@@ -21,6 +22,7 @@ public sealed class SimulatedClock : IRunningClock
     {
         _address = address;
         _realTime = realTime;
+        _clock = new RunClock(realTime);
     }
 
     /// <summary>The setting <c>ClockAddress</c> says where the world program is.</summary>
@@ -33,13 +35,16 @@ public sealed class SimulatedClock : IRunningClock
     public bool DevicesUseIt => true;
 
     /// <inheritdoc/>
-    public Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken) =>
-        _clock.WaitUntilAsync(time, cancellationToken);
+    public IClockHold Hold() => _clock.Hold();
+
+    /// <inheritdoc/>
+    public void CountReport(int order) => _clock.CountReport(order);
 
     /// <summary>
     /// Follows the clock of the world, and connects again when the connection stops. Returns the
     /// reason when no time came for too long, also when the connection is open but the world stands
     /// still. It waits without a limit for the first time, because the 3D world needs time to start.
+    /// The clock of the calculated world goes on only after the scheduler confirms each time.
     /// </summary>
     /// <param name="cancellationToken">Ends the connection.</param>
     public async Task<string> RunAsync(CancellationToken cancellationToken)
@@ -55,14 +60,24 @@ public sealed class SimulatedClock : IRunningClock
                 CancellationTokenSource.CreateLinkedTokenSource(silence.Token, cancellationToken);
             try
             {
-                using AsyncServerStreamingCall<WatchResponse> call =
-                    client.Watch(new WatchRequest(), cancellationToken: either.Token);
+                using AsyncDuplexStreamingCall<FollowRequest, FollowResponse> call =
+                    client.Follow(cancellationToken: either.Token);
+                await call.RequestStream.WriteAsync(
+                    new FollowRequest { Join = new Join { Program = _program } }, either.Token);
                 await foreach (
-                    WatchResponse response in call.ResponseStream.ReadAllAsync(either.Token))
+                    FollowResponse response in call.ResponseStream.ReadAllAsync(either.Token))
                 {
+                    _clock.AdvanceTo(TimeSpan.FromSeconds(response.Time));
+                    if (response.MustConfirm)
+                    {
+                        // Now the world waits for the scheduler, for example for a new plan.
+                        silence.CancelAfter(Timeout.InfiniteTimeSpan);
+                        FollowRequest answer = await ConfirmAsync(response.Reports, either.Token);
+                        await call.RequestStream.WriteAsync(answer, either.Token);
+                    }
+
                     lastTimeAt = _realTime.GetTimestamp();
                     silence.CancelAfter(ConnectionKeeper.Limit);
-                    _clock.AdvanceTo(TimeSpan.FromSeconds(response.Time));
                 }
             }
             catch (Exception error) when (GrpcConnection.IsProblem(error, cancellationToken))
@@ -78,6 +93,16 @@ public sealed class SimulatedClock : IRunningClock
 
             await Task.Delay(_pause, _realTime, cancellationToken);
         }
+    }
+
+    /// <summary>Waits until all work for the present time is complete.</summary>
+    private async Task<FollowRequest> ConfirmAsync(
+        IEnumerable<OrderReports> reports, CancellationToken cancellationToken)
+    {
+        bool worked = await _clock.WaitUntilIdleAsync(
+            [.. reports.Select(sent => KeyValuePair.Create(sent.Order, sent.Count))],
+            cancellationToken);
+        return new FollowRequest { Confirmation = new Confirmation { Worked = worked } };
     }
 
     private static Checked<IRunningClock> Open(IConfiguration settings, TimeProvider realTime) =>

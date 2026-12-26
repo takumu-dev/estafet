@@ -16,6 +16,7 @@ public sealed class ExecutorTests : IAsyncDisposable
     private readonly FakeDevice _otherMachine;
     private readonly DeviceSet _devices;
     private readonly Executor _executor;
+    private WatchedClock _runningClock = null!;
 
     public ExecutorTests()
     {
@@ -41,7 +42,7 @@ public sealed class ExecutorTests : IAsyncDisposable
     [Fact]
     public async Task The_devices_get_the_orders_of_the_plan_with_unique_numbers()
     {
-        RunOutcome outcome = await ExecuteAsync(
+        (_, RunOutcome outcome) = await ExecuteAsync(
             Move(1, "B1", "rack", "machine"), Process(2, "B1"), Move(3, "B1", "machine", "rack"));
 
         Assert.IsType<RunOutcome.Done>(outcome);
@@ -89,13 +90,13 @@ public sealed class ExecutorTests : IAsyncDisposable
         _machine.HoldOrders();
         _otherMachine.HoldOrders();
 
-        Task<RunOutcome> execution = ExecuteAsync(
+        Task<RunEnded> execution = ExecuteAsync(
             Process(1, "B1"), new ProcessStep(2, "B2", "other", default, default, 1));
         await WaitForOrdersAsync(_machine, _otherMachine);
         _machine.Permit();
         _otherMachine.Permit();
 
-        Assert.IsType<RunOutcome.Done>(await execution);
+        Assert.IsType<RunOutcome.Done>((await execution).Outcome);
     }
 
     [Fact]
@@ -109,7 +110,7 @@ public sealed class ExecutorTests : IAsyncDisposable
         Executor executor = NewExecutor(devices);
         _arm.HoldOrders();
 
-        Task<RunOutcome> execution = executor.ExecuteAsync(
+        Task<RunEnded> execution = executor.ExecuteAsync(
             new Plan(
                 1,
                 "",
@@ -124,7 +125,7 @@ public sealed class ExecutorTests : IAsyncDisposable
         Assert.Empty(secondArm.Orders);
         _arm.Permit();
 
-        Assert.IsType<RunOutcome.Done>(await execution);
+        Assert.IsType<RunOutcome.Done>((await execution).Outcome);
         _ = Assert.Single(secondArm.Orders);
     }
 
@@ -134,7 +135,7 @@ public sealed class ExecutorTests : IAsyncDisposable
         _otherMachine.HoldOrders();
         _arm.End = OrderReport.Failed("The arm lost the part B1.");
 
-        Task<RunOutcome> execution = ExecuteAsync(
+        Task<RunEnded> execution = ExecuteAsync(
             new ProcessStep(1, "B2", "other", default, default, 1),
             Move(2, "B1", "rack", "machine"),
             Process(3, "B1"),
@@ -144,7 +145,7 @@ public sealed class ExecutorTests : IAsyncDisposable
         _otherMachine.Permit();
 
         Assert.Equal(
-            new RunOutcome.Failed("arm", "The arm lost the part B1."), await execution);
+            new RunOutcome.Failed("arm", "The arm lost the part B1."), (await execution).Outcome);
         Assert.Empty(_machine.Orders);
         _ = Assert.Single(_otherMachine.Orders);
         // The order that was active is also complete in the events.
@@ -156,7 +157,7 @@ public sealed class ExecutorTests : IAsyncDisposable
     {
         _machine.End = new OrderReport(OrderState.Done, Result: PartResult.Rejected);
 
-        RunOutcome outcome = await ExecuteAsync(Process(1, "B1"), Process(2, "B1"));
+        (_, RunOutcome outcome) = await ExecuteAsync(Process(1, "B1"), Process(2, "B1"));
 
         Assert.Equal(
             new RunOutcome.Failed(
@@ -171,14 +172,14 @@ public sealed class ExecutorTests : IAsyncDisposable
         using CancellationTokenSource stop = new();
         _arm.HoldOrders();
 
-        Task<RunOutcome> execution = _executor.ExecuteAsync(
+        Task<RunEnded> execution = _executor.ExecuteAsync(
             PlanOf(Move(1, "B1", "rack", "machine"), Process(2, "B1")), stop.Token, Cancellation);
         await WaitForOrdersAsync(_arm);
         await stop.CancelAsync();
         Assert.False(execution.IsCompleted);
         _arm.Permit();
 
-        Assert.IsType<RunOutcome.Stopped>(await execution);
+        Assert.IsType<RunOutcome.Stopped>((await execution).Outcome);
         Assert.Equal(OrderState.Done, Assert.Single(_recorder.Events.OfType<StepEnded>()).Report.State);
         Assert.Empty(_machine.Orders);
     }
@@ -189,16 +190,44 @@ public sealed class ExecutorTests : IAsyncDisposable
         using CancellationTokenSource abort = new();
         _arm.HoldOrders();
 
-        Task<RunOutcome> execution = _executor.ExecuteAsync(
+        Task<RunEnded> execution = _executor.ExecuteAsync(
             PlanOf(Move(1, "B1", "rack", "machine")), Cancellation, abort.Token);
         await WaitForOrdersAsync(_arm);
         await abort.CancelAsync();
 
         Assert.Equal(
             new RunOutcome.Failed("arm", "The scheduler stopped before the order ended."),
-            await execution);
+            (await execution).Outcome);
         Assert.Equal(
             OrderState.Failed, Assert.Single(_recorder.Events.OfType<StepEnded>()).Report.State);
+    }
+
+    /// <summary>A clock that waits for the scheduler must not move between two steps.</summary>
+    [Fact]
+    public async Task The_clock_stands_still_between_two_steps_and_not_during_a_step()
+    {
+        _arm.HoldOrders();
+        _machine.HoldOrders();
+
+        Task<RunEnded> execution =
+            ExecuteAsync(Move(1, "B1", "rack", "machine"), Process(2, "B1"));
+        await WaitForOrdersAsync(_arm);
+        Assert.Equal((0, 1), (_runningClock.Holds, _runningClock.TimesFree));
+        _arm.Permit();
+        await WaitForOrdersAsync(_machine);
+        Assert.Equal((0, 2), (_runningClock.Holds, _runningClock.TimesFree));
+        _machine.Permit();
+
+        Assert.Equal(TimeSpan.FromSeconds(20), (await execution).Time);
+        Assert.Equal((0, 3), (_runningClock.Holds, _runningClock.TimesFree));
+    }
+
+    [Fact]
+    public async Task The_clock_knows_all_reports_that_arrived()
+    {
+        _ = await ExecuteAsync(Move(1, "B1", "rack", "machine"), Process(2, "B1"));
+
+        Assert.Equal([1, 1, 2, 2], _runningClock.Reports);
     }
 
     private static MoveStep Move(int number, string part, string from, string to) =>
@@ -209,8 +238,7 @@ public sealed class ExecutorTests : IAsyncDisposable
 
     private Executor NewExecutor(DeviceSet devices, bool devicesUseClock = true) => new(
         devices,
-        _clock,
-        devicesUseClock,
+        _runningClock = new WatchedClock(_clock, devicesUseClock),
         new OrderNumbers(new FakeTimeProvider()),
         new RunEventPublisher([_recorder]));
 
@@ -224,6 +252,6 @@ public sealed class ExecutorTests : IAsyncDisposable
         }
     }
 
-    private Task<RunOutcome> ExecuteAsync(params PlannedStep[] steps) =>
+    private Task<RunEnded> ExecuteAsync(params PlannedStep[] steps) =>
         _executor.ExecuteAsync(PlanOf(steps), Cancellation, Cancellation);
 }

@@ -1,4 +1,5 @@
 using Estafet.Scheduler.Clocks;
+using Estafet.Scheduler.Plugins;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Tests;
@@ -16,8 +17,9 @@ internal sealed class TestClock : IRunningClock
 
     public bool DevicesUseIt => true;
 
-    public Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken) =>
-        _clock.WaitUntilAsync(time, cancellationToken);
+    public IClockHold Hold() => _clock.Hold();
+
+    public void CountReport(int order) => _clock.CountReport(order);
 
     public Task<string> RunAsync(CancellationToken cancellationToken) =>
         _end.Task.WaitAsync(cancellationToken);

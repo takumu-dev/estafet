@@ -62,6 +62,7 @@ internal sealed class RestInspectionMachine(
     private async Task<ConnectionEnd> ConnectAsync(
         ProcessOrder order, Action<OrderReport> receive, CancellationToken cancellationToken)
     {
+        using IClockHold hold = clock.Hold();
         try
         {
             using HttpResponseMessage start = await http.PostAsJsonAsync(
@@ -73,10 +74,17 @@ internal sealed class RestInspectionMachine(
             while (answer is ConnectionEnd.Ended({ IsFinal: false } report))
             {
                 receive(report);
-                await clock.WaitUntilAsync(clock.Now + askInterval, cancellationToken);
+                await hold.WaitUntilAsync(clock.Now + askInterval, cancellationToken);
                 using HttpResponseMessage next =
                     await http.GetAsync(OrderAddress(order.Number), cancellationToken);
                 answer = await ReadAsync(next, cancellationToken);
+            }
+
+            if (answer is ConnectionEnd.Ended(OrderReport last))
+            {
+                // The scheduler gets the last state before the end of the hold, so that the next step
+                // can start at the same time of the run.
+                receive(last);
             }
 
             return answer;

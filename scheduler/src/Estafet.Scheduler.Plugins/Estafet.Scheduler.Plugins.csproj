@@ -4,7 +4,7 @@
       The version of the plugin interface. The compiler writes it into each plugin, so the scheduler
       can see for which version a plugin was built. See docs/versioning.md.
     -->
-    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <AssemblyVersion>0.2.0.0</AssemblyVersion>
   </PropertyGroup>
   <!-- No packages: each plugin selects its own packages, and they must not meet others here. -->
 </Project>

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Threading.Channels;
 using Estafet.Api.Clock.V1;
+using Estafet.Scheduler.Plugins;
 using Grpc.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -94,6 +96,28 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         await AssertClockEndsAsync();
     }
 
+    /// <summary>A plan for a large factory can need more real time than the limit for a silent clock.
+    /// </summary>
+    [Fact]
+    public async Task The_scheduler_confirms_a_time_after_its_work_also_when_this_needs_a_long_time()
+    {
+        _fake.SentReports = new OrderReports { Order = 7, Count = 1 };
+        IClockHold work = _clock.Hold();
+        await StartServerAsync();
+        await WaitForTimeAsync(1);
+        FollowRequest join = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        Assert.Equal("scheduler", join.Join.Program);
+        _clock.CountReport(7);
+
+        await LetTimePassAsync(seconds: 100);
+        Assert.False(_running.IsCompleted, "The clock ended during the work of the scheduler.");
+        Assert.False(_fake.Requests.Reader.TryRead(out _), "The confirmation is too early.");
+        work.Dispose();
+
+        FollowRequest answer = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        Assert.True(answer.Confirmation.Worked);
+    }
+
     private async Task AssertClockEndsAsync()
     {
         await LetTimePassAsync(seconds: 500);
@@ -135,7 +159,8 @@ public sealed class SimulatedClockTests : IAsyncDisposable
 
     private async Task WaitForTimeAsync(int seconds)
     {
-        Task time = _clock.WaitUntilAsync(TimeSpan.FromSeconds(seconds), Cancellation);
+        using IClockHold hold = _clock.Hold();
+        Task time = hold.WaitUntilAsync(TimeSpan.FromSeconds(seconds), Cancellation);
         for (int second = 0; second < 20 && !time.IsCompleted; second++)
         {
             await LetTimePassAsync(seconds: 1);
@@ -168,15 +193,34 @@ public sealed class SimulatedClockTests : IAsyncDisposable
             _end = new();
         }
 
-        public override async Task Watch(
-            WatchRequest request,
-            IServerStreamWriter<WatchResponse> responseStream,
+        /// <summary>The scheduler must confirm the time. The answer goes to
+        /// <see cref="Requests"/>.</summary>
+        public OrderReports? SentReports { get; set; }
+
+        public Channel<FollowRequest> Requests { get; } =
+            Channel.CreateUnbounded<FollowRequest>();
+
+        public override async Task Follow(
+            IAsyncStreamReader<FollowRequest> requestStream,
+            IServerStreamWriter<FollowResponse> responseStream,
             ServerCallContext context)
         {
+            _ = await requestStream.MoveNext(context.CancellationToken);
+            await Requests.Writer.WriteAsync(requestStream.Current, context.CancellationToken);
             if (Time is double time)
             {
-                await responseStream.WriteAsync(
-                    new WatchResponse { Time = time }, context.CancellationToken);
+                FollowResponse response = new() { Time = time, MustConfirm = SentReports is not null };
+                if (SentReports is not null)
+                {
+                    response.Reports.Add(SentReports);
+                }
+
+                await responseStream.WriteAsync(response, context.CancellationToken);
+            }
+
+            if (SentReports is not null && await requestStream.MoveNext(context.CancellationToken))
+            {
+                await Requests.Writer.WriteAsync(requestStream.Current, context.CancellationToken);
             }
 
             await _end.Task;

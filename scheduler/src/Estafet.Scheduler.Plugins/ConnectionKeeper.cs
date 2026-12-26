@@ -13,7 +13,8 @@ public abstract record ConnectionEnd
 }
 
 /// <summary>One try to send an order and to follow it until it ends.</summary>
-/// <param name="onReport">Gets each state that the device sends before the last one.</param>
+/// <param name="onReport">Gets each state that the device sends. The last one is optional, because the
+/// result also has it.</param>
 /// <param name="cancellationToken">Ends the try.</param>
 public delegate Task<ConnectionEnd> OrderConnection(
     Action<OrderReport> onReport, CancellationToken cancellationToken);
