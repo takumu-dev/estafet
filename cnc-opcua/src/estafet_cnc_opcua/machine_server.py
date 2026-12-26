@@ -36,6 +36,8 @@ _MACHINE_TOOL_TYPE = 13
 _PROGRAM_STATE_TYPE = 15
 _JOB_MANAGEMENT_TYPE = 1003
 _STORE_AND_START = 7004
+_RESPONSE_BY_ID = 7002
+_RESPONSES_BY_STATE = 7014
 _JOB_RESPONSE_LIST = 6050
 
 # The paths of the changing objects in the machine.
@@ -141,9 +143,11 @@ class MachineServer:
             found = [job for job in jobs.all() if messages.state_number(job.state) in numbers]
             return [_structures(map(messages.response, found)), _status(messages.NO_ERROR)]
 
-        self._link(f"{_CONTROL}.StoreAndStart", store_and_start)
-        self._link(f"{_RESULTS}.RequestJobResponseByJobOrderID", response_by_id)
-        self._link(f"{_RESULTS}.RequestJobResponseByJobOrderState", responses_by_state)
+        self._link(f"{_CONTROL}.StoreAndStart", _STORE_AND_START, store_and_start)
+        by_id = f"{_RESULTS}.RequestJobResponseByJobOrderID"
+        by_state = f"{_RESULTS}.RequestJobResponseByJobOrderState"
+        self._link(by_id, _RESPONSE_BY_ID, response_by_id)
+        self._link(by_state, _RESPONSES_BY_STATE, responses_by_state)
         await self._server.start()
 
     async def stop(self) -> None:
@@ -235,9 +239,13 @@ class MachineServer:
     def _link(
         self,
         path: str,
+        number: int,
         function: Callable[..., list[ua.Variant]] | Callable[..., Awaitable[list[ua.Variant]]],
     ) -> None:
         self._server.link_method(self._node(path), function)
+        # OPC 10000-4 also permits a call of the method of the type, and the generated clients of
+        # some libraries do this. The server has only one machine, so the call has no other meaning.
+        self._server.link_method(self._type(_JOB_CONTROL, number), function)
 
     async def _write(self, path: str, value: object, kind: ua.VariantType | None = None) -> None:
         await self._node(path).write_value(value, kind)

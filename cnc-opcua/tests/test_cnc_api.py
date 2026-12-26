@@ -369,6 +369,21 @@ async def test_a_client_can_ask_for_the_response_of_a_job(
         assert await results.call_method(by_state.nodeid, state) == [found, NO_ERROR]
 
 
+async def test_a_client_can_call_the_methods_of_the_type(machine: Machine) -> None:
+    """OPC 10000-4 permits this, and the generated clients of some libraries do it."""
+    index = machine.namespaces[JOB_CONTROL]
+    control = await machine.management((JOBS, "JobOrderControl"))
+    results = await machine.management((JOBS, "JobOrderResults"))
+    order = ua.Variant(job_order(), ua.VariantType.ExtensionObject)
+    texts = ua.Variant.array(ua.VariantType.LocalizedText, [])
+
+    [status] = await call_method_with_variants(control, ua.NodeId(7004, index), [order, texts])
+    accepted, found = await results.call_method(ua.NodeId(7002, index), "7")
+
+    assert status.Value == NO_ERROR
+    assert (accepted.JobOrderID, found) == ("7", NO_ERROR)
+
+
 async def test_the_machine_says_who_it_is(machine: Machine) -> None:
     async def text(name: str) -> object:
         return await (await machine.find((DEVICES, "Identification"), (DEVICES, name))).read_value()
