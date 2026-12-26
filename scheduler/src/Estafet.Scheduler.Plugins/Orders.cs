@@ -1,14 +1,14 @@
 namespace Estafet.Scheduler.Plugins;
 
 /// <summary>Move a part from one place to another.</summary>
-/// <param name="Number">A positive number that is unique in a run.</param>
+/// <param name="Number">A positive number that is unique, also in later runs.</param>
 /// <param name="Part">The name of the part.</param>
 /// <param name="From">The place where the part is.</param>
 /// <param name="To">The place where the part must go.</param>
 public sealed record MoveOrder(int Number, string Part, string From, string To);
 
 /// <summary>Process the part that is in the machine.</summary>
-/// <param name="Number">A positive number that is unique in a run.</param>
+/// <param name="Number">A positive number that is unique, also in later runs.</param>
 /// <param name="Part">The name of the part.</param>
 /// <param name="Program">The number of the process program.</param>
 public sealed record ProcessOrder(int Number, string Part, int Program);
@@ -40,7 +40,11 @@ public enum PartResult
     Rejected,
 }
 
-/// <summary>The state of an order at one time. All times are times of the clock of the run.</summary>
+/// <summary>
+/// The state of an order at one time. The times are those that the device gives, or empty. The
+/// scheduler uses them only if the devices use the clock of the run. If not, or if they are empty, it
+/// uses the time when it got the report.
+/// </summary>
 /// <param name="State">The state in the words that are the same for all devices.</param>
 /// <param name="AcceptedAt">When the device accepted the order. A refused order has no time.</param>
 /// <param name="EndedAt">When the order became done or failed.</param>

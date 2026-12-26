@@ -26,6 +26,18 @@ for file in $(git ls-files --cached --others --exclude-standard '*package.json' 
   fi
 done
 
+# The scheduler must also operate with real devices, so only its start program and the simulated clock
+# can know that there is a simulation.
+found=0
+git grep --untracked -n -i -E 'simulat|gazebo|world|\b3d\b' -- \
+  'scheduler/src/Estafet.Scheduler.Core/*.cs*' 'scheduler/src/Estafet.Scheduler.Plugins*.cs*' \
+  'scheduler/src/Estafet.Scheduler.GrpcConnections/*.cs*' >&2 || found=$?
+case "$found" in
+  0) fail "The core and the plugins of the scheduler must not know the simulation (see the lines above)" ;;
+  1) ;; # There is no such line.
+  *) fail "git cannot search the files of the scheduler" ;;
+esac
+
 for file in start.sh scripts/*.sh; do
   sh -n "$file" || fail "$file has a syntax error"
   [ -x "$file" ] || fail "$file is not executable"

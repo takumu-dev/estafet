@@ -1,3 +1,4 @@
+using Estafet.Scheduler.Clocks;
 using Estafet.Scheduler.Devices;
 using Estafet.Scheduler.Execution;
 using Estafet.Scheduler.History;
@@ -6,7 +7,6 @@ using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Runs;
 using Estafet.Scheduler.WebApi;
 using HotChocolate.AspNetCore;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Estafet.Scheduler;
 
@@ -16,13 +16,18 @@ internal static class SchedulerApp
     /// <summary>A request of the web page needs four levels, and a deeper one is an error.</summary>
     private const int _maxDepth = 6;
 
-    /// <summary>Adds all modules for one run. A module that is there before stays.</summary>
+    /// <summary>Adds all modules for one run.</summary>
     /// <param name="builder">The web server and the settings of the program.</param>
     /// <param name="run">The run.</param>
     /// <param name="clock">The clock of the run.</param>
+    /// <param name="realTime">The time of the computer.</param>
     /// <param name="devices">The devices of the run.</param>
     public static void AddModules(
-        WebApplicationBuilder builder, RunFile run, RunClock clock, DeviceSet devices)
+        WebApplicationBuilder builder,
+        RunFile run,
+        IRunningClock clock,
+        TimeProvider realTime,
+        DeviceSet devices)
     {
         SchedulerSettings settings = builder.Configuration.Get<SchedulerSettings>() ?? new();
         IServiceCollection services = builder.Services;
@@ -31,14 +36,9 @@ internal static class SchedulerApp
             .AddSingleton(settings)
             .AddSingleton(clock)
             .AddSingleton<IRunClock>(clock)
+            .AddSingleton(realTime)
             .AddSingleton(devices);
         AddLogs(builder, run);
-
-        services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton(provider => new ClockFollower(
-            settings.ClockAddress, clock, provider.GetRequiredService<TimeProvider>()));
-        services.TryAddSingleton<FollowClock>(
-            provider => provider.GetRequiredService<ClockFollower>().FollowAsync);
 
         _ = services
             .AddSingleton<RunView>()
@@ -47,7 +47,8 @@ internal static class SchedulerApp
             .AddSingleton<IRunEventReader>(provider => provider.GetRequiredService<RunEventFeed>())
             // The view is before the feed, so a page that gets an event reads the new state.
             .AddSingleton<IRunObserver, RunLogger>()
-            .AddSingleton<IRunObserver>(_ => new SqliteRunHistory(settings.History, run))
+            .AddSingleton<IRunObserver>(_ => new SqliteRunHistory(
+                settings.History, run, settings.Clock))
             .AddSingleton<IRunObserver>(provider => provider.GetRequiredService<RunView>())
             .AddSingleton<IRunObserver>(provider => provider.GetRequiredService<RunEventFeed>())
             .AddSingleton<RunEventPublisher>()

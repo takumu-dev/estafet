@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
 using Estafet.Api.Clock.V1;
-using Estafet.Scheduler.Runs;
 using Grpc.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -10,26 +9,23 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
-namespace Estafet.Scheduler.Tests;
+namespace Estafet.Scheduler.Clocks.Simulated.Tests;
 
-/// <summary>The follower uses a real connection, because its errors are the interesting part.
-/// </summary>
-public sealed class ClockFollowerTests : IAsyncDisposable
+/// <summary>The clock uses a real connection, because its errors are the interesting part.</summary>
+public sealed class SimulatedClockTests : IAsyncDisposable
 {
-    private readonly RunClock _clock = new();
     private readonly FakeTimeProvider _realTime = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly FakeClock _fake = new();
-    private readonly ClockFollower _follower;
+    private readonly SimulatedClock _clock;
     private readonly int _port = FindFreePort();
-    private readonly Task<string> _following;
+    private readonly Task<string> _running;
     private WebApplication? _server;
 
-    public ClockFollowerTests()
+    public SimulatedClockTests()
     {
-        _follower = new ClockFollower(
-            new Uri($"http://127.0.0.1:{_port}"), _clock, _realTime);
-        _following = _follower.FollowAsync(_stop.Token);
+        _clock = new SimulatedClock(new Uri($"http://127.0.0.1:{_port}"), _realTime);
+        _running = _clock.RunAsync(_stop.Token);
     }
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -37,9 +33,8 @@ public sealed class ClockFollowerTests : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _stop.CancelAsync();
-        await ((Task)_following).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await ((Task)_running).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         await StopServerAsync();
-        _follower.Dispose();
         _stop.Dispose();
     }
 
@@ -47,7 +42,7 @@ public sealed class ClockFollowerTests : IAsyncDisposable
     public async Task The_scheduler_waits_when_the_world_starts_later()
     {
         await LetTimePassAsync(seconds: 40);
-        Assert.False(_following.IsCompleted, "The follower ended before the world started.");
+        Assert.False(_running.IsCompleted, "The clock ended before the world started.");
 
         await StartServerAsync();
 
@@ -68,27 +63,27 @@ public sealed class ClockFollowerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task The_follower_ends_after_30_seconds_without_the_clock()
+    public async Task The_clock_ends_after_30_seconds_without_the_world()
     {
         await StartServerAsync();
         await WaitForTimeAsync(1);
         await StopServerAsync();
 
-        await AssertFollowerEndsAsync();
+        await AssertClockEndsAsync();
     }
 
     [Fact]
-    public async Task The_follower_ends_when_the_world_stands_still_for_30_seconds()
+    public async Task The_clock_ends_when_the_world_stands_still_for_30_seconds()
     {
         // The server sends one time, and then the connection stays open without more times.
         await StartServerAsync();
         await WaitForTimeAsync(1);
 
-        await AssertFollowerEndsAsync();
+        await AssertClockEndsAsync();
     }
 
     [Fact]
-    public async Task The_follower_ends_when_the_world_comes_back_without_a_time()
+    public async Task The_clock_ends_when_the_world_comes_back_without_a_time()
     {
         await StartServerAsync();
         await WaitForTimeAsync(1);
@@ -96,16 +91,16 @@ public sealed class ClockFollowerTests : IAsyncDisposable
         _fake.Time = null;
         await StartServerAsync();
 
-        await AssertFollowerEndsAsync();
+        await AssertClockEndsAsync();
     }
 
-    private async Task AssertFollowerEndsAsync()
+    private async Task AssertClockEndsAsync()
     {
         await LetTimePassAsync(seconds: 500);
 
         Assert.StartsWith(
-            "No connection to the clock: ",
-            await _following.WaitAsync(TimeSpan.FromSeconds(10), Cancellation),
+            "No connection to the clock of the simulated world: ",
+            await _running.WaitAsync(TimeSpan.FromSeconds(10), Cancellation),
             StringComparison.Ordinal);
     }
 
@@ -153,7 +148,7 @@ public sealed class ClockFollowerTests : IAsyncDisposable
 
     private async Task LetTimePassAsync(int seconds)
     {
-        for (int second = 0; second < seconds && !_following.IsCompleted; second++)
+        for (int second = 0; second < seconds && !_running.IsCompleted; second++)
         {
             _realTime.Advance(TimeSpan.FromSeconds(1));
             await Task.Delay(20, Cancellation);

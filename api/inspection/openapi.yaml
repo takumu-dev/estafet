@@ -74,7 +74,7 @@ paths:
 components:
   schemas:
     OrderNumber:
-      description: The number of the order. It is unique in a run.
+      description: The number of the order. It is unique, also in later runs.
       type: integer
       minimum: 1
       maximum: 2147483647

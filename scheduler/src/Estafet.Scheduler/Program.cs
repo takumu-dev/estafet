@@ -1,3 +1,3 @@
 using Estafet.Scheduler;
 
-return await SchedulerProgram.RunAsync(args, BuiltInPlugins.All);
+return await SchedulerProgram.RunAsync(args, BuiltInPlugins.All, BuiltInClocks.All);

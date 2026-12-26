@@ -1,3 +1,4 @@
+using Estafet.Scheduler.Clocks;
 using Estafet.Scheduler.Devices;
 using Estafet.Scheduler.Planning;
 using Estafet.Scheduler.Plugins;
@@ -5,15 +6,11 @@ using Estafet.Scheduler.Runs;
 
 namespace Estafet.Scheduler.Execution;
 
-/// <summary>Reports how the connection to the clock of the run ended.</summary>
-internal delegate Task<string> FollowClock(CancellationToken cancellationToken);
-
 /// <summary>Does one run: waits for the devices, makes the plan and starts the executor.</summary>
 internal sealed class RunDirector(
     RunFile run,
     DeviceSet devices,
-    IRunClock clock,
-    FollowClock followClock,
+    IRunningClock clock,
     RunEventPublisher events,
     TimeProvider realTime) : BackgroundService
 {
@@ -33,7 +30,7 @@ internal sealed class RunDirector(
         using CancellationTokenRegistration onStop =
             stoppingToken.Register(() => abort.CancelAfter(ActiveOrderLimit));
 
-        Task<string> lostClock = followClock(runEnd.Token);
+        Task<string> lostClock = clock.RunAsync(runEnd.Token);
         Task<RunOutcome> directing = DirectAsync(stoppingToken, abort.Token);
         RunOutcome outcome;
         if (await Task.WhenAny(directing, lostClock) == lostClock)
@@ -42,7 +39,7 @@ internal sealed class RunDirector(
             string reason = await lostClock;
             await abort.CancelAsync();
             _ = await directing;
-            outcome = new RunOutcome.Failed("world", reason);
+            outcome = new RunOutcome.Failed(null, reason);
         }
         else
         {
@@ -60,6 +57,7 @@ internal sealed class RunDirector(
             CancellationTokenSource.CreateLinkedTokenSource(stop, abort);
         try
         {
+            // The clock can depend on a program that starts later.
             await clock.WaitUntilAsync(TimeSpan.FromTicks(1), either.Token);
             await Task.WhenAll(
                 devices.All.Select(device => WaitUntilReadyAsync(device, either.Token)));
@@ -76,7 +74,9 @@ internal sealed class RunDirector(
                 Plan plan = new(1, "First plan", now, steps);
                 events.Publish(new PlanMade(now, plan));
                 events.Publish(new RunStarted(now));
-                return await new Executor(devices, clock, events).ExecuteAsync(plan, stop, abort);
+                Executor executor = new(
+                    devices, clock, clock.DevicesUseIt, new OrderNumbers(realTime), events);
+                return await executor.ExecuteAsync(plan, stop, abort);
             case PlanningResult.NotPossible(string reason):
                 return new RunOutcome.Failed(null, reason);
             default:

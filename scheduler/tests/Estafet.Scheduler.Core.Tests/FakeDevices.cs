@@ -20,6 +20,12 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine
     /// <summary>The last report of each order.</summary>
     public OrderReport End { get; set; } = new(OrderState.Done);
 
+    /// <summary>The numbers of all orders that the device did, also in the runs before.</summary>
+    public HashSet<int> KnownNumbers { get; init; } = [];
+
+    /// <summary>What the clock of the device shows when the clock of the run shows zero.</summary>
+    public TimeSpan ClockStart { get; set; }
+
     /// <summary>From now on, each order waits for <see cref="Permit"/>.</summary>
     public void HoldOrders() =>
         _permit = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -39,29 +45,41 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine
 
     public Task<OrderReport> MoveAsync(
         MoveOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
-        DoAsync(order, onReport, cancellationToken);
+        DoAsync(order.Number, order, onReport, cancellationToken);
 
     public Task<OrderReport> ProcessAsync(
         ProcessOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
-        DoAsync(order, onReport, cancellationToken);
+        DoAsync(order.Number, order, onReport, cancellationToken);
 
     private async Task<OrderReport> DoAsync(
-        object order, Action<OrderReport> onReport, CancellationToken cancellationToken)
+        int number,
+        object order,
+        Action<OrderReport> onReport,
+        CancellationToken cancellationToken)
     {
         lock (Orders)
         {
+            if (!KnownNumbers.Add(number))
+            {
+                return End;
+            }
+
             Orders.Add(order);
         }
 
         TimeSpan start = clock.Now;
-        onReport(new OrderReport(OrderState.Running, AcceptedAt: start));
+        onReport(new OrderReport(OrderState.Running, AcceptedAt: ClockStart + start));
         if (_permit is not null)
         {
             await _permit.Task.WaitAsync(cancellationToken);
         }
 
         await clock.WaitUntilAsync(start + TimeSpan.FromSeconds(10), cancellationToken);
-        OrderReport last = End with { AcceptedAt = start, EndedAt = clock.Now };
+        OrderReport last = End with
+        {
+            AcceptedAt = ClockStart + start,
+            EndedAt = ClockStart + clock.Now,
+        };
         onReport(last);
         return last;
     }

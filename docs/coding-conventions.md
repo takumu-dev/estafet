@@ -63,6 +63,9 @@ of a test counts.
   in `Estafet.Scheduler.GrpcConnections`. The core uses no plugin. Only
   the plugin reads the address and the settings of its device. A plugin does not
   know if the device is real or simulated.
+- **Simulated or real.** The scheduler gets its clock from a setting, and only the
+  start program knows the list of clocks. The core and the plugins contain no code
+  and no word about a simulation, and `scripts/check-repository.sh` checks this.
 - **Contract tests.** A test compares each program with the definition of its
   API in `api/`, and with the common rules for devices. Both sides of an API have
   such a test. The common rules for plugins are in

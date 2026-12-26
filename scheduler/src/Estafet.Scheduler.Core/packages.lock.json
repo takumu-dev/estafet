@@ -2,27 +2,6 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
-      "Google.Protobuf": {
-        "type": "Direct",
-        "requested": "[3.37.1, )",
-        "resolved": "3.37.1",
-        "contentHash": "VqdUbXoLypd3ujQCN4Z06LOlBDMUQT76pLHUhyZDBUdhFRbKUiNljmHyWWUx9MYCLAeenTVoe+mP2jaqnaUsbQ=="
-      },
-      "Grpc.Net.Client": {
-        "type": "Direct",
-        "requested": "[2.85.0, )",
-        "resolved": "2.85.0",
-        "contentHash": "BPMA5mb96ihVQfXTuIUpC1aie2I0ODBD6QCc0UXYS5zQMK6sJW5yck8NZ2ffvGHfOanWyn2Yg0tJbYY3nV+zIw==",
-        "dependencies": {
-          "Grpc.Net.Common": "2.85.0"
-        }
-      },
-      "Grpc.Tools": {
-        "type": "Direct",
-        "requested": "[2.86.0, )",
-        "resolved": "2.86.0",
-        "contentHash": "JkqBry18MoDq1aycMNT6VVDl4QXZHvmqqVM2OCxrBIuEiglrPmnJekcL6NWTlpfllzXjxzzFBNvpyqH2PrWzyQ=="
-      },
       "HotChocolate.AspNetCore": {
         "type": "Direct",
         "requested": "[16.8.3, )",
@@ -93,19 +72,6 @@
         "type": "Transitive",
         "resolved": "16.8.3",
         "contentHash": "cPVYhg1z6uJEb/M3cVR3Dvmv+wVMl5GcPzYDhgo8ZuOJ7nLpvTnskN7/u0lcU+58lRe8EuDPPD9jcJPb1pV3ig=="
-      },
-      "Grpc.Core.Api": {
-        "type": "Transitive",
-        "resolved": "2.85.0",
-        "contentHash": "cpYu/nw/QhwHcRZMJbYD8lEllKrdwYMiDS4U3oH61nhYPUMNkcCcef4ulv11svHvTBThYV+ju332N9bCrfe7cQ=="
-      },
-      "Grpc.Net.Common": {
-        "type": "Transitive",
-        "resolved": "2.85.0",
-        "contentHash": "e+RczhQVHb5MacI1oMTLMK6InZLH22POZcE4gsy5SnolsElLaqhSwEhqm+cF0m4Q1JGmlhjf1nbnKh7sBbjJVg==",
-        "dependencies": {
-          "Grpc.Core.Api": "2.85.0"
-        }
       },
       "HotChocolate": {
         "type": "Transitive",
@@ -541,12 +507,6 @@
         "contentHash": "gxtkN3a+9biu9V9Zd5NaTO6VZWXAnS2mhQ0R/VXmSPoTuiQNZsakKikrKpDtKxrL5nUYzbRsHtl40WNq+ZBKKg==",
         "dependencies": {
           "System.IO.Hashing": "8.0.0"
-        }
-      },
-      "estafet.scheduler.grpcconnections": {
-        "type": "Project",
-        "dependencies": {
-          "Grpc.Net.Client": "[2.85.0, )"
         }
       },
       "estafet.scheduler.plugins": {
