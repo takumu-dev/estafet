@@ -118,6 +118,27 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         Assert.True(answer.Confirmation.Worked);
     }
 
+    /// <summary>A report and a time use different connections, so the time can be faster.</summary>
+    [Fact]
+    public async Task The_scheduler_confirms_a_time_after_all_reports_for_it_arrived()
+    {
+        _fake.SentReports = new OrderReports { Order = 7, Count = 2 };
+        await StartServerAsync();
+        while (_clock.Now == TimeSpan.Zero)
+        {
+            await LetTimePassAsync(seconds: 1);
+        }
+
+        _ = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        _clock.CountReport(7);
+        await Task.Delay(100, Cancellation);
+        Assert.False(_fake.Requests.Reader.TryRead(out _), "The confirmation is too early.");
+        _clock.CountReport(7);
+
+        FollowRequest answer = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        Assert.False(answer.Confirmation.Worked);
+    }
+
     private async Task AssertClockEndsAsync()
     {
         await LetTimePassAsync(seconds: 500);
