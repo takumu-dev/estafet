@@ -1,3 +1,4 @@
+using System.Globalization;
 using Estafet.Scheduler.Execution;
 using Estafet.Scheduler.Plugins;
 using Microsoft.Extensions.Time.Testing;
@@ -26,6 +27,20 @@ public sealed class OrderNumbersTests : IDisposable
                 Assert.True(next > last, $"The run {run} uses the number {next} again.");
                 last = next;
             }
+        }
+    }
+
+    /// <summary>A stop can come at each moment, so the file is never behind the numbers.</summary>
+    [Fact]
+    public void The_file_covers_each_number_before_its_use()
+    {
+        OrderNumbers numbers = Open(new FakeTimeProvider());
+
+        for (int order = 0; order < 250; order++)
+        {
+            int next = numbers.Next();
+            int saved = int.Parse(File.ReadAllText(FilePath), CultureInfo.InvariantCulture);
+            Assert.True(saved >= next, $"The file has {saved}, and the number {next} is in use.");
         }
     }
 

@@ -95,13 +95,13 @@ async def test_unknown_names_are_not_found(
     assert await _code(_put(moves, "B1", "moon")) is grpc.StatusCode.NOT_FOUND
     assert await _code(_part_in(link, "moon")) is grpc.StatusCode.NOT_FOUND
     # A place that is not a machine cannot process a part.
-    assert await _code(_start(link, "waiting-1")) is grpc.StatusCode.NOT_FOUND
+    assert await _code(_start(link, "waiting-1", 1)) is grpc.StatusCode.NOT_FOUND
 
 
 async def test_a_machine_without_a_part_cannot_start(
     link: world_pb2_grpc.WorldLinkAsyncStub,
 ) -> None:
-    assert await _code(_start(link, "inspection-1")) is grpc.StatusCode.FAILED_PRECONDITION
+    assert await _code(_start(link, "inspection-1", 1)) is grpc.StatusCode.FAILED_PRECONDITION
 
 
 async def test_each_step_of_a_part_has_the_planned_problem(
@@ -110,13 +110,27 @@ async def test_each_step_of_a_part_has_the_planned_problem(
 ) -> None:
     await _put(moves, "B1", "inspection-1")
 
-    steps = [await _start(link, "inspection-1") for _ in range(4)]
+    steps = [await _start(link, "inspection-1", order) for order in range(1, 5)]
 
     assert steps == [(300.0, False), (0.0, False), (0.0, True), (0.0, False)]
 
 
-async def _start(link: world_pb2_grpc.WorldLinkAsyncStub, machine: str) -> tuple[float, bool]:
-    response = await link.StartProcess(world_pb2.StartProcessRequest(machine=machine))
+async def test_the_same_order_again_is_no_new_step(
+    link: world_pb2_grpc.WorldLinkAsyncStub,
+    moves: world_pb2_grpc.CalculatedMovesAsyncStub,
+) -> None:
+    await _put(moves, "B1", "inspection-1")
+
+    steps = [await _start(link, "inspection-1", order) for order in (7, 7, 8, 9)]
+
+    assert steps == [(300.0, False), (300.0, False), (0.0, False), (0.0, True)]
+
+
+async def _start(
+    link: world_pb2_grpc.WorldLinkAsyncStub, machine: str, order: int
+) -> tuple[float, bool]:
+    request = world_pb2.StartProcessRequest(machine=machine, order=order)
+    response = await link.StartProcess(request)
     return response.extra_seconds, response.rejected
 
 

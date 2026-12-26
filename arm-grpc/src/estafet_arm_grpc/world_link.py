@@ -47,21 +47,31 @@ async def follow_clock(
     does this when no work holds its own clock.
     """
     stub = clock_pb2_grpc.ClockStub(channel)
+    # What the world must know. After a lost connection, the world asks for the same time again.
+    confirmation = clock_pb2.Confirmation()
     while True:
         try:
             call = stub.Follow(wait_for_ready=True)
             await call.write(clock_pb2.FollowRequest(join=clock_pb2.Join(program=program)))
-            while isinstance(message := await call.read(), clock_pb2.FollowResponse):
+            message = await call.read()
+            while isinstance(message, clock_pb2.FollowResponse):
                 clock.advance_to(message.time)
                 if message.must_confirm:
                     await clock.wait_until_idle()
-                    confirmation = clock_pb2.Confirmation(worked=clock.take_worked())
+                    confirmation.worked |= clock.take_worked()
                     if (reports := take_new_reports()) is not None:
                         confirmation.reports.order = reports.number
                         confirmation.reports.count = reports.count
                     await call.write(clock_pb2.FollowRequest(confirmation=confirmation))
+                message = await call.read()
+                if isinstance(message, clock_pb2.FollowResponse):
+                    # The world continues, so it has the confirmation.
+                    confirmation = clock_pb2.Confirmation()
         except grpc.aio.AioRpcError as error:
             _LOG.warning("No connection to the clock: %s", error.details())
+        except asyncio.InvalidStateError:
+            # The library says this when the connection stopped before the program could confirm.
+            _LOG.warning("The connection to the clock stopped during the work of the arm.")
         await asyncio.sleep(_RETRY_SECONDS)
 
 

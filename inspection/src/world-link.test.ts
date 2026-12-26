@@ -25,24 +25,27 @@ test.each([
 });
 
 test("the planned problems of a step are read", async () => {
-  const machines: string[] = [];
+  const requests: unknown[] = [];
   const transport = createRouterTransport(({ service }) => {
     service(WorldLink, {
-      startProcess: ({ machine }) => {
-        machines.push(machine);
-        return { extraSeconds: 12.5, rejected: machines.length > 1 };
+      startProcess: ({ machine, order }) => {
+        requests.push([machine, order]);
+        return { extraSeconds: 12.5, rejected: requests.length > 1 };
       },
     });
   });
   const place = new WorldPartPlace(transport, "inspection-1");
 
-  expect(await place.startStep()).toEqual({
+  expect(await place.startStep(7)).toEqual({
     kind: "step",
     extraSeconds: 12.5,
     result: "accepted",
   });
-  expect(await place.startStep()).toMatchObject({ result: "rejected" });
-  expect(machines).toEqual(["inspection-1", "inspection-1"]);
+  expect(await place.startStep(8)).toMatchObject({ result: "rejected" });
+  expect(requests).toEqual([
+    ["inspection-1", 7],
+    ["inspection-1", 8],
+  ]);
 });
 
 test("a world program that does not answer gives the reason", async () => {
@@ -140,4 +143,43 @@ test("the machine confirms a time when its work ended", async () => {
     { case: "confirmation", value: { worked: true } },
     { case: "confirmation", value: { worked: false } },
   ]);
+});
+
+test("the machine confirms its work again after a lost connection", async () => {
+  const clock = new RunClock();
+  const hold = clock.hold();
+  const stop = new AbortController();
+  const contents: unknown[] = [];
+  let connections = 0;
+  const allConfirmed = new Promise<void>((resolve) => {
+    const transport = createRouterTransport(({ service }) => {
+      service(Clock, {
+        async *follow(requests) {
+          connections += 1;
+          const messages = requests[Symbol.asyncIterator]();
+          await messages.next();
+          yield { time: 1, mustConfirm: true };
+          if (connections === 1) {
+            // The connection stops before the world gets the confirmation.
+            throw new ConnectError("away", Code.Unavailable);
+          }
+          for (const time of [1.5, 2]) {
+            const next = await messages.next();
+            contents.push(next.done === true ? undefined : next.value.content.value);
+            yield { time, mustConfirm: true };
+          }
+          resolve();
+        },
+      });
+    });
+    void followClock(transport, "inspection-1", clock, stop.signal, () => undefined);
+  });
+  await clock.waitUntil(1);
+  await new Promise(setImmediate);
+  hold.release();
+
+  await allConfirmed;
+  stop.abort();
+
+  expect(contents).toMatchObject([{ worked: true }, { worked: false }]);
 });

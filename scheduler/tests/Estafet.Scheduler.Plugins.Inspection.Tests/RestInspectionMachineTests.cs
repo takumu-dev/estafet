@@ -16,7 +16,7 @@ public sealed class RestInspectionMachineTests : IAsyncDisposable
     private static readonly string _done = Read("done");
     private static readonly TimeSpan _start = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan _askInterval = TimeSpan.FromSeconds(3);
-    private readonly JumpingClock _clock = new();
+    private readonly CountingClock _clock = new();
     private readonly ScriptedServer _server = new();
     private readonly HttpClient _http;
     private readonly List<OrderReport> _reports = [];
@@ -109,6 +109,22 @@ public sealed class RestInspectionMachineTests : IAsyncDisposable
             _server.Requests.Select(request => request.Split(' ')[0]));
     }
 
+    /// <summary>The clock of a fast run would otherwise go on for minutes before the next question.
+    /// </summary>
+    [Fact]
+    public async Task The_clock_moves_only_between_two_questions_also_after_a_connection_problem()
+    {
+        _server.Answer(HttpStatusCode.Created, _accepted);
+        _server.Fail();
+        _server.Answer(HttpStatusCode.OK, _running);
+        _server.Answer(HttpStatusCode.OK, _done);
+
+        _ = await ProcessAsync();
+
+        // The two waits, and the end of the order.
+        Assert.Equal((0, 3), (_clock.Holds, _clock.TimesFree));
+    }
+
     [Fact]
     public async Task The_machine_is_ready_when_it_answers()
     {
@@ -126,6 +142,39 @@ public sealed class RestInspectionMachineTests : IAsyncDisposable
 
     private Task<OrderReport> ProcessAsync() => _machine.ProcessAsync(
         new ProcessOrder(7, "B1", 1), _reports.Add, TestContext.Current.CancellationToken);
+
+    /// <summary>Counts how many times the clock can move.</summary>
+    private sealed class CountingClock : IRunClock
+    {
+        private readonly JumpingClock _clock = new();
+
+        public TimeSpan Now => _clock.Now;
+
+        public int Holds { get; private set; }
+
+        public int TimesFree { get; private set; }
+
+        public IClockHold Hold()
+        {
+            Holds++;
+            return new CountedHold(this, _clock.Hold());
+        }
+
+        private sealed class CountedHold(CountingClock clock, IClockHold hold) : IClockHold
+        {
+            public Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken)
+            {
+                clock.TimesFree++;
+                return hold.WaitUntilAsync(time, cancellationToken);
+            }
+
+            public void Dispose()
+            {
+                clock.Holds--;
+                clock.TimesFree++;
+            }
+        }
+    }
 
     /// <summary>Gives one prepared answer for each request.</summary>
     private sealed class ScriptedServer : HttpMessageHandler

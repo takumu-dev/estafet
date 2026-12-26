@@ -1,6 +1,8 @@
 """Reads the files that people write, and checks them against their schemas."""
 
 import json
+import math
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -157,6 +159,18 @@ def _with_text_keys(value: object) -> object:
     return value
 
 
+def _odd_numbers(value: object, position: str = "$") -> Iterator[str]:
+    """Find the numbers of YAML that are not possible in JSON, such as .inf and .nan."""
+    if isinstance(value, float) and not math.isfinite(value):
+        yield f"{position}: {value} is not a finite number"
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _odd_numbers(item, f"{position}.{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _odd_numbers(item, f"{position}[{index}]")
+
+
 def _read_checked(path: Path, schema_path: Path) -> tuple[str, object] | FileProblems:
     """Return the text of a file and its contents."""
     try:
@@ -164,6 +178,8 @@ def _read_checked(path: Path, schema_path: Path) -> tuple[str, object] | FilePro
         content = _with_text_keys(yaml.safe_load(text))
     except (OSError, yaml.YAMLError) as error:
         return FileProblems((f"{path.name} cannot be read: {error}",))
+    if odd := tuple(f"{path.name}, {reason}" for reason in _odd_numbers(content)):
+        return FileProblems(odd)
     schema: dict[str, Any] = json.loads(schema_path.read_text(encoding="utf-8"))
     errors = sorted(Draft202012Validator(schema).iter_errors(content), key=lambda e: e.json_path)
     if errors:

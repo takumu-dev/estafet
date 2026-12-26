@@ -440,6 +440,10 @@ def test_only_the_world_gets_the_planned_problems(root: Path) -> None:
         ),
         ("[{ part: A1, step: 1 }]", "three-shapes.yaml, $.problems[0]"),
         ("[{ part: A1, step: 1, extra_seconds: -5 }]", "$.problems[0].extra_seconds"),
+        (
+            "[{ part: A1, step: 1, extra_seconds: .nan }]",
+            "three-shapes.yaml, $.problems[0].extra_seconds: nan is not a finite number",
+        ),
     ],
 )
 def test_a_problem_that_does_not_fit_to_the_run_stops_the_start(

@@ -52,6 +52,9 @@ while [ $# -gt 0 ]; do
 done
 
 [ -z "$fast" ] || [ -z "$window" ] || fail "A fast run has no 3D window."
+# With --stop-at-end, the run stops with the first program that ends, and people can close the window.
+[ "$stop_at_end" = false ] || [ -z "$window" ] ||
+  fail "The options --stop-at-end and --window are not possible together."
 
 docker compose version >/dev/null 2>&1 || fail "This command needs Docker with Docker Compose."
 [ -z "$(docker compose ls --quiet --filter name=^estafet$)" ] ||

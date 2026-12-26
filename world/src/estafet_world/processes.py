@@ -39,13 +39,18 @@ class Processes:
             for problem in problems
         }
         self._steps = Counter[str]()
+        self._started: dict[int, ProcessProblem] = {}
 
-    def start(self, machine: str) -> ProcessProblem | UnknownName | MachineIsEmpty:
-        """Start the next step of the part in a machine."""
+    def start(self, machine: str, order: int) -> ProcessProblem | UnknownName | MachineIsEmpty:
+        """Start the next step of the part in a machine. A known order starts no new step."""
+        if order in self._started:
+            return self._started[order]
         part = self._places.part_in_place(machine) if machine in self._machines else None
         if machine not in self._machines or isinstance(part, UnknownName):
             return UnknownName("machine", machine)
         if part is None:
             return MachineIsEmpty(machine)
         self._steps[part] += 1
-        return self._problems.get((part, self._steps[part]), ProcessProblem())
+        problem = self._problems.get((part, self._steps[part]), ProcessProblem())
+        self._started[order] = problem
+        return problem

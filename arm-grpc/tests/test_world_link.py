@@ -32,6 +32,9 @@ class FakeWorld(
         # The times that each connection gets.
         self.times = [[1.0], [2.0]]
         self.must_confirm = False
+        self.connections = 0
+        # The number of the connection that ends without a wait for the confirmation.
+        self.lost_connection = 0
         self.all_confirmed = asyncio.Event()
         self.clock_messages: list[clock_pb2.FollowRequest] = []
         # While this event is not set, no request gets an answer.
@@ -88,8 +91,11 @@ class FakeWorld(
         self, request_iterator: AsyncIterator[clock_pb2.FollowRequest], _context: object
     ) -> AsyncIterator[clock_pb2.FollowResponse]:
         self.clock_messages.append(await anext(request_iterator))
+        self.connections += 1
         for time in self.times.pop(0):
             yield clock_pb2.FollowResponse(time=time, must_confirm=self.must_confirm)
+            if self.connections == self.lost_connection:
+                return
             if self.must_confirm:
                 self.clock_messages.append(await anext(request_iterator))
         self.all_confirmed.set()
@@ -217,3 +223,36 @@ async def test_work_does_not_stop_a_clock_that_needs_no_confirmation(
         async with asyncio.timeout(5):
             await clock.wait_until(1.5)
     following.cancel()
+
+
+async def test_the_arm_confirms_its_work_again_after_a_lost_connection(
+    world: FakeWorld, channel: grpc.aio.Channel
+) -> None:
+    world.times = [[1.0], [1.0, 1.5]]
+    world.must_confirm = True
+    world.lost_connection = 1
+    clock = RunClock()
+    reports = iter([OrderReports(7, 3)])
+    hold = clock.hold()
+    following = asyncio.create_task(
+        follow_clock(channel, "arm-2", clock, lambda: next(reports, None))
+    )
+    async with asyncio.timeout(5):
+        await clock.wait_until(1.0)
+        # The connection ends while the arm works.
+        await asyncio.sleep(0.05)
+        hold.release()
+        await world.all_confirmed.wait()
+    following.cancel()
+
+    join = clock_pb2.FollowRequest(join=clock_pb2.Join(program="arm-2"))
+    assert world.clock_messages == [
+        join,
+        join,
+        clock_pb2.FollowRequest(
+            confirmation=clock_pb2.Confirmation(
+                worked=True, reports=clock_pb2.OrderReports(order=7, count=3)
+            )
+        ),
+        clock_pb2.FollowRequest(confirmation=clock_pb2.Confirmation(worked=False)),
+    ]

@@ -135,6 +135,26 @@ public sealed class SchedulerAppTests : IAsyncDisposable
             run.GetRawText());
     }
 
+    /// <summary>A clock that waits for the scheduler would otherwise stand still without an end.
+    /// </summary>
+    [Fact]
+    public async Task Nothing_holds_the_clock_while_a_device_does_an_order()
+    {
+        _arm.HoldOrders();
+        _ = await StartAsync();
+        Assert.Equal(1, _clock.Holds);
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<OrderReported>();
+
+        // The scheduler publishes the report a moment before it releases the clock.
+        for (int time = 0; time < 100 && _clock.Holds > 0; time++)
+        {
+            await Task.Delay(10, Cancellation);
+        }
+
+        Assert.Equal(0, _clock.Holds);
+    }
+
     [Fact]
     public async Task The_page_gets_an_event_for_each_change()
     {

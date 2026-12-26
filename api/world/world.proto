@@ -101,6 +101,9 @@ message PutPartResponse {}
 message StartProcessRequest {
   // The name of the machine in the factory file. An unknown name gets NOT_FOUND.
   string machine = 1;
+  // The number of the order of the machine. The same number again is no new step, and gets the same
+  // answer.
+  int32 order = 2;
 }
 
 message StartProcessResponse {

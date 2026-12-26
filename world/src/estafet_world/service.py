@@ -134,7 +134,7 @@ class WorldLinkService(world_pb2_grpc.WorldLinkServicer):
         ],
     ) -> world_pb2.StartProcessResponse:
         """Start the next step of the part in a machine."""
-        problem = self._processes.start(request.machine)
+        problem = self._processes.start(request.machine, request.order)
         if isinstance(problem, UnknownName | MachineIsEmpty):
             await _refuse(context, problem)
         return world_pb2.StartProcessResponse(

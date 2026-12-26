@@ -139,6 +139,34 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         Assert.False(answer.Confirmation.Worked);
     }
 
+    [Fact]
+    public async Task The_scheduler_confirms_its_work_again_after_a_lost_connection()
+    {
+        _fake.SentReports = new OrderReports { Order = 7, Count = 0 };
+        IClockHold work = _clock.Hold();
+        await StartServerAsync();
+        while (_clock.Now == TimeSpan.Zero)
+        {
+            await LetTimePassAsync(seconds: 1);
+        }
+
+        _ = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        // The connection ends during the work.
+        _fake.Close();
+        await Task.Delay(100, Cancellation);
+        work.Dispose();
+        while (!_fake.Requests.Reader.TryPeek(out _) && !_running.IsCompleted)
+        {
+            await LetTimePassAsync(seconds: 1);
+        }
+
+        Assert.False(_running.IsCompleted, "The clock ended after a short problem.");
+        FollowRequest join = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        Assert.NotNull(join.Join);
+        FollowRequest answer = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        Assert.True(answer.Confirmation.Worked);
+    }
+
     private async Task AssertClockEndsAsync()
     {
         await LetTimePassAsync(seconds: 500);
@@ -226,6 +254,7 @@ public sealed class SimulatedClockTests : IAsyncDisposable
             IServerStreamWriter<FollowResponse> responseStream,
             ServerCallContext context)
         {
+            Task end = _end.Task;
             _ = await requestStream.MoveNext(context.CancellationToken);
             await Requests.Writer.WriteAsync(requestStream.Current, context.CancellationToken);
             if (Time is double time)
@@ -239,12 +268,17 @@ public sealed class SimulatedClockTests : IAsyncDisposable
                 await responseStream.WriteAsync(response, context.CancellationToken);
             }
 
-            if (SentReports is not null && await requestStream.MoveNext(context.CancellationToken))
+            if (SentReports is not null)
             {
-                await Requests.Writer.WriteAsync(requestStream.Current, context.CancellationToken);
+                Task<bool> answer = requestStream.MoveNext(context.CancellationToken);
+                if (await Task.WhenAny(answer, end) == answer && await answer)
+                {
+                    await Requests.Writer.WriteAsync(
+                        requestStream.Current, context.CancellationToken);
+                }
             }
 
-            await _end.Task;
+            await end;
         }
     }
 }

@@ -31,18 +31,27 @@ export async function followClock(
   warn: (message: string) => void,
 ): Promise<void> {
   const client = createClient(Clock, transport);
+  // After a lost connection, the world asks for the same time again.
+  let worked = false;
   for (;;) {
     const requests = new PassThrough({ objectMode: true });
     const send = (content: RequestContent): void => {
       requests.write({ content });
     };
     send({ case: "join", value: { program } });
+    let isConfirmed = false;
     try {
       for await (const { time, mustConfirm } of client.follow(requests, { signal })) {
+        if (isConfirmed) {
+          // The world continues, so it has the confirmation.
+          worked = false;
+        }
         clock.advanceTo(time);
         if (mustConfirm) {
           await clock.waitUntilIdle();
-          send({ case: "confirmation", value: { worked: clock.takeWorked() } });
+          worked = clock.takeWorked() || worked;
+          send({ case: "confirmation", value: { worked } });
+          isConfirmed = true;
         }
       }
     } catch (error) {
@@ -86,10 +95,10 @@ export class WorldPartPlace implements PartPlace {
     }
   }
 
-  async startStep(): Promise<PlannedStep | Unavailable> {
+  async startStep(order: number): Promise<PlannedStep | Unavailable> {
     try {
       const { extraSeconds, rejected } = await this.#client.startProcess(
-        { machine: this.#place },
+        { machine: this.#place, order },
         { timeoutMs: this.#answerMs },
       );
       return { kind: "step", extraSeconds, result: rejected ? "rejected" : "accepted" };

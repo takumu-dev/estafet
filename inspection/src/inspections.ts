@@ -40,8 +40,11 @@ const stopping: StartResult = {
 export interface PartPlace {
   /** Returns the name of the part that stands in the machine. */
   readPart(): Promise<PartInPlace | Unavailable>;
-  /** Says that the machine starts to work on its part. Returns how the work goes. */
-  startStep(): Promise<PlannedStep | Unavailable>;
+  /**
+   * Says that the machine starts to work on its part. Returns how the work goes. The same order again
+   * gets the same answer.
+   */
+  startStep(order: number): Promise<PlannedStep | Unavailable>;
 }
 
 export type PartInPlace =
@@ -129,7 +132,7 @@ export class Inspections {
       const message = `The part ${request.part} is not in the machine.`;
       return { kind: "refused", reason: "no_part", message };
     }
-    const step = await this.#place.startStep();
+    const step = await this.#place.startStep(request.order);
     if (step.kind === "unavailable") {
       return { kind: "refused", reason: "unavailable", message: step.message };
     }

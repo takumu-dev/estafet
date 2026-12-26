@@ -18,16 +18,22 @@ trap 'rm -f "$log"' EXIT
 
 for file in scenarios/*.yaml; do
   scenario=$(basename "$file" .yaml)
+  code=0
+  expected="The run is done at [0-9.]* seconds"
   case $scenario in
-    rejected-part) expected="The run failed. inspection-1: The part B1 is rejected" ;;
-    *) expected="The run is done" ;;
+    # One step takes 300 seconds more than planned.
+    late-part) expected="The run is done at [3-9][0-9][0-9]\.[0-9]* seconds" ;;
+    rejected-part)
+      code=1
+      expected="The run failed. inspection-1: The part B1 is rejected"
+      ;;
   esac
   result=0
   # Port 0 is a free port of the computer.
   ./start.sh "$scenario" --fast --stop-at-end --port 0 >"$log" 2>&1 || result=$?
-  if ! grep -q "$expected" "$log"; then
+  if [ "$result" -ne "$code" ] || ! grep -q "$expected" "$log"; then
     tail -n 50 "$log" >&2
-    fail "$scenario ended with the code $result, and not with: $expected"
+    fail "$scenario ended with the code $result, and not with the code $code and: $expected"
     continue
   fi
   end=$(sed -n 's/.*"message":"\(The run .*\)"}.*/\1/p' "$log")

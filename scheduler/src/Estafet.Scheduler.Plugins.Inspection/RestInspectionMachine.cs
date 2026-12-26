@@ -35,12 +35,16 @@ internal sealed class RestInspectionMachine(
     public Task WaitUntilReadyAsync(CancellationToken cancellationToken) =>
         connections.WaitUntilAnswerAsync(AnswersAsync, cancellationToken);
 
-    public Task<OrderReport> ProcessAsync(
-        ProcessOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
-        connections.FollowAsync(
-            (receive, cancellation) => ConnectAsync(order, receive, cancellation),
+    public async Task<OrderReport> ProcessAsync(
+        ProcessOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken)
+    {
+        // The clock stands still until the answer to each question, also after a lost connection.
+        using IClockHold hold = clock.Hold();
+        return await connections.FollowAsync(
+            (receive, cancellation) => ConnectAsync(order, hold, receive, cancellation),
             onReport,
             cancellationToken);
+    }
 
     private static Uri OrderAddress(int number) => new($"inspections/{number}", UriKind.Relative);
 
@@ -60,9 +64,11 @@ internal sealed class RestInspectionMachine(
     }
 
     private async Task<ConnectionEnd> ConnectAsync(
-        ProcessOrder order, Action<OrderReport> receive, CancellationToken cancellationToken)
+        ProcessOrder order,
+        IClockHold hold,
+        Action<OrderReport> receive,
+        CancellationToken cancellationToken)
     {
-        using IClockHold hold = clock.Hold();
         try
         {
             using HttpResponseMessage start = await http.PostAsJsonAsync(
@@ -78,13 +84,6 @@ internal sealed class RestInspectionMachine(
                 using HttpResponseMessage next =
                     await http.GetAsync(OrderAddress(order.Number), cancellationToken);
                 answer = await ReadAsync(next, cancellationToken);
-            }
-
-            if (answer is ConnectionEnd.Ended(OrderReport last))
-            {
-                // The scheduler gets the last state before the end of the hold, so that the next step
-                // can start at the same time of the run.
-                receive(last);
             }
 
             return answer;

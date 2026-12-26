@@ -52,9 +52,12 @@ public sealed class SimulatedClock : IRunningClock
         using GrpcChannel channel = GrpcConnection.Open(_address);
         Clock.ClockClient client = new(channel);
         long lastTimeAt = _realTime.GetTimestamp();
+        // After a lost connection, the world asks for the same time again.
+        bool worked = false;
         while (true)
         {
             string reason = "The clock closed the connection.";
+            bool isConfirmed = false;
             using CancellationTokenSource silence = new(ConnectionKeeper.Limit, _realTime);
             using var either =
                 CancellationTokenSource.CreateLinkedTokenSource(silence.Token, cancellationToken);
@@ -67,13 +70,20 @@ public sealed class SimulatedClock : IRunningClock
                 await foreach (
                     FollowResponse response in call.ResponseStream.ReadAllAsync(either.Token))
                 {
+                    // When the world continues, it has the confirmation.
+                    worked &= !isConfirmed;
                     _clock.AdvanceTo(TimeSpan.FromSeconds(response.Time));
                     if (response.MustConfirm)
                     {
                         // Now the world waits for the scheduler, for example for a new plan.
                         silence.CancelAfter(Timeout.InfiniteTimeSpan);
-                        FollowRequest answer = await ConfirmAsync(response.Reports, either.Token);
+                        worked |= await WaitUntilIdleAsync(response.Reports, either.Token);
+                        FollowRequest answer = new()
+                        {
+                            Confirmation = new Confirmation { Worked = worked },
+                        };
                         await call.RequestStream.WriteAsync(answer, either.Token);
+                        isConfirmed = true;
                     }
 
                     lastTimeAt = _realTime.GetTimestamp();
@@ -95,15 +105,13 @@ public sealed class SimulatedClock : IRunningClock
         }
     }
 
-    /// <summary>Waits until all work for the present time is complete.</summary>
-    private async Task<FollowRequest> ConfirmAsync(
-        IEnumerable<OrderReports> reports, CancellationToken cancellationToken)
-    {
-        bool worked = await _clock.WaitUntilIdleAsync(
+    /// <summary>Waits until all work for the present time is complete. Returns true if there was
+    /// work.</summary>
+    private Task<bool> WaitUntilIdleAsync(
+        IEnumerable<OrderReports> reports, CancellationToken cancellationToken) =>
+        _clock.WaitUntilIdleAsync(
             [.. reports.Select(sent => KeyValuePair.Create(sent.Order, sent.Count))],
             cancellationToken);
-        return new FollowRequest { Confirmation = new Confirmation { Worked = worked } };
-    }
 
     private static Checked<IRunningClock> Open(IConfiguration settings, TimeProvider realTime) =>
         WebAddress.Read(settings[_addressSetting] ?? _standardAddress) switch
