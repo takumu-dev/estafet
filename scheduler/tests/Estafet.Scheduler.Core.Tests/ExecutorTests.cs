@@ -16,7 +16,7 @@ public sealed class ExecutorTests : IAsyncDisposable
     private readonly FakeDevice _otherMachine;
     private readonly DeviceSet _devices;
     private readonly Executor _executor;
-    private WatchedClock _runningClock = null!;
+    private readonly WatchedClock _runningClock;
 
     public ExecutorTests()
     {
@@ -26,7 +26,8 @@ public sealed class ExecutorTests : IAsyncDisposable
         _devices = new DeviceSet(
             new Dictionary<string, IArm> { ["arm"] = _arm },
             new Dictionary<string, IMachine> { ["machine"] = _machine, ["other"] = _otherMachine });
-        _executor = NewExecutor(_devices);
+        _runningClock = new WatchedClock(_clock);
+        _executor = NewExecutor(_devices, _runningClock);
     }
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -70,7 +71,7 @@ public sealed class ExecutorTests : IAsyncDisposable
     public async Task The_times_of_a_device_with_a_different_clock_do_not_get_into_the_run()
     {
         _arm.ClockStart = TimeSpan.FromHours(1);
-        Executor executor = NewExecutor(_devices, devicesUseClock: false);
+        Executor executor = NewExecutor(_devices, new WatchedClock(_clock, devicesUseIt: false));
 
         _ = await executor.ExecuteAsync(
             PlanOf(Move(1, "B1", "rack", "machine")), Cancellation, Cancellation);
@@ -107,7 +108,7 @@ public sealed class ExecutorTests : IAsyncDisposable
         await using DeviceSet devices = new(
             new Dictionary<string, IArm> { ["arm"] = _arm, ["arm-b"] = secondArm },
             new Dictionary<string, IMachine>());
-        Executor executor = NewExecutor(devices);
+        Executor executor = NewExecutor(devices, _runningClock);
         _arm.HoldOrders();
 
         Task<RunEnded> execution = executor.ExecuteAsync(
@@ -236,9 +237,9 @@ public sealed class ExecutorTests : IAsyncDisposable
     private static ProcessStep Process(int number, string part) =>
         new(number, part, "machine", default, default, 1);
 
-    private Executor NewExecutor(DeviceSet devices, bool devicesUseClock = true) => new(
+    private Executor NewExecutor(DeviceSet devices, WatchedClock clock) => new(
         devices,
-        _runningClock = new WatchedClock(_clock, devicesUseClock),
+        clock,
         Example.OrderNumbers(),
         new RunEventPublisher([_recorder]));
 

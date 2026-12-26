@@ -16,6 +16,7 @@
       "model": "T6",
       "address": "http://arm-2:50051",
       "settings": {},
+      "accepted_types": ["B"],
       "x": 4.0,
       "y": 0.0
     }
@@ -29,7 +30,8 @@
       "vendor": "Okulavo",
       "model": "S2",
       "address": "http://inspection-1:8080",
-      "settings": { "ask_interval": 1 }
+      "settings": { "ask_interval": 1 },
+      "accepted_types": ["B"]
     }
   ],
   "places": [

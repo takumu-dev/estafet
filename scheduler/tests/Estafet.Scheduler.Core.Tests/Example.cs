@@ -31,7 +31,7 @@ internal static class Example
         Arms:
         [
             new Arm(
-                "arm-2", "inspection", "test-arm", "Acme", "Arm 1", "http://arm-2", NoSettings),
+                "arm-2", "inspection", "test-arm", "Acme", "Arm 1", "http://arm-2", NoSettings, ["B"]),
         ],
         Machines:
         [
@@ -43,7 +43,8 @@ internal static class Example
                 "Acme",
                 "Eye 1",
                 "http://inspection-1",
-                NoSettings),
+                NoSettings,
+                ["B"]),
         ],
         Places:
         [

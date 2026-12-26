@@ -25,6 +25,39 @@ class PlannedTimes:
     arm_move: float
 
 
+@dataclass(frozen=True, slots=True)
+class TypeEntry:
+    """The shape and the material of a part type."""
+
+    shape: Shape
+    size: tuple[float, float, float]
+    material: Material
+    mass: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AcceptsEntry:
+    """Which parts a device can do. A limit that is None does not exist."""
+
+    shapes: tuple[Shape, ...] | None = None
+    materials: tuple[Material, ...] | None = None
+    max_width: float | None = None
+    max_mass: float | None = None
+
+    def refusal(self, kind: TypeEntry) -> str | None:
+        """Return why the device cannot do parts of a type, or None if it can."""
+        width = kind.size[1]
+        if self.shapes is not None and kind.shape not in self.shapes:
+            return f"it does not accept the shape {kind.shape}"
+        if self.materials is not None and kind.material not in self.materials:
+            return f"it does not accept the material {kind.material}"
+        if self.max_width is not None and width > self.max_width:
+            return f"the width {width:g} m is more than {self.max_width:g} m"
+        if self.max_mass is not None and kind.mass > self.max_mass:
+            return f"the mass {kind.mass:g} kg is more than {self.max_mass:g} kg"
+        return None
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DeviceEntry:
     """What all devices have in the factory file. The scheduler checks the plugin data."""
@@ -36,6 +69,7 @@ class DeviceEntry:
     model: str
     address: str
     settings: dict[str, object] = field(default_factory=dict)
+    accepts: AcceptsEntry = field(default_factory=AcceptsEntry)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -88,16 +122,6 @@ class RouteEntry:
     start: WaitingType
     steps: tuple[str, ...]
     end: WaitingType
-
-
-@dataclass(frozen=True, slots=True)
-class TypeEntry:
-    """The shape and the material of a part type."""
-
-    shape: Shape
-    size: tuple[float, float, float]
-    material: Material
-    mass: float
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

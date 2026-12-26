@@ -7,7 +7,9 @@ from typing import Protocol
 
 from estafet_common import RunClock
 from estafet_common.arm_kinematics import (
+    GRIP_HEIGHT,
     REST_JOINTS,
+    TRAVEL_HEIGHT,
     HandPose,
     Joints,
     OutOfReach,
@@ -30,13 +32,8 @@ _VERTICAL_SPEED = 0.6
 _MIN_DURATION = 0.3
 # The highest speed of a smooth movement is this much more than its average speed.
 _PEAK_TO_AVERAGE = 1.875
-# The point between the fingers is this high above the surface when the fingers close. The ends of
-# the fingers are then 5 mm above the surface, and also a flat plate is between them.
-_GRIP_HEIGHT = 0.055
 # The part falls the last 3 mm, so that the arm does not push it into the surface.
 _RELEASE_HEIGHT = 0.058
-# A part in the hand must go over the parts in the other places.
-_TRAVEL_HEIGHT = 0.25
 # How far a part can be from the center of its place, and from the correct point in the hand.
 _PLACE_TOLERANCE = 0.05
 _HOLD_TOLERANCE = 0.03
@@ -115,7 +112,7 @@ class Mover:
         failure = (
             await self._open()
             or await self._go_above(pose, origin)
-            or await self._lower(pose, origin, _GRIP_HEIGHT)
+            or await self._lower(pose, origin, GRIP_HEIGHT)
             or await self._close()
             or await self._lift(pose, origin)
         )
@@ -166,14 +163,14 @@ class Mover:
         bottom = pose.z - pose.height / 2
         return (
             math.dist((pose.x, pose.y), (self._hand.x, self._hand.y)) <= _HOLD_TOLERANCE
-            and abs(self._hand.z - _GRIP_HEIGHT - bottom) <= _HOLD_TOLERANCE
+            and abs(self._hand.z - GRIP_HEIGHT - bottom) <= _HOLD_TOLERANCE
         )
 
     async def _go_above(self, point: PartPose | Place, place: Place) -> MoveFailure | None:
-        return await self._go_to(point, place.z + _TRAVEL_HEIGHT, _TRAVEL_SPEED)
+        return await self._go_to(point, place.z + TRAVEL_HEIGHT, _TRAVEL_SPEED)
 
     async def _lift(self, point: PartPose | Place, place: Place) -> MoveFailure | None:
-        return await self._go_to(point, place.z + _TRAVEL_HEIGHT, _VERTICAL_SPEED)
+        return await self._go_to(point, place.z + TRAVEL_HEIGHT, _VERTICAL_SPEED)
 
     async def _lower(
         self, point: PartPose | Place, place: Place, height: float

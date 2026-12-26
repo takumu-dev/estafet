@@ -18,6 +18,7 @@ public sealed class RunFileReaderTests
             ("arm-2", "inspection", "arm-grpc", "Ostrimek", "T6", "http://arm-2:50051", "{}"),
             (arm.Name, arm.Area, arm.Plugin, arm.Vendor, arm.Model, arm.Address,
                 arm.Settings.GetRawText()));
+        Assert.Equal(["B"], arm.AcceptedTypes);
         Machine machine = Assert.Single(run.Machines);
         Assert.Equal(("inspection-1", "inspection"), (machine.Name, machine.Type));
         Assert.Equal(1, machine.Settings.GetProperty("ask_interval").GetInt32());

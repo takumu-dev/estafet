@@ -22,6 +22,7 @@ ARM = Arm(
     model="T6",
     address="http://arm-2:50051",
     settings={},
+    accepted_types=("B",),
     x=4.0,
     y=0.0,
 )

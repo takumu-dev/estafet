@@ -1,14 +1,15 @@
 """Combines a factory and a scenario into the data of one run."""
 
 import math
-from collections import Counter
 from dataclasses import dataclass
 
 from estafet_common.run_file import Arm, Machine, Part, Place, Program, RunFile, Step
 
+from estafet_launcher.checks import find_problems
 from estafet_launcher.input_files import (
     AreaEntry,
     ArmEntry,
+    DeviceEntry,
     Factory,
     FileProblems,
     MachineEntry,
@@ -20,13 +21,6 @@ from estafet_launcher.input_files import (
 SURFACE_HEIGHT = 0.45
 # The distance between the centers of two places in a row. The open fingers need this space.
 PLACE_DISTANCE = 0.15
-# The Compose file and the 3D world use these names for other things.
-_RESERVED_NAMES = {"floor", "scheduler", "window", "world", "world-clock", "world-link"}
-
-# The start command builds these programs. Each one simulates the devices for one plugin of the
-# scheduler, and has the name of this plugin.
-_SIMULATED_ARMS = {"arm-grpc"}
-_SIMULATED_MACHINES = {"inspection"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +69,13 @@ def _places(name: str, area: AreaEntry) -> list[Place]:
     return places
 
 
-def _arm(area: str, entry: ArmEntry) -> Arm:
+def _accepted_types(entry: DeviceEntry, scenario: Scenario) -> tuple[str, ...]:
+    return tuple(
+        name for name, kind in scenario.types.items() if entry.accepts.refusal(kind) is None
+    )
+
+
+def _arm(area: str, entry: ArmEntry, scenario: Scenario) -> Arm:
     return Arm(
         name=entry.name,
         area=area,
@@ -84,12 +84,13 @@ def _arm(area: str, entry: ArmEntry) -> Arm:
         model=entry.model,
         address=entry.address,
         settings=entry.settings,
+        accepted_types=_accepted_types(entry, scenario),
         x=entry.position[0],
         y=entry.position[1],
     )
 
 
-def _machine(area: str, entry: MachineEntry) -> Machine:
+def _machine(area: str, entry: MachineEntry, scenario: Scenario) -> Machine:
     return Machine(
         name=entry.name,
         area=area,
@@ -98,6 +99,7 @@ def _machine(area: str, entry: MachineEntry) -> Machine:
         model=entry.model,
         address=entry.address,
         settings=entry.settings,
+        accepted_types=_accepted_types(entry, scenario),
         type=entry.type,
     )
 
@@ -142,41 +144,6 @@ def _parts(scenario: Scenario, places: list[Place]) -> list[Part] | FileProblems
     return parts
 
 
-def _problems(factory: Factory, scenario: Scenario, run: RunFile) -> list[str]:
-    names = Counter(
-        [arm.name for arm in run.arms]
-        + [place.name for place in run.places]
-        + [part.name for part in run.parts]
-        # Each row of places is one object in the 3D world.
-        + [row.name for area in factory.areas.values() for row in area.places]
-    )
-    problems = [f"The name {name} is not unique." for name, count in names.items() if count > 1]
-    problems += [f"The name {name} is reserved." for name in sorted(_RESERVED_NAMES & set(names))]
-    problems += [
-        f"{device.name}: The start command has no simulated {kind} for the plugin {device.plugin}."
-        for kind, devices, known in (
-            ("arm", run.arms, _SIMULATED_ARMS),
-            ("machine", run.machines, _SIMULATED_MACHINES),
-        )
-        for device in devices
-        if device.plugin not in known
-    ]
-    programs = {(program.machine_type, program.number) for program in run.programs}
-    machine_types = {machine.type for machine in run.machines}
-    for step in sorted(
-        {step for part in run.parts for step in part.steps},
-        key=lambda step: (step.machine_type, step.program),
-    ):
-        if (step.machine_type, step.program) not in programs:
-            problems.append(
-                f"The scenario {scenario.name} has no time for the program "
-                f"{step.machine_type}/{step.program}."
-            )
-        if step.machine_type not in machine_types:
-            problems.append(f"The factory {factory.name} has no {step.machine_type} machine.")
-    return problems
-
-
 def combine(label: RunLabel, factory: Factory, scenario: Scenario) -> RunFile | FileProblems:
     """Return the data of the run, or the reasons why the two files do not fit together."""
     places = [place for name, area in factory.areas.items() for place in _places(name, area)]
@@ -192,9 +159,9 @@ def combine(label: RunLabel, factory: Factory, scenario: Scenario) -> RunFile | 
         factory=factory.name,
         scenario=scenario.name,
         planned_arm_move=factory.planned_times.arm_move,
-        arms=tuple(_arm(name, area.arm) for name, area in factory.areas.items()),
+        arms=tuple(_arm(name, area.arm, scenario) for name, area in factory.areas.items()),
         machines=tuple(
-            _machine(name, machine)
+            _machine(name, machine, scenario)
             for name, area in factory.areas.items()
             for machine in area.machines
         ),
@@ -206,5 +173,5 @@ def combine(label: RunLabel, factory: Factory, scenario: Scenario) -> RunFile | 
         ),
         parts=tuple(parts),
     )
-    problems = _problems(factory, scenario, run)
+    problems = find_problems(factory, scenario, run)
     return FileProblems(tuple(problems)) if problems else run

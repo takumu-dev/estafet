@@ -51,7 +51,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "area", "plugin", "vendor", "model", "address", "settings", "x", "y"],
+        "required": ["name", "area", "plugin", "vendor", "model", "address", "settings", "accepted_types", "x", "y"],
         "properties": {
           "name": { "type": "string" },
           "area": { "type": "string" },
@@ -66,6 +66,11 @@
             "description": "The settings of the plugin. The object is empty when the factory file has none.",
             "type": "object"
           },
+          "accepted_types": {
+            "description": "The part types that the device can do. The factory file says which shapes, materials, widths and masses it accepts.",
+            "type": "array",
+            "items": { "type": "string" }
+          },
           "x": { "type": "number" },
           "y": { "type": "number" }
         }
@@ -76,7 +81,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "area", "type", "plugin", "vendor", "model", "address", "settings"],
+        "required": ["name", "area", "type", "plugin", "vendor", "model", "address", "settings", "accepted_types"],
         "properties": {
           "name": { "type": "string" },
           "area": { "type": "string" },
@@ -91,6 +96,11 @@
           "settings": {
             "description": "The settings of the plugin. The object is empty when the factory file has none.",
             "type": "object"
+          },
+          "accepted_types": {
+            "description": "The part types that the device can do. The factory file says which shapes, materials, widths and masses it accepts.",
+            "type": "array",
+            "items": { "type": "string" }
           }
         }
       }

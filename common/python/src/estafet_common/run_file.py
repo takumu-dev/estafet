@@ -26,6 +26,8 @@ class Device:
     model: str
     address: str
     settings: dict[str, object]
+    # The part types that the device can do.
+    accepted_types: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
