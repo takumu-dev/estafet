@@ -72,6 +72,8 @@ test("the machine does not wait forever for the world program", async () => {
 
 test("the clock follows the time of the run until the program stops", async () => {
   const clock = new RunClock();
+  // This clock needs no confirmation, so the work does not stop it.
+  clock.hold();
   const stop = new AbortController();
   const transport = createRouterTransport(({ service }) => {
     service(Clock, {

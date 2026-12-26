@@ -78,6 +78,8 @@ async def test_the_clock_is_idle_when_all_work_ended() -> None:
     idle = asyncio.create_task(clock.wait_until_idle())
 
     hold.release()
+    # A second release does not end the work of a different one.
+    hold.release()
     await let_others_run()
     assert not idle.done()
 

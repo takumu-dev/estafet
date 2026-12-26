@@ -75,7 +75,8 @@ async def test_a_move_takes_exactly_the_planned_time(
     assert places.parts == {"waiting-1": "B1"}
 
     await _run_until_idle(clock, 17.5)
-    states = [report.state async for report in reports]
+    async with asyncio.timeout(5):
+        states = [report.state async for report in reports]
     last = orders.report(1)
     assert last is not None
     assert (last.accepted_at, last.ended_at) == (0.5, 17.5)

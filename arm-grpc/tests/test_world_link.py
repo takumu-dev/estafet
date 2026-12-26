@@ -205,3 +205,15 @@ async def test_the_places_of_the_calculated_world_can_be_read_and_changed(
         "The world program did not do a request: The place is full."
     )
     assert world.requests[0] == world_pb2.PutPartRequest(part="B1", place="inspection-1")
+
+
+async def test_work_does_not_stop_a_clock_that_needs_no_confirmation(
+    world: FakeWorld, channel: grpc.aio.Channel
+) -> None:
+    world.times = [[1.0, 1.5]]
+    clock = RunClock()
+    with clock.hold():
+        following = asyncio.create_task(follow_clock(channel, "arm-2", clock, lambda: None))
+        async with asyncio.timeout(5):
+            await clock.wait_until(1.5)
+    following.cancel()

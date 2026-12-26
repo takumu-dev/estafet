@@ -300,6 +300,36 @@ def test_a_part_type_that_the_run_does_not_have_can_be_too_heavy(root: Path) -> 
     assert _run(root).machines[0].accepted_types == ("A", "B", "C")
 
 
+def test_a_part_can_have_exactly_the_maximum_width_and_mass(root: Path) -> None:
+    _change(
+        root / "factories/standard.yaml",
+        "max_width: 0.08, max_mass: 1.0",
+        "max_width: 0.05, max_mass: 0.6",
+    )
+
+    assert _launch(root) == 0
+
+
+def test_an_arm_must_reach_only_the_places_of_its_area(root: Path) -> None:
+    second = """
+  washing:
+    arm:
+      name: arm-1
+      vendor: Ostrimek
+      model: T6
+      plugin: arm-grpc
+      address: http://arm-1:50051
+      position: [8.0, 5.0]
+    machines: []
+    places:
+      - { name: storage, type: waiting, count: 6, position: [8.0, 5.55] }
+"""
+    with (root / "factories/standard.yaml").open("a", encoding="utf-8") as factory:
+        factory.write(second)
+
+    assert _launch(root) == 0
+
+
 def test_one_machine_that_accepts_the_part_is_sufficient(root: Path) -> None:
     second = """      - name: inspection-2
         type: inspection
@@ -322,12 +352,13 @@ def test_one_machine_that_accepts_the_part_is_sufficient(root: Path) -> None:
 @pytest.mark.parametrize(
     ("position", "touches"),
     [
-        # The front side of the machine is 0.05 m behind the end of the rack.
         ("[4.7, 0.0]", False),
         ("[4.64, 0.2]", True),
-        # The corner of the rack is 0.05 m beside the machine, and then 0.02 m in it.
+        # The machine has a turn, so its corners are nearer to the rack than its sides.
         ("[4.55, 0.1]\n        turn: 315", False),
         ("[4.55, 0.2]\n        turn: 315", True),
+        # A corner of the machine points to the long side of the rack, and does not touch it.
+        ("[3.45, 0.0]\n        turn: 290", False),
     ],
 )
 def test_two_objects_that_touch_stop_the_start(
@@ -342,6 +373,16 @@ def test_two_objects_that_touch_stop_the_start(
 
     problem = "The objects inspection-1 and waiting touch each other."
     assert (problem in capsys.readouterr().err) == touches
+
+
+def test_a_machine_that_touches_the_arm_stops_the_start(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _change(root / "factories/standard.yaml", "[4.7, 0.0]", "[4.25, 0.0]")
+
+    assert _launch(root) == 1
+
+    assert "The objects arm-2 and inspection-1 touch each other." in capsys.readouterr().err
 
 
 def test_a_place_that_the_arm_cannot_reach_stops_the_start(
@@ -412,9 +453,32 @@ def test_a_problem_that_does_not_fit_to_the_run_stops_the_start(
     assert not (root / "run").exists()
 
 
+def test_only_an_inspection_can_reject_a_part(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _change(root / "factories/standard.yaml", "type: inspection", "type: washing")
+    scenario = root / "scenarios/three-shapes.yaml"
+    _change(scenario, "inspection", "washing")
+    _add_problems(root, "[{ part: A1, step: 1, inspection: rejected }]")
+
+    assert _launch(root, "three-shapes") == 1
+
+    assert capsys.readouterr().err == "The step 1 of the part A1 is not an inspection.\n"
+
+
+def test_the_order_numbers_of_all_runs_are_in_one_file(root: Path) -> None:
+    assert _launch(root) == 0
+
+    scheduler = _compose(root)["services"]["scheduler"]
+    folder = Path(scheduler["environment"]["OrderNumbers"]).parent
+    # The folder with the history is different for each run.
+    assert f"${{ESTAFET_NUMBERS:?}}:{folder}" in scheduler["volumes"]
+
+
 def test_a_fast_run_has_the_same_data_and_no_3d_world(root: Path) -> None:
     assert _launch(root, "three-shapes") == 0
     slow = _run(root)
+    assert _compose(root)["services"]["arm-2"]["command"] == ["arm-2"]
     shutil.rmtree(root / "run")
 
     assert _launch(root, "three-shapes", "--fast") == 0

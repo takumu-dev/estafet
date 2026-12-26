@@ -78,6 +78,16 @@ async def test_a_part_is_in_one_place_only(
     assert await _part_in(link, "waiting-1") == ""
 
 
+async def test_a_part_can_go_back_and_leaves_no_copy(
+    link: world_pb2_grpc.WorldLinkAsyncStub, moves: world_pb2_grpc.CalculatedMovesAsyncStub
+) -> None:
+    for place in ("inspection-1", "waiting-2", "waiting-2"):
+        await _put(moves, "B1", place)
+
+    parts = [await _part_in(link, place) for place in ("waiting-1", "inspection-1", "waiting-2")]
+    assert parts == ["", "", "B1"]
+
+
 async def test_unknown_names_are_not_found(
     link: world_pb2_grpc.WorldLinkAsyncStub, moves: world_pb2_grpc.CalculatedMovesAsyncStub
 ) -> None:

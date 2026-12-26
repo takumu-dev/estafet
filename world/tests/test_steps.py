@@ -22,7 +22,8 @@ class Program:
     confirmed: list[float] = field(default_factory=list)
 
     async def next(self) -> clock_pb2.FollowResponse:
-        response = await self.call.read()
+        async with asyncio.timeout(5):
+            response = await self.call.read()
         assert isinstance(response, clock_pb2.FollowResponse), await self.call.details()
         assert response.must_confirm
         return response
@@ -46,36 +47,53 @@ class Program:
         await self.call.write(clock_pb2.FollowRequest(confirmation=message))
 
 
+@dataclass
+class RealTime:
+    """The time of the computer. Only the test moves it."""
+
+    seconds: float = 0.0
+
+    def read(self) -> float:
+        return self.seconds
+
+
 class World:
     """The clock with two devices, and the connections of the programs."""
 
-    def __init__(self, stub: clock_pb2_grpc.ClockAsyncStub, clock: SteppedClock) -> None:
+    def __init__(
+        self, stub: clock_pb2_grpc.ClockAsyncStub, clock: SteppedClock, real_time: RealTime
+    ) -> None:
         self.clock = clock
+        self.real_time = real_time
         self._stub = stub
 
     async def join(self, name: str) -> Program:
+        return await self.send(clock_pb2.FollowRequest(join=clock_pb2.Join(program=name)))
+
+    async def send(self, first: clock_pb2.FollowRequest) -> Program:
         call = self._stub.Follow()
-        await call.write(clock_pb2.FollowRequest(join=clock_pb2.Join(program=name)))
+        await call.write(first)
         return Program(call)
 
 
 @asynccontextmanager
 async def _world(*devices: str) -> AsyncIterator[World]:
-    clock = SteppedClock(devices)
+    real_time = RealTime()
+    clock = SteppedClock(devices, real_time.read)
     server = grpc.aio.server()
     clock_pb2_grpc.add_ClockServicer_to_server(SteppedClockService(clock), server)
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
     running = asyncio.create_task(clock.run())
     async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
-        yield World(clock_pb2_grpc.ClockStub(channel), clock)
+        yield World(clock_pb2_grpc.ClockStub(channel), clock, real_time)
     running.cancel()
     await server.stop(None)
 
 
 @pytest.fixture
 async def world() -> AsyncIterator[World]:
-    async with _world("arm-2", "inspection-1") as world, asyncio.timeout(10):
+    async with _world("arm-2", "inspection-1") as world:
         yield world
 
 
@@ -185,22 +203,32 @@ async def test_a_program_that_is_not_in_the_run_is_refused(world: World) -> None
     assert await program.call.code() is grpc.StatusCode.NOT_FOUND
 
 
-async def test_the_first_message_must_have_the_name(world: World) -> None:
-    program = Program((await world.join("arm-2")).call)
-    program.call.cancel()
-    call = world._stub.Follow()  # noqa: SLF001 - this call has no name
-    await call.write(clock_pb2.FollowRequest(confirmation=clock_pb2.Confirmation()))
+@pytest.mark.parametrize(
+    "message",
+    [
+        clock_pb2.FollowRequest(confirmation=clock_pb2.Confirmation()),
+        clock_pb2.FollowRequest(),
+    ],
+)
+async def test_the_first_message_must_have_the_name(
+    world: World, message: clock_pb2.FollowRequest
+) -> None:
+    program = await world.send(message)
 
-    assert await call.code() is grpc.StatusCode.INVALID_ARGUMENT
+    assert await program.call.code() is grpc.StatusCode.INVALID_ARGUMENT
 
 
-async def test_the_clock_counts_its_steps_and_their_real_time(world: World) -> None:
+async def test_the_average_step_does_not_include_the_start_of_the_programs(world: World) -> None:
     programs = [await world.join(name) for name in ("arm-2", "inspection-1", "scheduler")]
-    for _ in range(4):
+    assert world.clock.average_step == 0
+    # The first step waits 100 seconds for the programs. The next ones need 2, 3 and 7 seconds.
+    for seconds in (100, 2, 3, 7):
         for program in programs:
             await program.next()
+            if program is programs[0]:
+                world.real_time.seconds += seconds
             await program.confirm()
     await programs[0].next()
 
     assert world.clock.steps == 4
-    assert 0 < world.clock.average_step < 1
+    assert world.clock.average_step == 4

@@ -68,6 +68,21 @@ test("the clock is idle while its work waits, and not before the work ends after
   await working;
 });
 
+test("work does not wait for a time that is there", async () => {
+  const clock = new RunClock();
+  clock.advanceTo(2);
+
+  await clock.hold().waitUntil(2);
+
+  // The work still holds the clock.
+  let isIdle = false;
+  void clock.waitUntilIdle().then(() => {
+    isIdle = true;
+  });
+  await new Promise(setImmediate);
+  expect(isIdle).toBe(false);
+});
+
 test("the clock knows if there was work since the last question", async () => {
   const clock = new RunClock();
   expect(clock.takeWorked()).toBe(false);

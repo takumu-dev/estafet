@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 
 # How far the clock moves in one step, in seconds.
@@ -69,8 +69,14 @@ class Follower:
 class SteppedClock:
     """Moves the time of the run when no program has more work for the present time."""
 
-    def __init__(self, devices: Collection[str]) -> None:
-        """Wait for the scheduler and for the devices with these names."""
+    def __init__(
+        self, devices: Collection[str], real_time: Callable[[], float] = time.monotonic
+    ) -> None:
+        """Wait for the scheduler and for the devices with these names.
+
+        `real_time` gives the seconds of the computer. It only measures the steps.
+        """
+        self._read_real_time = real_time
         self._devices = {name: Follower() for name in devices}
         self._scheduler = Follower()
         self._now = STEP
@@ -102,10 +108,10 @@ class SteppedClock:
     async def run(self) -> None:
         """Move the clock without an end."""
         while True:
-            start = time.monotonic()
+            start = self._read_real_time()
             await self._settle()
             if self._steps:
-                self._real_time += time.monotonic() - start
+                self._real_time += self._read_real_time() - start
             self._steps += 1
             self._now += STEP
 

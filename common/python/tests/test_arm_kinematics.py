@@ -1,7 +1,13 @@
 import math
 
 import pytest
-from estafet_common.arm_kinematics import HandPose, OutOfReach, hand_pose, joints_for
+from estafet_common.arm_kinematics import (
+    HandPose,
+    OutOfReach,
+    hand_pose,
+    joints_for,
+    reaches,
+)
 
 
 @pytest.mark.parametrize("x", [-0.6, 0.3, 0.7])
@@ -37,3 +43,19 @@ def test_the_roll_joint_never_turns_more_than_a_quarter() -> None:
 
 def test_a_point_that_is_too_far_is_out_of_reach() -> None:
     assert joints_for(HandPose(0.9, 0.0, 0.5, 0.0)) == OutOfReach(0.9, 0.0, 0.5)
+
+
+@pytest.mark.parametrize(
+    ("x", "surface", "is_in_reach"),
+    [
+        (0.7, 0.45, True),
+        # The arm can take the part, but not lift it above the other parts.
+        (0.82, 0.45, False),
+        # The arm can go above the place, but not down to the part.
+        (0.8, 0.0, False),
+    ],
+)
+def test_a_place_is_in_reach_when_the_arm_can_take_a_part_and_lift_it(
+    x: float, surface: float, *, is_in_reach: bool
+) -> None:
+    assert reaches(x, 0.0, surface) == is_in_reach
