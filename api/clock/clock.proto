@@ -1,6 +1,7 @@
 syntax = "proto3";
 
-// The clock of the run. The world program sends it to all programs, and also to the scheduler.
+// The clock of a simulated run. The world program sends it to all device programs, and also to the
+// scheduler when the scheduler uses the simulated clock.
 package estafet.clock.v1;
 
 option csharp_namespace = "Estafet.Api.Clock.V1";

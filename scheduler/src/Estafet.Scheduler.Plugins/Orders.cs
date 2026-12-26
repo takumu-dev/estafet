@@ -40,7 +40,11 @@ public enum PartResult
     Rejected,
 }
 
-/// <summary>The state of an order at one time. All times are times of the clock of the run.</summary>
+/// <summary>
+/// The state of an order at one time. All times are times of the clock of the run. A device with a
+/// different clock has no such times: leave them empty, and the scheduler uses the time when it got
+/// the report.
+/// </summary>
 /// <param name="State">The state in the words that are the same for all devices.</param>
 /// <param name="AcceptedAt">When the device accepted the order. A refused order has no time.</param>
 /// <param name="EndedAt">When the order became done or failed.</param>

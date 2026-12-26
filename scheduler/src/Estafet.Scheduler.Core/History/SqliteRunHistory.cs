@@ -19,6 +19,7 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
           seed INTEGER NOT NULL,
           factory TEXT NOT NULL,
           scenario TEXT NOT NULL,
+          clock TEXT NOT NULL,
           factory_file TEXT NOT NULL,
           scenario_file TEXT NOT NULL,
           state TEXT NOT NULL,
@@ -70,7 +71,10 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
     private int _plan;
 
     /// <summary>Makes a new file with the name of the run.</summary>
-    public SqliteRunHistory(string folder, RunFile run)
+    /// <param name="folder">The folder for the file.</param>
+    /// <param name="run">The run.</param>
+    /// <param name="clock">The name of the clock that the run uses.</param>
+    public SqliteRunHistory(string folder, RunFile run, string clock)
     {
         _ = Directory.CreateDirectory(folder);
         SqliteConnectionStringBuilder address = new()
@@ -84,15 +88,17 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
         Write(
             """
             INSERT INTO run
-              (name, version, seed, factory, scenario, factory_file, scenario_file, state)
+              (name, version, seed, factory, scenario, clock, factory_file, scenario_file, state)
             VALUES
-              ($name, $version, $seed, $factory, $scenario, $factory_file, $scenario_file, 'waiting')
+              ($name, $version, $seed, $factory, $scenario, $clock, $factory_file, $scenario_file,
+              'waiting')
             """,
             ("$name", run.Run),
             ("$version", run.Version),
             ("$seed", run.Seed),
             ("$factory", run.Factory),
             ("$scenario", run.Scenario),
+            ("$clock", clock),
             ("$factory_file", run.FactoryFile),
             ("$scenario_file", run.ScenarioFile));
     }

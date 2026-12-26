@@ -4,13 +4,9 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Google.Protobuf" />
-    <PackageReference Include="Grpc.Net.Client" />
-    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
     <PackageReference Include="HotChocolate.AspNetCore" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
-    <!-- No plugin here: only the start of the program knows them. -->
-    <ProjectReference Include="../Estafet.Scheduler.GrpcConnections/Estafet.Scheduler.GrpcConnections.csproj" />
+    <!-- No plugin and no clock of a different program: only the start of the program knows them. -->
     <ProjectReference Include="../Estafet.Scheduler.Plugins/Estafet.Scheduler.Plugins.csproj" />
   </ItemGroup>
   <ItemGroup>
@@ -21,9 +17,6 @@
     <Using Include="Microsoft.Extensions.Logging" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Not api/world: the scheduler must not use the private connection of the devices. -->
-    <!-- The tests use the server side of this API. -->
-    <Protobuf Include="../../../api/clock/clock.proto" GrpcServices="Both" Access="Internal" />
     <InternalsVisibleTo Include="Estafet.Scheduler.Core.Tests" />
     <InternalsVisibleTo Include="Estafet.Scheduler.Tests" />
   </ItemGroup>

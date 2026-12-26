@@ -42,7 +42,10 @@ public sealed class BuiltInPluginsTests
             Console.SetError(errors);
 
             int exitCode = await SchedulerProgram.RunAsync(
-                [$"--RunFile={path}"], BuiltInPlugins.All, TestContext.Current.CancellationToken);
+                [$"--RunFile={path}", "--Clock=real"],
+                BuiltInPlugins.All,
+                BuiltInClocks.All,
+                TestContext.Current.CancellationToken);
 
             Assert.Equal(1, exitCode);
             Assert.Equal(
@@ -55,13 +58,6 @@ public sealed class BuiltInPluginsTests
             File.Delete(path);
         }
     }
-
-    [Fact]
-    public void The_core_knows_no_plugin() =>
-        Assert.DoesNotContain(
-            typeof(SchedulerProgram).Assembly.GetReferencedAssemblies(),
-            reference => reference.Name?.StartsWith(
-                $"{_interface.Name}.", StringComparison.Ordinal) == true);
 
     /// <summary>The compiler writes this version into each plugin, so the scheduler can compare it.
     /// </summary>

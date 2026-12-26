@@ -495,13 +495,19 @@
           "System.IO.Hashing": "8.0.0"
         }
       },
+      "estafet.scheduler.clocks.simulated": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Core": "[0.0.0, )",
+          "Estafet.Scheduler.GrpcConnections": "[0.0.0, )",
+          "Google.Protobuf": "[3.37.1, )",
+          "Grpc.Net.Client": "[2.85.0, )"
+        }
+      },
       "estafet.scheduler.core": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.GrpcConnections": "[0.0.0, )",
           "Estafet.Scheduler.Plugins": "[0.0.0, )",
-          "Google.Protobuf": "[3.37.1, )",
-          "Grpc.Net.Client": "[2.85.0, )",
           "HotChocolate.AspNetCore": "[16.8.3, )",
           "Microsoft.Data.Sqlite": "[10.0.16, )"
         }

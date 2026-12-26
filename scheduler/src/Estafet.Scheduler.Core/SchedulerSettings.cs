@@ -1,7 +1,7 @@
 namespace Estafet.Scheduler;
 
-/// <summary>Where the program finds its files and the clock. Each value can be set on the command
-/// line, for example with <c>--RunFile=run.json</c>.</summary>
+/// <summary>Where the program finds its files, and which clock it uses. Each value can be set on the
+/// command line, for example with <c>--RunFile=run.json</c>.</summary>
 internal sealed record SchedulerSettings
 {
     public string RunFile { get; init; } = "/run/estafet/run.json";
@@ -9,7 +9,9 @@ internal sealed record SchedulerSettings
     /// <summary>The folder for the saved runs.</summary>
     public string History { get; init; } = "/var/lib/estafet";
 
-    public Uri ClockAddress { get; init; } = new("http://world-clock:50052");
+    /// <summary>The name of a clock. The start of the program has the list and the standard value.
+    /// </summary>
+    public string Clock { get; init; } = "";
 
     /// <summary>The Compose file tells Docker to look for this file.</summary>
     public string ReadyFile { get; init; } = "/tmp/ready";

@@ -5,7 +5,6 @@ using Estafet.Scheduler.Devices;
 using Estafet.Scheduler.Execution;
 using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Plugins.Testing;
-using Estafet.Scheduler.Runs;
 using HotChocolate.Execution;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -20,10 +19,9 @@ namespace Estafet.Scheduler.Tests;
 public sealed class SchedulerAppTests : IAsyncDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("estafet-").FullName;
-    private readonly RunClock _clock = new();
+    private readonly TestClock _clock = new();
     private readonly EventRecorder _recorder = new();
     private readonly FakeTimeProvider _realTime = new();
-    private readonly TaskCompletionSource<string> _lostClock = new();
     private readonly FakeDevice _arm;
     private readonly FakeDevice _machine;
     private readonly DeviceSet _devices;
@@ -215,10 +213,10 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _clock.AdvanceTo(TimeSpan.FromSeconds(1));
         _ = await _recorder.WaitForAsync<StepStarted>();
 
-        _lostClock.SetResult("No connection to the clock.");
+        _clock.Stop("No connection to the clock.");
 
         RunEnded end = await _recorder.WaitForAsync<RunEnded>();
-        Assert.Equal(new RunOutcome.Failed("world", "No connection to the clock."), end.Outcome);
+        Assert.Equal(new RunOutcome.Failed(null, "No connection to the clock."), end.Outcome);
         Assert.Empty(ReadRows("SELECT number FROM device_order WHERE ended_at IS NULL"));
     }
 
@@ -249,10 +247,11 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _ = await _recorder.WaitForAsync<RunEnded>();
 
         Assert.Equal(
-            ["run-7|0.1.0+abc|42|name: standard\n|name: one-part\n|done"],
+            ["run-7|0.1.0+abc|42|test|name: standard\n|name: one-part\n|done"],
             ReadRows(
                 """
-                SELECT concat_ws('|', name, version, seed, factory_file, scenario_file, state)
+                SELECT concat_ws('|',
+                  name, version, seed, clock, factory_file, scenario_file, state)
                 FROM run
                 """));
         Assert.Equal(["1|First plan|1.0"], ReadRows(
@@ -364,13 +363,11 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _ = builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["AllowedHosts"] = "localhost",
+            ["Clock"] = "test",
             ["History"] = _folder,
             ["ReadyFile"] = Path.Combine(_folder, "ready"),
         });
-        _ = builder.Services.AddSingleton<FollowClock>(
-            cancellation => _lostClock.Task.WaitAsync(cancellation));
-        _ = builder.Services.AddSingleton<TimeProvider>(_realTime);
-        SchedulerApp.AddModules(builder, Example.Run(), _clock, _devices);
+        SchedulerApp.AddModules(builder, Example.Run(), _clock, _realTime, _devices);
         // The recorder is the last one, so all modules know an event when a test sees it.
         _ = builder.Services.AddSingleton<IRunObserver>(_recorder);
         _app = SchedulerApp.Build(builder);

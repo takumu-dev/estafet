@@ -1,5 +1,5 @@
 using Estafet.Scheduler.Execution;
-using Estafet.Scheduler.Runs;
+using Estafet.Scheduler.Plugins.Testing;
 using Estafet.Scheduler.WebApi;
 
 namespace Estafet.Scheduler.Tests;
@@ -7,7 +7,7 @@ namespace Estafet.Scheduler.Tests;
 /// <summary>The tests of the web API show the correct changes. These are the wrong ones.</summary>
 public sealed class RunViewTests
 {
-    private readonly RunView _view = new(Example.Run(), new RunClock());
+    private readonly RunView _view = new(Example.Run(), new JumpingClock());
 
     [Fact]
     public void A_run_that_ended_does_not_start_again()

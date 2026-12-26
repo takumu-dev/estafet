@@ -45,13 +45,25 @@ flowchart LR
   page[Web page] -- GraphQL --> scheduler[Scheduler]
   scheduler -- gRPC --> arm[Arm 2]
   scheduler -- REST --> inspection[Inspection machine]
-  world[World program with Gazebo] -- clock --> scheduler
+  world[World program with Gazebo] -- simulated clock --> scheduler
   arm -- world link --> world
   inspection -- world link --> world
 ```
 
 The world link is the hardware of the devices: it has the motors and the
 sensors. The scheduler has no connection to it.
+
+The scheduler also does not depend on the simulation. Its setting `Clock` selects
+the time of a run:
+
+| Value       | Time                                                             |
+| ----------- | ---------------------------------------------------------------- |
+| `simulated` | The clock of the world program. This is the standard value.      |
+| `real`      | The clock of the computer. The scheduler needs no world program. |
+
+This makes the scheduler ready for real devices, but nobody tested it with real
+devices until now. See
+[how to start it without the simulation](CONTRIBUTING.md#start-the-scheduler-without-the-simulation).
 
 The scheduler knows no device API itself. A plugin translates the orders for one
 type of device, and the factory file says which plugin each device uses. Thus a

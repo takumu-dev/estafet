@@ -1,6 +1,4 @@
-using Estafet.Scheduler.Runs;
-
-namespace Estafet.Scheduler.Tests;
+namespace Estafet.Scheduler.Clocks.Simulated.Tests;
 
 public sealed class RunClockTests
 {

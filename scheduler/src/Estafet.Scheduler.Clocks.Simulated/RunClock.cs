@@ -1,6 +1,6 @@
 using Estafet.Scheduler.Plugins;
 
-namespace Estafet.Scheduler.Runs;
+namespace Estafet.Scheduler.Clocks.Simulated;
 
 /// <summary>A clock that somebody else moves with <see cref="AdvanceTo"/>.</summary>
 internal sealed class RunClock : IRunClock
