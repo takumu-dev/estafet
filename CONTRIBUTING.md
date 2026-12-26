@@ -10,7 +10,7 @@ large change, open an issue first, so that we can agree on the design.
   clang-tidy.
 - CMake 3.31 or newer, Ninja, and GCC 15 or newer
 - Node.js 24 and [pnpm](https://pnpm.io)
-- Docker with Docker Compose, only to start the factory
+- Docker with Docker Compose, to start the factory and for the fast runs
 
 ## Checks
 
@@ -23,6 +23,10 @@ scripts/check-all.sh
 There is also one script for each language, for example
 `scripts/check-python.sh`. The automatic checks run the same scripts for each
 pull request.
+
+`scripts/check-runs.sh` does each scenario with all programs as a
+[fast run](README.md#fast-runs). It fails if a run has a wrong end, or if a clock
+step needs more than 15 ms on average.
 
 ## Work on one program
 
@@ -53,9 +57,15 @@ examples.
    `MachinePluginRules` from `Estafet.Scheduler.Plugins.Testing`. The class only
    starts a small server that behaves as the device. The rules then test, for
    example, a lost connection.
+   If the plugin asks the device again and again, take a hold of the clock
+   (`IRunClock.Hold`) for the questions, and wait with this hold. The clock of a
+   fast run then stands still during each question.
 3. Add the plugin to `BuiltInPlugins.cs` in `scheduler/src/Estafet.Scheduler`.
 4. To simulate the device, add a program with the name of the plugin to the
-   `Dockerfile` and to `start.sh`, and its name to `combine.py` in `launcher/`.
+   `Dockerfile` and to `start.sh`, and its name to `checks.py` in `launcher/`. The
+   program follows the clock with `Follow` in
+   [`api/clock/clock.proto`](api/clock/clock.proto), and confirms each time when
+   its work for this time is complete.
 
 A report can have the times that the device gives. The scheduler uses them only with
 the simulated clock, because all simulated devices use the same clock. A real device
@@ -79,6 +89,11 @@ docker run --rm --init --stop-timeout 40 --user "$(id -u):$(id -g)" \
   --volume "$PWD/history:/var/lib/estafet" \
   estafet-scheduler:local --Clock=real
 ```
+
+A device can remember its orders after a run, so it does not do an order number
+again. The numbers start with the seconds since the year 2000. If a run can have
+more orders than seconds, also give the scheduler a file that keeps the largest
+number, for example `--OrderNumbers=/var/lib/estafet/order-numbers`.
 
 [`api/run-file/example.json`](api/run-file/example.json) shows a run file. Give the
 run a new name (`run`) before each start, because each run has its own history

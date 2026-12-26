@@ -51,7 +51,18 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "area", "plugin", "vendor", "model", "address", "settings", "accepted_types", "x", "y"],
+        "required": [
+          "name",
+          "area",
+          "plugin",
+          "vendor",
+          "model",
+          "address",
+          "settings",
+          "accepted_types",
+          "x",
+          "y"
+        ],
         "properties": {
           "name": { "type": "string" },
           "area": { "type": "string" },
@@ -81,7 +92,17 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "area", "type", "plugin", "vendor", "model", "address", "settings", "accepted_types"],
+        "required": [
+          "name",
+          "area",
+          "type",
+          "plugin",
+          "vendor",
+          "model",
+          "address",
+          "settings",
+          "accepted_types"
+        ],
         "properties": {
           "name": { "type": "string" },
           "area": { "type": "string" },

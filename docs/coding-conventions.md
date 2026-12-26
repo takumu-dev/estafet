@@ -84,12 +84,17 @@ of a test counts.
   rules does not use the code of the planner.
 - **Repeatable runs.** Each run saves its factory file, its scenario, its random
   seed and the version of the programs. The same data gives the same run.
-- **Full factory without 3D.** Before each merge, an automatic test does a run
-  with all parts, as fast as possible and without the 3D world. This starts when
-  all devices exist.
-- **Speed limits are tests.** A check fails if the planner is too slow, or if the
-  3D world is slower than real time. This starts with the first planner that
-  searches for the best plan.
+- **Full factory without 3D.** Before each merge, `scripts/check-runs.sh` does
+  each scenario with all programs, as fast as possible and without the 3D world.
+- **Work holds the clock.** A program that starts work for a time of the run takes
+  a hold of its clock, and releases it when the work ends or waits for a later
+  time. Take the hold before the first wait of the function, so that nobody sees an
+  idle program between two steps. The clock of a fast run waits for all holds. All
+  other clocks ignore them, so the code does not know which clock it has.
+- **Speed limits are tests.** A check fails if a clock step of a fast run needs
+  more than 15 ms on average. A check also fails if the planner is too slow, or if
+  the 3D world is slower than real time. These two start with the first planner
+  that searches for the best plan.
 - **Clean start and stop.** Each program reports when it is ready, and it waits
   for the programs that it needs. When it stops, it starts no new order and lets
   the active one end. An order that takes too long is failed, so that no order

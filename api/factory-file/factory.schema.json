@@ -127,7 +127,7 @@
               "model": { "$ref": "#/$defs/model" },
               "address": { "$ref": "#/$defs/address" },
               "settings": { "$ref": "#/$defs/settings" },
-            "accepts": { "$ref": "#/$defs/accepts" },
+              "accepts": { "$ref": "#/$defs/accepts" },
               "position": { "$ref": "#/$defs/position" },
               "turn": { "$ref": "#/$defs/turn" }
             }
