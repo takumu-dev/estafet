@@ -9,4 +9,5 @@ cd "$(dirname "$0")"
 ./check-python.sh
 ./check-cpp.sh
 ./check-typescript.sh
+./check-runs.sh
 echo "All checks passed."

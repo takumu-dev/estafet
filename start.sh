@@ -110,7 +110,7 @@ stop() {
   compose down
   echo "The run is in $folder"
 }
-trap 'stop; exit 0' INT TERM
+trap 'stop; [ "$stop_at_end" = false ] || exit 130; exit 0' INT TERM
 
 if [ "$stop_at_end" = true ]; then
   result=0
