@@ -9,11 +9,11 @@
     "version": { "const": 1 },
     "name": { "$ref": "#/$defs/name" },
     "planned_times": {
-      "description": "How long the scheduler expects each robot movement to take.",
+      "description": "How long the scheduler expects each robot movement to take, not more than one day.",
       "type": "object",
       "additionalProperties": false,
       "required": ["arm_move"],
-      "properties": { "arm_move": { "type": "number", "exclusiveMinimum": 0 } }
+      "properties": { "arm_move": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 } }
     },
     "areas": {
       "description": "Each area has one arm. The machines and the places are in reach of this arm.",
@@ -53,6 +53,30 @@
       "type": "object",
       "default": {}
     },
+    "accepts": {
+      "description": "Which parts the device can do. A limit that is absent does not exist.",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "shapes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["plate", "block", "tube"] }
+        },
+        "materials": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["aluminum", "steel", "plastic"] }
+        },
+        "max_width": {
+          "description": "The fingers of an arm hold the width.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_mass": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
     "position": {
       "description": "x and y on the floor of the factory.",
       "type": "array",
@@ -81,6 +105,7 @@
             "model": { "$ref": "#/$defs/model" },
             "address": { "$ref": "#/$defs/address" },
             "settings": { "$ref": "#/$defs/settings" },
+            "accepts": { "$ref": "#/$defs/accepts" },
             "position": { "$ref": "#/$defs/position" }
           }
         },
@@ -102,6 +127,7 @@
               "model": { "$ref": "#/$defs/model" },
               "address": { "$ref": "#/$defs/address" },
               "settings": { "$ref": "#/$defs/settings" },
+              "accepts": { "$ref": "#/$defs/accepts" },
               "position": { "$ref": "#/$defs/position" },
               "turn": { "$ref": "#/$defs/turn" }
             }

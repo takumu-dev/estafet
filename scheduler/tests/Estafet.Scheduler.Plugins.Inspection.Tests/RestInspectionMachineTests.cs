@@ -109,6 +109,22 @@ public sealed class RestInspectionMachineTests : IAsyncDisposable
             _server.Requests.Select(request => request.Split(' ')[0]));
     }
 
+    /// <summary>The clock of a fast run would otherwise go on for minutes before the next question.
+    /// </summary>
+    [Fact]
+    public async Task The_clock_moves_only_between_two_questions_also_after_a_connection_problem()
+    {
+        _server.Answer(HttpStatusCode.Created, _accepted);
+        _server.Fail();
+        _server.Answer(HttpStatusCode.OK, _running);
+        _server.Answer(HttpStatusCode.OK, _done);
+
+        _ = await ProcessAsync();
+
+        // The two waits, and the end of the order.
+        Assert.Equal((0, 3), (_clock.Holds, _clock.TimesFree));
+    }
+
     [Fact]
     public async Task The_machine_is_ready_when_it_answers()
     {

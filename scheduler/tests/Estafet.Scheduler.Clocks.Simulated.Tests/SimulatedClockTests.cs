@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Threading.Channels;
 using Estafet.Api.Clock.V1;
+using Estafet.Scheduler.Plugins;
 using Grpc.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -94,6 +96,106 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         await AssertClockEndsAsync();
     }
 
+    /// <summary>A plan for a large factory can need more real time than the limit for a silent clock.
+    /// </summary>
+    [Fact]
+    public async Task The_scheduler_confirms_a_time_after_its_work_also_when_this_needs_a_long_time()
+    {
+        _fake.SentReports = new OrderReports { Order = 7, Count = 1 };
+        IClockHold work = _clock.Hold();
+        await StartServerAsync();
+        await WaitForTimeAsync(1);
+        FollowRequest join = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        Assert.Equal("scheduler", join.Join.Program);
+        _clock.CountReport(7);
+
+        await LetTimePassAsync(seconds: 100);
+        Assert.False(_running.IsCompleted, "The clock ended during the work of the scheduler.");
+        Assert.False(_fake.Requests.Reader.TryRead(out _), "The confirmation is too early.");
+        work.Dispose();
+
+        FollowRequest answer = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        Assert.True(answer.Confirmation.Worked);
+    }
+
+    /// <summary>A report and a time use different connections, so the time can be faster.</summary>
+    [Fact]
+    public async Task The_scheduler_confirms_a_time_after_all_reports_for_it_arrived()
+    {
+        _fake.SentReports = new OrderReports { Order = 7, Count = 2 };
+        await StartServerAsync();
+        while (_clock.Now == TimeSpan.Zero)
+        {
+            await LetTimePassAsync(seconds: 1);
+        }
+
+        _ = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        _clock.CountReport(7);
+        await Task.Delay(100, Cancellation);
+        Assert.False(_fake.Requests.Reader.TryRead(out _), "The confirmation is too early.");
+        _clock.CountReport(7);
+
+        FollowRequest answer = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        Assert.False(answer.Confirmation.Worked);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_scheduler_confirms_its_work_again_after_a_lost_connection(bool isSudden)
+    {
+        _fake.SentReports = new OrderReports { Order = 7, Count = 0 };
+        IClockHold work = _clock.Hold();
+        await StartServerAsync();
+        while (_clock.Now == TimeSpan.Zero)
+        {
+            await LetTimePassAsync(seconds: 1);
+        }
+
+        _ = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        // The connection ends during the work.
+        if (isSudden)
+        {
+            _fake.Abort();
+        }
+
+        _fake.Close();
+        await Task.Delay(100, Cancellation);
+        work.Dispose();
+        while (!_fake.Requests.Reader.TryPeek(out _) && !_running.IsCompleted)
+        {
+            await LetTimePassAsync(seconds: 1);
+        }
+
+        Assert.False(_running.IsCompleted, "The clock ended after a short problem.");
+        FollowRequest join = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        Assert.NotNull(join.Join);
+        FollowRequest answer = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        Assert.True(answer.Confirmation.Worked);
+    }
+
+    [Fact]
+    public async Task The_scheduler_reports_its_work_only_one_time()
+    {
+        _fake.SentReports = new OrderReports { Order = 7, Count = 0 };
+        _fake.LaterTime = 2;
+        using (_clock.Hold())
+        {
+            // This work is complete before the first time.
+        }
+
+        await StartServerAsync();
+        while (_clock.Now < TimeSpan.FromSeconds(2))
+        {
+            await LetTimePassAsync(seconds: 1);
+        }
+
+        _ = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        FollowRequest first = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        FollowRequest second = await _fake.Requests.Reader.ReadAsync(Cancellation);
+        Assert.Equal((true, false), (first.Confirmation.Worked, second.Confirmation.Worked));
+    }
+
     private async Task AssertClockEndsAsync()
     {
         await LetTimePassAsync(seconds: 500);
@@ -135,7 +237,8 @@ public sealed class SimulatedClockTests : IAsyncDisposable
 
     private async Task WaitForTimeAsync(int seconds)
     {
-        Task time = _clock.WaitUntilAsync(TimeSpan.FromSeconds(seconds), Cancellation);
+        using IClockHold hold = _clock.Hold();
+        Task time = hold.WaitUntilAsync(TimeSpan.FromSeconds(seconds), Cancellation);
         for (int second = 0; second < 20 && !time.IsCompleted; second++)
         {
             await LetTimePassAsync(seconds: 1);
@@ -162,24 +265,68 @@ public sealed class SimulatedClockTests : IAsyncDisposable
 
         public double? Time { get; set; } = 1;
 
+        /// <summary>The time after the first confirmation.</summary>
+        public double? LaterTime { get; set; }
+
         public void Close()
         {
             _end.SetResult();
             _end = new();
         }
 
-        public override async Task Watch(
-            WatchRequest request,
-            IServerStreamWriter<WatchResponse> responseStream,
+        /// <summary>The scheduler must confirm the time. The answer goes to
+        /// <see cref="Requests"/>.</summary>
+        public OrderReports? SentReports { get; set; }
+
+        /// <summary>Cuts the connection, as a program that stops suddenly does.</summary>
+        public Action Abort { get; private set; } = () => { };
+
+        public Channel<FollowRequest> Requests { get; } =
+            Channel.CreateUnbounded<FollowRequest>();
+
+        public override async Task Follow(
+            IAsyncStreamReader<FollowRequest> requestStream,
+            IServerStreamWriter<FollowResponse> responseStream,
             ServerCallContext context)
         {
+            Task end = _end.Task;
+            Abort = context.GetHttpContext().Abort;
+            _ = await requestStream.MoveNext(context.CancellationToken);
+            await Requests.Writer.WriteAsync(requestStream.Current, context.CancellationToken);
             if (Time is double time)
             {
-                await responseStream.WriteAsync(
-                    new WatchResponse { Time = time }, context.CancellationToken);
+                FollowResponse response = new() { Time = time, MustConfirm = SentReports is not null };
+                if (SentReports is not null)
+                {
+                    response.Reports.Add(SentReports);
+                }
+
+                await responseStream.WriteAsync(response, context.CancellationToken);
             }
 
-            await _end.Task;
+            if (SentReports is not null
+                && await ReadAnswerAsync(requestStream, end, context.CancellationToken)
+                && LaterTime is double later)
+            {
+                await responseStream.WriteAsync(
+                    new FollowResponse { Time = later, MustConfirm = true }, context.CancellationToken);
+                _ = await ReadAnswerAsync(requestStream, end, context.CancellationToken);
+            }
+
+            await end;
+        }
+
+        private async Task<bool> ReadAnswerAsync(
+            IAsyncStreamReader<FollowRequest> requests, Task end, CancellationToken cancellationToken)
+        {
+            Task<bool> answer = requests.MoveNext(cancellationToken);
+            if (await Task.WhenAny(answer, end) != answer || !await answer)
+            {
+                return false;
+            }
+
+            await Requests.Writer.WriteAsync(requests.Current, cancellationToken);
+            return true;
         }
     }
 }

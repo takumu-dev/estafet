@@ -16,6 +16,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan _connectionLimit = TimeSpan.FromSeconds(30);
     private readonly FakeTimeProvider _realTime = new();
+    private readonly JumpingClock _clock = new();
     private readonly IDevicePlugin _plugin;
     private readonly List<OrderReport> _reports = [];
     private TestDevice? _program;
@@ -109,6 +110,18 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
         OrderReport last = await order.WaitAsync(_patience, Cancellation);
         Assert.Equal(OrderState.Done, last.State);
         AssertOneLastReport(last);
+    }
+
+    /// <summary>The clock of a fast run would otherwise stand still without an end.</summary>
+    [Fact]
+    public async Task No_work_holds_the_clock_after_the_order()
+    {
+        Task<OrderReport> order = await StartOrderAsync();
+
+        Program.Show(OrderState.Done);
+
+        _ = await order.WaitAsync(_patience, Cancellation);
+        Assert.Equal(0, _clock.Holds);
     }
 
     /// <summary>People see the reason on the web page.</summary>
@@ -206,7 +219,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
         using var json = JsonDocument.Parse(settings);
         return Connect(
             new DeviceEntry("device-1", _plugin.Products[0], address, json.RootElement.Clone()),
-            new PluginServices(new JumpingClock(), _realTime));
+            new PluginServices(_clock, _realTime));
     }
 
     /// <summary>Sends an order, and waits until the plugin reports that it runs.</summary>

@@ -18,15 +18,64 @@ public sealed class JumpingClock : IRunClock
         }
     }
 
+    /// <summary>The number of works that hold the clock now.</summary>
+    public int Holds { get; private set; }
+
+    /// <summary>How many times the clock could move, because no work held it.</summary>
+    public int TimesFree { get; private set; }
+
     /// <inheritdoc/>
-    public Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken)
+    public IClockHold Hold()
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        Take();
+        return new Work(this);
+    }
+
+    private void Take()
+    {
+        lock (_lock)
+        {
+            Holds++;
+        }
+    }
+
+    private void Release()
+    {
+        lock (_lock)
+        {
+            Holds--;
+            TimesFree += Holds == 0 ? 1 : 0;
+        }
+    }
+
+    private void JumpTo(TimeSpan time)
+    {
         lock (_lock)
         {
             _now = time > _now ? time : _now;
         }
+    }
 
-        return Task.CompletedTask;
+    private sealed class Work(JumpingClock clock) : IClockHold
+    {
+        private bool _isReleased;
+
+        public Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            clock.Release();
+            clock.JumpTo(time);
+            clock.Take();
+            return Task.CompletedTask;
+        }
+
+        public void Dispose()
+        {
+            if (!_isReleased)
+            {
+                _isReleased = true;
+                clock.Release();
+            }
+        }
     }
 }

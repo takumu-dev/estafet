@@ -2,19 +2,66 @@ syntax = "proto3";
 
 // The clock of a simulated run. The world program sends it to all device programs, and also to the
 // scheduler when the scheduler uses the simulated clock.
+//
+// The world program has two versions:
+// - The 3D world moves the clock all the time, and it does not wait for the programs.
+// - The calculated world moves the clock in steps of 0.5 seconds. The clock stands still until each
+//   program says that it did all its work for this time. Thus the times of a run do not depend on
+//   the speed of the computer.
 package estafet.clock.v1;
 
 option csharp_namespace = "Estafet.Api.Clock.V1";
 
 // Sends the time of the run.
 service Clock {
-  // Sends the time in seconds immediately, and then each time that the clock moves by 0.1 seconds.
-  rpc Watch(WatchRequest) returns (stream WatchResponse);
+  // Sends the time while the program is connected.
+  //
+  // First the program says its name. It then gets the time immediately, and again each time that the
+  // clock moves. The 3D world sends the time each 0.1 seconds.
+  //
+  // The calculated world can send the same time more than one time. It does this until no program has
+  // new work, because the work of one program can give work to a different one. When a program
+  // connects again, it gets the last time again if it did not confirm it.
+  //
+  // A name that is not in the run gets NOT_FOUND.
+  rpc Follow(stream FollowRequest) returns (stream FollowResponse);
 }
 
-message WatchRequest {}
+message FollowRequest {
+  oneof content {
+    // The first message of the program.
+    Join join = 1;
+    // The answer to each time with must_confirm.
+    Confirmation confirmation = 2;
+  }
+}
 
-message WatchResponse {
+message Join {
+  // The name of the device in the factory file, or "scheduler".
+  string program = 1;
+}
+
+// The program did all its work for the time. It now waits for a later time or for a request.
+message Confirmation {
+  // The program had work after its last confirmation.
+  bool worked = 1;
+  // A device that sends reports by itself says here how many it sent. It is empty when there are no
+  // new ones. An answer to a question of the scheduler does not count.
+  OrderReports reports = 2;
+}
+
+message FollowResponse {
   // Seconds since the start of the run.
   double time = 1;
+  // The clock stands still until the program confirms this time.
+  bool must_confirm = 2;
+  // Only for the scheduler: the reports that the devices sent. A report can come later than this
+  // message, because it has a different connection. The scheduler confirms the time when it has them.
+  repeated OrderReports reports = 3;
+}
+
+// How many reports a device sent for one order, from the first one on.
+message OrderReports {
+  int32 order = 1;
+  int32 count = 2;
 }

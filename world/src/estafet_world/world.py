@@ -1,13 +1,13 @@
-"""The functions behind the world link."""
+"""The functions of the 3D world behind the world link."""
 
 import math
-from dataclasses import dataclass
-from typing import Literal, cast
+from typing import cast
 
 from estafet_common import RunClock
 from estafet_common.arm_kinematics import REST_JOINTS, Joints
 from estafet_common.run_file import Part, RunFile
 
+from estafet_world.refusals import ArmIsMoving, UnknownName
 from estafet_world.simulation import PartPose, Simulation
 
 # How often a moving arm gets a new target, in seconds.
@@ -15,21 +15,6 @@ _COMMAND_INTERVAL = 0.01
 # A part is in a place when its center is not farther away than this, in metres.
 _PLACE_TOLERANCE = 0.05
 _HEIGHT_TOLERANCE = 0.02
-
-
-@dataclass(frozen=True, slots=True)
-class UnknownName:
-    """The run has no arm, part or place with this name."""
-
-    kind: Literal["arm", "part", "place"]
-    name: str
-
-
-@dataclass(frozen=True, slots=True)
-class ArmIsMoving:
-    """The arm does one movement at a time."""
-
-    arm: str
 
 
 def _smooth(progress: float) -> float:
@@ -98,8 +83,8 @@ class World:
             return UnknownName("part", name)
         return self._parts[name], self._simulation.part_pose(name)
 
-    def part_in_place(self, name: str) -> Part | UnknownName | None:
-        """Return the part that stands in a place."""
+    def part_in_place(self, name: str) -> str | UnknownName | None:
+        """Return the name of the part that stands in a place."""
         if name not in self._places:
             return UnknownName("place", name)
         place = self._places[name]
@@ -108,5 +93,5 @@ class World:
             distance = math.dist((pose.x, pose.y), (place.x, place.y))
             height = pose.z - part.height / 2 - place.z
             if distance <= _PLACE_TOLERANCE and abs(height) <= _HEIGHT_TOLERANCE:
-                return part
+                return part.name
         return None

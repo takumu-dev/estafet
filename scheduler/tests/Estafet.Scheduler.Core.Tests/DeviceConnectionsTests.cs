@@ -73,15 +73,14 @@ public sealed class DeviceConnectionsTests
         Plan plan = new(1, "First plan", TimeSpan.Zero, Assert.IsType<PlanningResult.Found>(
             SequencePlanner.MakePlan(run, TimeSpan.Zero)).Steps);
 
-        RunOutcome outcome = await new Executor(
+        RunEnded end = await new Executor(
                 devices,
-                _clock,
-                devicesUseClock: true,
-                new OrderNumbers(new FakeTimeProvider()),
+                new WatchedClock(_clock),
+                Example.OrderNumbers(),
                 new RunEventPublisher([]))
             .ExecuteAsync(plan, Cancellation, Cancellation);
 
-        Assert.IsType<RunOutcome.Done>(outcome);
+        Assert.IsType<RunOutcome.Done>(end.Outcome);
         Assert.Equal(
             new ProcessOrder(2, "B1", 4), Assert.Single(Assert.Single(washers.Devices).Orders));
     }

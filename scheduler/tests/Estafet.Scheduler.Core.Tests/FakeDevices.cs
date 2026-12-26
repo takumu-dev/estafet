@@ -74,7 +74,8 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine
             await _permit.Task.WaitAsync(cancellationToken);
         }
 
-        await clock.WaitUntilAsync(start + TimeSpan.FromSeconds(10), cancellationToken);
+        using IClockHold hold = clock.Hold();
+        await hold.WaitUntilAsync(start + TimeSpan.FromSeconds(10), cancellationToken);
         OrderReport last = End with
         {
             AcceptedAt = ClockStart + start,

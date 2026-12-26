@@ -1,9 +1,11 @@
 """Reads the files that people write, and checks them against their schemas."""
 
 import json
+import math
+from collections.abc import Hashable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast, override
 
 import msgspec
 import yaml
@@ -25,6 +27,39 @@ class PlannedTimes:
     arm_move: float
 
 
+@dataclass(frozen=True, slots=True)
+class TypeEntry:
+    """The shape and the material of a part type."""
+
+    shape: Shape
+    size: tuple[float, float, float]
+    material: Material
+    mass: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AcceptsEntry:
+    """Which parts a device can do. A limit that is None does not exist."""
+
+    shapes: tuple[Shape, ...] | None = None
+    materials: tuple[Material, ...] | None = None
+    max_width: float | None = None
+    max_mass: float | None = None
+
+    def refusal(self, kind: TypeEntry) -> str | None:
+        """Return why the device cannot do parts of a type, or None if it can."""
+        width = kind.size[1]
+        if self.shapes is not None and kind.shape not in self.shapes:
+            return f"it does not accept the shape {kind.shape}"
+        if self.materials is not None and kind.material not in self.materials:
+            return f"it does not accept the material {kind.material}"
+        if self.max_width is not None and width > self.max_width:
+            return f"the width {width:g} m is more than {self.max_width:g} m"
+        if self.max_mass is not None and kind.mass > self.max_mass:
+            return f"the mass {kind.mass:g} kg is more than {self.max_mass:g} kg"
+        return None
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class DeviceEntry:
     """What all devices have in the factory file. The scheduler checks the plugin data."""
@@ -36,6 +71,7 @@ class DeviceEntry:
     model: str
     address: str
     settings: dict[str, object] = field(default_factory=dict)
+    accepts: AcceptsEntry = field(default_factory=AcceptsEntry)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -90,14 +126,14 @@ class RouteEntry:
     end: WaitingType
 
 
-@dataclass(frozen=True, slots=True)
-class TypeEntry:
-    """The shape and the material of a part type."""
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProblemEntry:
+    """What goes wrong in one step of a part. The first step has the number 1."""
 
-    shape: Shape
-    size: tuple[float, float, float]
-    material: Material
-    mass: float
+    part: str
+    step: int
+    extra_seconds: float = 0.0
+    inspection: Literal["rejected"] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,24 +147,79 @@ class Scenario:
     types: dict[str, TypeEntry]
     parts: dict[str, int]
     programs: dict[str, dict[str, float]] = field(default_factory=dict)
+    problems: tuple[ProblemEntry, ...] = ()
 
 
-def _with_text_keys(value: object) -> object:
-    """Return the value with text as keys, because YAML reads the key 1 as a number."""
+# A larger number has more digits than a float can keep.
+_WHOLE_NUMBER_LIMIT = 2**53
+
+
+class _Loader(yaml.SafeLoader):
+    """Reads YAML. The standard loader ignores the first one of two equal names."""
+
+    @override
+    def construct_mapping(self, node: yaml.Node, deep: bool = False) -> dict[Hashable, Any]:
+        if not isinstance(node, yaml.MappingNode):
+            problem = "this value is not a list of names with values"
+            raise yaml.MarkedYAMLError(problem=problem, problem_mark=node.start_mark)
+        names = set[str]()
+        for key, _ in node.value:
+            if isinstance(key, yaml.ScalarNode):
+                if key.value in names:
+                    problem = f"the name {key.value!r} is there two times"
+                    raise yaml.MarkedYAMLError(problem=problem, problem_mark=key.start_mark)
+                names.add(key.value)
+        return super().construct_mapping(node, deep)
+
+
+def _reason_of(error: Exception) -> str:
+    """Explain in one sentence why a file is not readable."""
+    if isinstance(error, yaml.MarkedYAMLError) and error.problem_mark is not None:
+        return f"Line {error.problem_mark.line + 1}: {error.problem}."
+    if isinstance(error, RecursionError):
+        return "a value is inside itself."
+    return " ".join(str(error).split())
+
+
+def _as_in_json(value: object) -> object:
+    """Return the value as JSON has it.
+
+    YAML reads the key 1 as a number, and in JSON all keys are text. For JSON Schema, 6.0 is a whole
+    number.
+    """
     if isinstance(value, dict):
-        return {str(key): _with_text_keys(item) for key, item in value.items()}
+        return {str(key): _as_in_json(item) for key, item in value.items()}
     if isinstance(value, list):
-        return [_with_text_keys(item) for item in value]
+        return [_as_in_json(item) for item in value]
+    if isinstance(value, float) and value.is_integer() and abs(value) < _WHOLE_NUMBER_LIMIT:
+        return int(value)
     return value
+
+
+def _find_odd_values(value: object, position: str = "$") -> Iterator[str]:
+    """Find what YAML permits and the other programs do not, such as .nan and two lines."""
+    if isinstance(value, float) and not math.isfinite(value):
+        yield f"{position}: {value} is not a finite number"
+    elif isinstance(value, str) and not value.isprintable():
+        yield f"{position}: {value!r} has a character that is not possible in a text"
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield from _find_odd_values(key, position)
+            yield from _find_odd_values(item, f"{position}.{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _find_odd_values(item, f"{position}[{index}]")
 
 
 def _read_checked(path: Path, schema_path: Path) -> tuple[str, object] | FileProblems:
     """Return the text of a file and its contents."""
     try:
         text = path.read_text(encoding="utf-8")
-        content = _with_text_keys(yaml.safe_load(text))
-    except (OSError, yaml.YAMLError) as error:
-        return FileProblems((f"{path.name} cannot be read: {error}",))
+        content = _as_in_json(yaml.load(text, _Loader))  # noqa: S506 - it is a SafeLoader
+    except (OSError, ValueError, RecursionError, yaml.YAMLError) as error:
+        return FileProblems((f"{path.name} cannot be read: {_reason_of(error)}",))
+    if odd := tuple(f"{path.name}, {reason}" for reason in _find_odd_values(content)):
+        return FileProblems(odd)
     schema: dict[str, Any] = json.loads(schema_path.read_text(encoding="utf-8"))
     errors = sorted(Draft202012Validator(schema).iter_errors(content), key=lambda e: e.json_path)
     if errors:

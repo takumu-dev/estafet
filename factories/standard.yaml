@@ -10,6 +10,7 @@ areas:
       model: T6
       plugin: arm-grpc
       address: http://arm-2:50051
+      accepts: { max_width: 0.08, max_mass: 1.0 }
       position: [4.0, 0.0]
     machines:
       - name: inspection-1

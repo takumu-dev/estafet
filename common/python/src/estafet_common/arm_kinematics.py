@@ -15,6 +15,11 @@ UPPER_ARM_LENGTH = 0.45
 FOREARM_LENGTH = 0.40
 # From the wrist joint to the point between the fingers that holds a part.
 TOOL_LENGTH = 0.20
+# The point between the fingers is this high above a surface when the fingers close. The ends of the
+# fingers are then 5 mm above the surface, and also a flat plate is between them.
+GRIP_HEIGHT = 0.055
+# A part in the hand must go over the parts in the other places.
+TRAVEL_HEIGHT = 0.25
 
 
 type Joints = tuple[float, float, float, float, float]
@@ -62,6 +67,14 @@ def joints_for(pose: HandPose) -> Joints | OutOfReach:
     # The hand points down, so the roll joint turns it in the opposite direction.
     roll = math.remainder(yaw - pose.turn, math.pi)
     return (yaw, shoulder, elbow, wrist, roll)
+
+
+def reaches(x: float, y: float, surface: float) -> bool:
+    """Tell if the arm can take a part from a place, and go above the other parts with it."""
+    return not any(
+        isinstance(joints_for(HandPose(x, y, surface + height, 0.0)), OutOfReach)
+        for height in (GRIP_HEIGHT, TRAVEL_HEIGHT)
+    )
 
 
 def hand_pose(joints: Joints) -> HandPose:

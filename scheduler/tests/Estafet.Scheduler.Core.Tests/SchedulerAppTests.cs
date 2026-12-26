@@ -18,6 +18,8 @@ namespace Estafet.Scheduler.Tests;
 /// <summary>The full scheduler with devices of the test, and no other program.</summary>
 public sealed class SchedulerAppTests : IAsyncDisposable
 {
+    /// <summary>All orders of the run end before this time.</summary>
+    private static readonly TimeSpan _end = TimeSpan.FromSeconds(60);
     private readonly string _folder = Directory.CreateTempSubdirectory("estafet-").FullName;
     private readonly TestClock _clock = new();
     private readonly EventRecorder _recorder = new();
@@ -56,7 +58,8 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     public async Task A_run_starts_by_itself_and_ends_when_the_part_is_back()
     {
         HttpClient page = await StartAsync();
-        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        await StartRunAsync();
+        _clock.AdvanceTo(_end);
 
         RunEnded end = await _recorder.WaitForAsync<RunEnded>();
 
@@ -106,6 +109,8 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         await Task.Delay(50, Cancellation);
         Assert.Empty(_recorder.Events.OfType<PlanMade>());
         ready.SetResult();
+        _ = await _recorder.WaitForAsync<StepStarted>();
+        _clock.AdvanceTo(_end);
         _ = await _recorder.WaitForAsync<RunEnded>();
 
         Assert.Equal(("arm-2", "http://arm-2"), (warning.Device, warning.Address));
@@ -135,6 +140,26 @@ public sealed class SchedulerAppTests : IAsyncDisposable
             run.GetRawText());
     }
 
+    /// <summary>A clock that waits for the scheduler would otherwise stand still without an end.
+    /// </summary>
+    [Fact]
+    public async Task Nothing_holds_the_clock_while_a_device_does_an_order()
+    {
+        _arm.HoldOrders();
+        _ = await StartAsync();
+        Assert.Equal(1, _clock.Holds);
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<OrderReported>();
+
+        // The scheduler publishes the report a moment before it releases the clock.
+        for (int time = 0; time < 100 && _clock.Holds > 0; time++)
+        {
+            await Task.Delay(10, Cancellation);
+        }
+
+        Assert.Equal(0, _clock.Holds);
+    }
+
     [Fact]
     public async Task The_page_gets_an_event_for_each_change()
     {
@@ -151,6 +176,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
             events.Add(await NextEventAsync(lines));
             if (events[^1] == "STEP_STARTED 1")
             {
+                _clock.AdvanceTo(_end);
                 _arm.Permit();
             }
         }
@@ -186,7 +212,8 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     {
         _machine.End = OrderReport.Failed("The part B1 is not in the machine.");
         HttpClient page = await StartAsync();
-        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        await StartRunAsync();
+        _clock.AdvanceTo(_end);
         _ = await _recorder.WaitForAsync<RunEnded>();
 
         JsonElement run = await QueryAsync(
@@ -221,6 +248,22 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_run_also_ends_when_the_clock_never_shows_the_end_of_an_order()
+    {
+        _ = await StartAsync();
+        await StartRunAsync();
+        // The arm says that it ended at 10 seconds.
+        await Task.Delay(50, Cancellation);
+
+        _clock.Stop("No connection to the clock.");
+
+        RunEnded end = await _recorder.WaitForAsync<RunEnded>();
+        Assert.Equal(new RunOutcome.Failed(null, "No connection to the clock."), end.Outcome);
+        Assert.Empty(_machine.Orders);
+        Assert.Equal(["done"], ReadRows("SELECT state FROM device_order"));
+    }
+
+    [Fact]
     public async Task A_stop_waits_for_the_active_order_and_saves_the_end_of_the_run()
     {
         _arm.HoldOrders();
@@ -231,6 +274,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         Task stop = App.StopAsync(Cancellation);
         await Task.Delay(100, Cancellation);
         Assert.False(stop.IsCompleted);
+        _clock.AdvanceTo(_end);
         _arm.Permit();
         await stop;
 
@@ -243,7 +287,8 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     public async Task The_saved_run_has_the_plan_the_orders_and_all_that_is_necessary_to_repeat_it()
     {
         _ = await StartAsync();
-        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        await StartRunAsync();
+        _clock.AdvanceTo(_end);
         _ = await _recorder.WaitForAsync<RunEnded>();
 
         Assert.Equal(
@@ -288,7 +333,8 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     public async Task One_plan_can_be_read_by_its_number()
     {
         HttpClient page = await StartAsync();
-        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        await StartRunAsync();
+        _clock.AdvanceTo(_end);
         _ = await _recorder.WaitForAsync<RunEnded>();
 
         JsonElement plans = await QueryAsync(
@@ -356,6 +402,12 @@ public sealed class SchedulerAppTests : IAsyncDisposable
 
     private WebApplication App => _app ?? throw new InvalidOperationException("Not started.");
 
+    private async Task StartRunAsync()
+    {
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<StepStarted>();
+    }
+
     private async Task<HttpClient> StartAsync()
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder();
@@ -367,7 +419,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
             ["History"] = _folder,
             ["ReadyFile"] = Path.Combine(_folder, "ready"),
         });
-        SchedulerApp.AddModules(builder, Example.Run(), _clock, _realTime, _devices);
+        SchedulerApp.AddModules(builder, Example.Run(), _clock, _realTime, _devices, Example.OrderNumbers());
         // The recorder is the last one, so all modules know an event when a test sees it.
         _ = builder.Services.AddSingleton<IRunObserver>(_recorder);
         _app = SchedulerApp.Build(builder);

@@ -35,12 +35,16 @@ internal sealed class RestInspectionMachine(
     public Task WaitUntilReadyAsync(CancellationToken cancellationToken) =>
         connections.WaitUntilAnswerAsync(AnswersAsync, cancellationToken);
 
-    public Task<OrderReport> ProcessAsync(
-        ProcessOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
-        connections.FollowAsync(
-            (receive, cancellation) => ConnectAsync(order, receive, cancellation),
+    public async Task<OrderReport> ProcessAsync(
+        ProcessOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken)
+    {
+        // The clock stands still until the answer to each question, also after a lost connection.
+        using IClockHold hold = clock.Hold();
+        return await connections.FollowAsync(
+            (receive, cancellation) => ConnectAsync(order, hold, receive, cancellation),
             onReport,
             cancellationToken);
+    }
 
     private static Uri OrderAddress(int number) => new($"inspections/{number}", UriKind.Relative);
 
@@ -60,7 +64,10 @@ internal sealed class RestInspectionMachine(
     }
 
     private async Task<ConnectionEnd> ConnectAsync(
-        ProcessOrder order, Action<OrderReport> receive, CancellationToken cancellationToken)
+        ProcessOrder order,
+        IClockHold hold,
+        Action<OrderReport> receive,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -73,7 +80,7 @@ internal sealed class RestInspectionMachine(
             while (answer is ConnectionEnd.Ended({ IsFinal: false } report))
             {
                 receive(report);
-                await clock.WaitUntilAsync(clock.Now + askInterval, cancellationToken);
+                await hold.WaitUntilAsync(clock.Now + askInterval, cancellationToken);
                 using HttpResponseMessage next =
                     await http.GetAsync(OrderAddress(order.Number), cancellationToken);
                 answer = await ReadAsync(next, cancellationToken);

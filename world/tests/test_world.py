@@ -8,8 +8,10 @@ import pytest
 from estafet_api import clock_pb2, clock_pb2_grpc, world_pb2, world_pb2_grpc
 from estafet_common import RunClock
 from estafet_common.arm_kinematics import REST_JOINTS, Joints
+from estafet_common.problems_file import Problem
 from estafet_common.run_file import RunFile, read_run_file
-from estafet_world.service import ClockService, WorldLinkService
+from estafet_world.processes import Processes
+from estafet_world.service import ArmHardwareService, ClockService, WorldLinkService
 from estafet_world.simulation import PartPose
 from estafet_world.world import World
 
@@ -60,8 +62,11 @@ async def channel(simulation: FakeSimulation) -> AsyncIterator[grpc.aio.Channel]
     run = read_run_file(EXAMPLE)
     assert isinstance(run, RunFile)
     server = grpc.aio.server()
-    clock_pb2_grpc.add_ClockServicer_to_server(ClockService(simulation.clock), server)
-    world_pb2_grpc.add_WorldLinkServicer_to_server(WorldLinkService(World(run, simulation)), server)
+    clock_pb2_grpc.add_ClockServicer_to_server(ClockService(simulation.clock, ["arm-2"]), server)
+    world = World(run, simulation)
+    processes = Processes(["inspection-1"], world, [Problem("B1", 1, 12.5, rejected=False)])
+    world_pb2_grpc.add_WorldLinkServicer_to_server(WorldLinkService(world, processes), server)
+    world_pb2_grpc.add_ArmHardwareServicer_to_server(ArmHardwareService(world), server)
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
     async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
@@ -72,6 +77,11 @@ async def channel(simulation: FakeSimulation) -> AsyncIterator[grpc.aio.Channel]
 @pytest.fixture
 def link(channel: grpc.aio.Channel) -> world_pb2_grpc.WorldLinkAsyncStub:
     return world_pb2_grpc.WorldLinkStub(channel)
+
+
+@pytest.fixture
+def arms(channel: grpc.aio.Channel) -> world_pb2_grpc.ArmHardwareAsyncStub:
+    return world_pb2_grpc.ArmHardwareStub(channel)
 
 
 def _move(duration: float = 2.0, arm: str = "arm-2") -> world_pb2.MoveJointsRequest:
@@ -107,20 +117,20 @@ async def test_an_arm_moves_smoothly_to_its_target(simulation: FakeSimulation) -
 
 
 async def test_an_arm_does_one_movement_at_a_time(
-    simulation: FakeSimulation, link: world_pb2_grpc.WorldLinkAsyncStub
+    simulation: FakeSimulation, arms: world_pb2_grpc.ArmHardwareAsyncStub
 ) -> None:
-    first = asyncio.ensure_future(_call(link.MoveJoints(_move())))
+    first = asyncio.ensure_future(_call(arms.MoveJoints(_move())))
     while not simulation.clock.now:
         await asyncio.sleep(0.01)
         await simulation.run(0.01)
 
     with pytest.raises(grpc.aio.AioRpcError) as error:
-        await link.MoveJoints(_move())
+        await arms.MoveJoints(_move())
 
     assert error.value.code() is grpc.StatusCode.FAILED_PRECONDITION
     assert (await _finish(simulation, first)).positions == pytest.approx(TARGET)
     # The arm is free again.
-    second = asyncio.ensure_future(_call(link.MoveJoints(_move())))
+    second = asyncio.ensure_future(_call(arms.MoveJoints(_move())))
     assert (await _finish(simulation, second)).positions == pytest.approx(TARGET)
 
 
@@ -150,41 +160,41 @@ async def _call[Request, Response](
 )
 async def test_a_movement_that_is_not_valid_does_not_start(
     simulation: FakeSimulation,
-    link: world_pb2_grpc.WorldLinkAsyncStub,
+    arms: world_pb2_grpc.ArmHardwareAsyncStub,
     request_: world_pb2.MoveJointsRequest,
     code: grpc.StatusCode,
 ) -> None:
     with pytest.raises(grpc.aio.AioRpcError) as error:
-        await link.MoveJoints(request_)
+        await arms.MoveJoints(request_)
 
     assert error.value.code() is code
     assert simulation.commands == [REST_JOINTS]
 
 
 async def test_the_fingers_get_the_force(
-    simulation: FakeSimulation, link: world_pb2_grpc.WorldLinkAsyncStub
+    simulation: FakeSimulation, arms: world_pb2_grpc.ArmHardwareAsyncStub
 ) -> None:
-    await link.SetFingerForce(world_pb2.SetFingerForceRequest(arm="arm-2", force=60.0))
+    await arms.SetFingerForce(world_pb2.SetFingerForceRequest(arm="arm-2", force=60.0))
 
     assert simulation.force == 60.0
 
 
 async def test_a_force_must_be_a_number_and_the_arm_must_exist(
-    link: world_pb2_grpc.WorldLinkAsyncStub,
+    arms: world_pb2_grpc.ArmHardwareAsyncStub,
 ) -> None:
     for arm, force, code in (
         ("arm-2", float("nan"), grpc.StatusCode.INVALID_ARGUMENT),
         ("arm-9", 60.0, grpc.StatusCode.NOT_FOUND),
     ):
         with pytest.raises(grpc.aio.AioRpcError) as error:
-            await link.SetFingerForce(world_pb2.SetFingerForceRequest(arm=arm, force=force))
+            await arms.SetFingerForce(world_pb2.SetFingerForceRequest(arm=arm, force=force))
         assert error.value.code() is code
 
 
 async def test_the_real_position_of_a_part_can_be_read(
-    link: world_pb2_grpc.WorldLinkAsyncStub,
+    arms: world_pb2_grpc.ArmHardwareAsyncStub,
 ) -> None:
-    part = await link.GetPart(world_pb2.GetPartRequest(part="B1"))
+    part = await arms.GetPart(world_pb2.GetPartRequest(part="B1"))
 
     assert (part.x, part.y, part.z) == pytest.approx((3.925, 0.55, 0.49))
     assert (part.turn, part.height) == pytest.approx((1.5, 0.08))
@@ -218,9 +228,10 @@ async def test_a_part_is_in_a_place_when_it_stands_there(
 
 async def test_unknown_parts_and_places_are_not_found(
     link: world_pb2_grpc.WorldLinkAsyncStub,
+    arms: world_pb2_grpc.ArmHardwareAsyncStub,
 ) -> None:
     with pytest.raises(grpc.aio.AioRpcError) as part_error:
-        await link.GetPart(world_pb2.GetPartRequest(part="X9"))
+        await arms.GetPart(world_pb2.GetPartRequest(part="X9"))
     with pytest.raises(grpc.aio.AioRpcError) as place_error:
         await link.GetPlace(world_pb2.GetPlaceRequest(place="moon"))
 
@@ -228,16 +239,44 @@ async def test_unknown_parts_and_places_are_not_found(
     assert place_error.value.code() is grpc.StatusCode.NOT_FOUND
 
 
+async def test_a_step_starts_only_when_the_part_stands_in_the_machine(
+    simulation: FakeSimulation, link: world_pb2_grpc.WorldLinkAsyncStub
+) -> None:
+    request = world_pb2.StartProcessRequest(machine="inspection-1")
+    with pytest.raises(grpc.aio.AioRpcError) as error:
+        await link.StartProcess(request)
+    assert error.value.code() is grpc.StatusCode.FAILED_PRECONDITION
+    simulation.pose = PartPose(4.7, 0.0, 0.49, 0.0)
+
+    response = await link.StartProcess(request)
+
+    assert response.extra_seconds == 12.5
+
+
 async def test_the_clock_sends_the_time_now_and_then_each_tenth_of_a_second(
     simulation: FakeSimulation, channel: grpc.aio.Channel
 ) -> None:
     simulation.clock.advance_to(5.0)
     clock: clock_pb2_grpc.ClockAsyncStub = clock_pb2_grpc.ClockStub(channel)
-    times = aiter(clock.Watch(clock_pb2.WatchRequest()))
+    call = clock.Follow()
+    await call.write(clock_pb2.FollowRequest(join=clock_pb2.Join(program="arm-2")))
+    times = aiter(call)
 
-    assert (await anext(times)).time == 5.0
+    first = await anext(times)
+    assert first.time == 5.0
+    # The 3D world does not wait for the programs.
+    assert not first.must_confirm
     simulation.clock.advance_to(5.05)
     following = asyncio.ensure_future(anext(times))
     simulation.clock.advance_to(5.11)
 
     assert (await following).time == 5.11
+
+
+async def test_a_program_that_is_not_in_the_run_gets_no_time(channel: grpc.aio.Channel) -> None:
+    clock: clock_pb2_grpc.ClockAsyncStub = clock_pb2_grpc.ClockStub(channel)
+    call = clock.Follow()
+    await call.write(clock_pb2.FollowRequest(join=clock_pb2.Join(program="arm-9")))
+
+    async with asyncio.timeout(5):
+        assert await call.code() is grpc.StatusCode.NOT_FOUND

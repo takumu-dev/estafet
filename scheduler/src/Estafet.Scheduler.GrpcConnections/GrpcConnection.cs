@@ -32,12 +32,13 @@ public static class GrpcConnection
 
     /// <summary>
     /// Tells if the connection is the problem, and not a stop of the scheduler. A refused
-    /// connection can also come as a cancelled call.
+    /// connection can also come as a cancelled call, and a message to a program that stops can give
+    /// an error of the network.
     /// </summary>
     /// <param name="error">What the library threw.</param>
     /// <param name="cancellationToken">The token of the call.</param>
     public static bool IsProblem(Exception error, CancellationToken cancellationToken) =>
-        error is RpcException
+        error is RpcException or IOException
         || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested);
 
     /// <summary>Returns the reason of a problem with a connection.</summary>

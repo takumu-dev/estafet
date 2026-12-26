@@ -24,16 +24,48 @@ starts and ends. Ctrl+C stops the run. An active movement of an arm ends first.
 | --------------------------- | --------------------------------------- |
 | `./start.sh three-shapes`   | Uses a different file from `scenarios/` |
 | `./start.sh --window`       | Also opens the 3D window of Gazebo      |
+| `./start.sh --fast`         | Does the run without 3D, in seconds     |
+| `./start.sh --stop-at-end`  | Stops when the run ends                 |
 | `./start.sh --factory NAME` | Uses a different file from `factories/` |
 | `./start.sh --help`         | Shows all options                       |
+
+The options `--window` and `--fast` are not possible together, and also not
+`--window` and `--stop-at-end`.
 
 The file in `factories/` has the position of each object. If you change a
 position, the object moves in the 3D world at the next start. For each arm and
 each machine, the file also has the vendor, the model, the plugin of the
-scheduler and the address. The vendors and the models are not real.
+scheduler, the address and the parts that the device accepts. The vendors and the
+models are not real. The start command checks the file, and explains each error in
+one sentence.
 
 Each run has a folder in `runs/`, with a SQLite file of its plan and its orders,
 and with all data that is necessary to do the run again.
+
+## Fast runs
+
+A run in 3D needs approximately as long as in a real factory. With `--fast`, the
+same programs do the same scenario without Gazebo and without a graphics
+processor. A run of 65 minutes then needs some seconds.
+
+The world program then only knows which part is in which place, and each movement
+of an arm takes the planned time from the factory file. The clock moves in steps
+of 0.5 seconds, so a movement or a process always ends at one of these steps. It
+stands still until the scheduler and all devices confirm that their work for this
+time is complete. Thus the result does not depend on the speed of the computer.
+
+A scenario can also say what goes wrong, for 3D and for fast runs:
+
+```yaml
+problems:
+  - { part: A1, step: 1, extra_seconds: 300 } # The machine needs 5 minutes more.
+  - { part: B1, step: 1, inspection: rejected } # The part is not good.
+```
+
+The scheduler does not read these problems. It gets to know them only from the
+devices, when they occur.
+
+## Security
 
 No program is open to other computers. Only the web page has a port, and only
 this computer can connect to it.
@@ -45,7 +77,7 @@ flowchart LR
   page[Web page] -- GraphQL --> scheduler[Scheduler]
   scheduler -- gRPC --> arm[Arm 2]
   scheduler -- REST --> inspection[Inspection machine]
-  world[World program with Gazebo] -- simulated clock --> scheduler
+  world[World program, with or without Gazebo] -- simulated clock --> scheduler
   arm -- world link --> world
   inspection -- world link --> world
 ```
@@ -85,7 +117,7 @@ change of the planner or of the other plugins.
 | `scheduler/`  | The scheduler with its GraphQL API, in C#                                                                      |
 | `scripts/`    | The checks                                                                                                     |
 | `web/`        | The web page, in TypeScript with React                                                                         |
-| `world/`      | The world program: it starts Gazebo and gives the clock and the world link                                     |
+| `world/`      | The world program: it gives the clock and the world link, with Gazebo or with a simple calculation             |
 
 [How to contribute](CONTRIBUTING.md) lists the tools and the steps for a change.
 [Security](SECURITY.md) says how to report a security problem.

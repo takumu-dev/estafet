@@ -1,4 +1,5 @@
 using Estafet.Scheduler.Clocks;
+using Estafet.Scheduler.Plugins;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Time.Testing;
 
@@ -10,7 +11,7 @@ public sealed class SchedulerProgramTests : IDisposable
     private readonly string _folder = Directory.CreateTempSubdirectory("estafet-").FullName;
     private readonly FakeArmPlugin _arms = new("arm-grpc", "Ostrimek", "T6");
     private readonly FakeMachinePlugin _machines = new("inspection", "Okulavo", "S2");
-    private readonly FakeTimeProvider _realTime = new();
+    private FakeTimeProvider _realTime = new();
     private CancellationTokenSource _stop = new();
     private int _starts;
 
@@ -72,20 +73,69 @@ public sealed class SchedulerProgramTests : IDisposable
         Assert.Equal([1, 1], _machines.Devices.Select(machine => machine.Orders.Count));
     }
 
+    /// <summary>A fast run has more orders than real seconds. For the numbers, this is the same as a
+    /// second run at the same time.</summary>
+    [Fact(Timeout = 60_000)]
+    public async Task A_file_keeps_the_order_numbers_unique_when_two_runs_have_the_same_time()
+    {
+        string file = $"--OrderNumbers={Path.Combine(_folder, "numbers")}";
+        await CompleteRunAsync(TestContext.Current.CancellationToken, file);
+        _realTime = new();
+
+        await CompleteRunAsync(TestContext.Current.CancellationToken, file);
+
+        Assert.Equal([2, 2], _arms.Devices.Select(arm => arm.Orders.Count));
+    }
+
+    [Fact]
+    public async Task A_folder_that_is_not_there_stops_the_start_before_the_run()
+    {
+        string errors = await ReadErrorsAsync(
+            () => StartAsync("real", $"--OrderNumbers={_folder}/moon/numbers"));
+
+        Assert.StartsWith(
+            $"The settings are not valid: OrderNumbers: The file {_folder}/moon/numbers cannot keep "
+            + "the order numbers: ",
+            errors,
+            StringComparison.Ordinal);
+    }
+
+    [Theory(Timeout = 60_000)]
+    [InlineData(OrderState.Done, 0)]
+    [InlineData(OrderState.Failed, 1)]
+    public async Task The_program_stops_after_the_run_and_its_exit_code_shows_the_result(
+        OrderState end, int exitCode)
+    {
+        _arms.End = new OrderReport(end);
+        Task<int> program = StartAsync("real", "--StopAtEnd=true");
+
+        while (!program.IsCompleted)
+        {
+            _realTime.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(exitCode, await program);
+    }
+
     [Fact]
     public async Task An_unknown_clock_stops_the_start_with_one_sentence()
+    {
+        string errors = await ReadErrorsAsync(() => StartAsync("sun"));
+
+        Assert.Equal("The settings are not valid: There is no clock \"sun\", only real.", errors);
+    }
+
+    /// <summary>Returns the error text of a start that must fail.</summary>
+    private static async Task<string> ReadErrorsAsync(Func<Task<int>> start)
     {
         TextWriter before = Console.Error;
         await using StringWriter errors = new();
         try
         {
             Console.SetError(errors);
-
-            Assert.Equal(1, await StartAsync("sun"));
-
-            Assert.Equal(
-                "The settings are not valid: There is no clock \"sun\", only real.",
-                errors.ToString().Trim());
+            Assert.Equal(1, await start());
+            return errors.ToString().Trim();
         }
         finally
         {
@@ -94,9 +144,9 @@ public sealed class SchedulerProgramTests : IDisposable
     }
 
     /// <summary>Starts the program, waits until the part is back, and stops the program.</summary>
-    private async Task CompleteRunAsync(CancellationToken cancellation)
+    private async Task CompleteRunAsync(CancellationToken cancellation, params string[] more)
     {
-        Task<int> program = StartAsync("real");
+        Task<int> program = StartAsync("real", more);
         await WaitUntilReadyAsync(program);
         while (ReadRun() is "waiting" or "running")
         {
@@ -109,7 +159,7 @@ public sealed class SchedulerProgramTests : IDisposable
         await StopAsync(program);
     }
 
-    private Task<int> StartAsync(string clock)
+    private Task<int> StartAsync(string clock, params string[] more)
     {
         _stop.Dispose();
         _stop = new();
@@ -123,6 +173,7 @@ public sealed class SchedulerProgramTests : IDisposable
                 $"--ReadyFile={ReadyFile}",
                 $"--Clock={clock}",
                 "--urls=http://127.0.0.1:0",
+                .. more,
             ],
             [_arms, _machines],
             [RealClock.Option],

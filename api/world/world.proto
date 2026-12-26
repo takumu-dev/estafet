@@ -2,13 +2,27 @@ syntax = "proto3";
 
 // The world program connects the device programs to the simulated hardware.
 //
+// The world program has two versions. In the 3D world, a part moves only when the fingers of an arm
+// carry it. The calculated world has no arms: each part is in a place, and the program of an arm says
+// when the part is in a different one. The scheduler cannot reach these services.
+//
 // All lengths are in metres, all angles in radians, all forces in newtons, and all times in seconds
 // on the clock of the run. Positions are in the frame of the factory: x and y are the same as in the
 // factory file, and z is the height above the floor.
 package estafet.world.v1;
 
-// The private connection of the device programs. The scheduler cannot reach it.
+// What all devices need. Both versions of the world have it.
 service WorldLink {
+  // Tells which part is in a place.
+  rpc GetPlace(GetPlaceRequest) returns (GetPlaceResponse);
+
+  // Tells that a machine starts the next step of the part that it has, and answers with the problems
+  // that the scenario file plans for this step. A machine without a part gets FAILED_PRECONDITION.
+  rpc StartProcess(StartProcessRequest) returns (StartProcessResponse);
+}
+
+// The hardware of the arms. Only the 3D world has it.
+service ArmHardware {
   // Moves the joints of an arm smoothly to a target, and answers when the movement ends. An arm does
   // one movement at a time: a second call gets FAILED_PRECONDITION.
   rpc MoveJoints(MoveJointsRequest) returns (MoveJointsResponse);
@@ -18,9 +32,13 @@ service WorldLink {
 
   // Reads the real position of a part.
   rpc GetPart(GetPartRequest) returns (GetPartResponse);
+}
 
-  // Tells which part is in a place.
-  rpc GetPlace(GetPlaceRequest) returns (GetPlaceResponse);
+// The movements of parts without hardware. Only the calculated world has them.
+service CalculatedMoves {
+  // Puts a part into a place immediately. A place that has a different part gets
+  // FAILED_PRECONDITION.
+  rpc PutPart(PutPartRequest) returns (PutPartResponse);
 }
 
 message MoveJointsRequest {
@@ -69,4 +87,28 @@ message GetPlaceRequest {
 message GetPlaceResponse {
   // The name of the part that stands in the place. It is empty when there is no part.
   string part = 1;
+}
+
+message PutPartRequest {
+  // The name of the part. An unknown name gets NOT_FOUND.
+  string part = 1;
+  // The name of the place, for example "waiting-1". An unknown name gets NOT_FOUND.
+  string place = 2;
+}
+
+message PutPartResponse {}
+
+message StartProcessRequest {
+  // The name of the machine in the factory file. An unknown name gets NOT_FOUND.
+  string machine = 1;
+  // The number of the order of the machine. The same number again is no new step, and gets the same
+  // answer.
+  int32 order = 2;
+}
+
+message StartProcessResponse {
+  // How much longer than planned the step takes, in seconds.
+  double extra_seconds = 1;
+  // The inspection finds that the part is not good.
+  bool rejected = 2;
 }

@@ -36,7 +36,9 @@ internal static class SequencePlanner
             foreach (RouteStep step in part.Steps)
             {
                 Machine? machine = run.Machines.FirstOrDefault(
-                    machine => machine.Type == step.MachineType && machine.Area == place.Area);
+                    machine => machine.Type == step.MachineType
+                        && machine.Area == place.Area
+                        && machine.AcceptedTypes.Contains(part.Type));
                 ProcessProgram? program = run.Programs.FirstOrDefault(
                     program => program.MachineType == step.MachineType
                         && program.Number == step.Program);
@@ -79,7 +81,8 @@ internal static class SequencePlanner
                 return null;
             }
 
-            Arm? arm = run.Arms.FirstOrDefault(arm => arm.Area == from.Area);
+            Arm? arm = run.Arms.FirstOrDefault(
+                arm => arm.Area == from.Area && arm.AcceptedTypes.Contains(part.Type));
             if (arm is null)
             {
                 return $"No arm can take the part {part.Name} from the place {from.Name}.";

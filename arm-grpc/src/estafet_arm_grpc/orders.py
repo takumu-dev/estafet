@@ -87,6 +87,14 @@ class Stopping:
     """The arm refuses the order, because its program stops."""
 
 
+@dataclass(frozen=True, slots=True)
+class OrderReports:
+    """How many reports an order has."""
+
+    number: int
+    count: int
+
+
 class _Record:
     """All reports of one order."""
 
@@ -130,6 +138,7 @@ class Orders:
         self._clock = clock
         self._work = work
         self._records: dict[int, _Record] = {}
+        self._known_reports: OrderReports | None = None
         self._active: MoveOrder | None = None
         self._task: asyncio.Task[None] | None = None
         self._stops = False
@@ -154,6 +163,20 @@ class Orders:
         """Return the last report of an order, or None for an unknown number."""
         record = self._records.get(number)
         return None if record is None else record.last
+
+    def take_new_reports(self) -> OrderReports | None:
+        """Return the number of reports of the last order, or None without a change.
+
+        The arm does one order at a time, so an earlier order has no new reports.
+        """
+        if not self._records:
+            return None
+        number, record = next(reversed(self._records.items()))
+        reports = OrderReports(number, len(record.reports))
+        if reports == self._known_reports:
+            return None
+        self._known_reports = reports
+        return reports
 
     async def stop(self, seconds: float) -> None:
         """Accept no more orders, and wait for the active one, so that no order stays open.

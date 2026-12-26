@@ -6,7 +6,12 @@ import type { FastifyInstance } from "fastify";
 import { beforeEach, expect, test } from "vitest";
 import { parse } from "yaml";
 
-import { Inspections, type PartInPlace } from "./inspections.js";
+import {
+  Inspections,
+  type PartInPlace,
+  type PlannedStep,
+  type Unavailable,
+} from "./inspections.js";
 import { RunClock } from "./run-clock.js";
 import { createServer } from "./server.js";
 
@@ -21,8 +26,10 @@ interface Answer {
 }
 
 let clock: RunClock;
-let inPlace: PartInPlace;
+let inPlace: PartInPlace | Unavailable;
+let step: PlannedStep | Unavailable;
 let looks: number;
+let started: number[];
 let inspections: Inspections;
 let server: FastifyInstance;
 
@@ -30,11 +37,17 @@ beforeEach(() => {
   clock = new RunClock();
   clock.advanceTo(100);
   inPlace = { kind: "part", name: "B1" };
+  step = { kind: "step", extraSeconds: 0, result: "accepted" };
   looks = 0;
+  started = [];
   const place = {
-    readPart: (): Promise<PartInPlace> => {
+    readPart: (): Promise<PartInPlace | Unavailable> => {
       looks += 1;
       return Promise.resolve(inPlace);
+    },
+    startStep: (order: number): Promise<PlannedStep | Unavailable> => {
+      started.push(order);
+      return Promise.resolve(step);
     },
   };
   inspections = new Inspections(clock, place, new Map([[1, 20]]));
@@ -69,6 +82,7 @@ test("an order goes from accepted to running and done, with times on the clock o
     status: 201,
     body: { ...order7, state: "accepted", accepted_at: 100 },
   });
+  expect(started).toEqual([7]);
 
   await moveClockTo(119.9);
   expect((await send("GET", "/inspections/7")).body).toEqual({
@@ -85,6 +99,54 @@ test("an order goes from accepted to running and done, with times on the clock o
     accepted_at: 100,
     ended_at: 120,
   });
+});
+
+test("a step that is late ends after its extra time", async () => {
+  step = { kind: "step", extraSeconds: 300, result: "accepted" };
+  await send("POST", "/inspections", order7);
+
+  await moveClockTo(419.9);
+  expect((await send("GET", "/inspections/7")).body).toMatchObject({ state: "running" });
+
+  await moveClockTo(420);
+  expect((await send("GET", "/inspections/7")).body).toMatchObject({
+    state: "done",
+    ended_at: 420,
+  });
+});
+
+test("a part that is not good is rejected", async () => {
+  step = { kind: "step", extraSeconds: 0, result: "rejected" };
+  await send("POST", "/inspections", order7);
+
+  await moveClockTo(120);
+
+  expect((await send("GET", "/inspections/7")).body).toMatchObject({
+    state: "done",
+    result: "rejected",
+  });
+});
+
+test("an inspection holds the clock only while it has work", async () => {
+  await send("POST", "/inspections", order7);
+  await clock.waitUntilIdle();
+  clock.takeWorked();
+
+  clock.advanceTo(120);
+  await clock.waitUntilIdle();
+
+  expect(clock.takeWorked()).toBe(true);
+  expect(inspections.get(7)).toMatchObject({ state: "done", endedAt: 120 });
+});
+
+test("an order is refused when the step cannot start, and its number stays free", async () => {
+  step = { kind: "unavailable", message: "The world is away." };
+
+  expect(await send("POST", "/inspections", order7)).toEqual({
+    status: 503,
+    body: { reason: "unavailable", message: "The world is away." },
+  });
+  expect((await send("GET", "/inspections/7")).status).toBe(404);
 });
 
 test("the same order number does not start the work again", async () => {

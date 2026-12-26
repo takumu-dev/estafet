@@ -11,6 +11,7 @@ internal sealed class RunDirector(
     RunFile run,
     DeviceSet devices,
     IRunningClock clock,
+    OrderNumbers numbers,
     RunEventPublisher events,
     TimeProvider realTime) : BackgroundService
 {
@@ -30,41 +31,45 @@ internal sealed class RunDirector(
         using CancellationTokenRegistration onStop =
             stoppingToken.Register(() => abort.CancelAfter(ActiveOrderLimit));
 
+        // The director waits for the first time before the clock starts, so that it gets this time.
+        Task<RunEnded> directing = DirectAsync(stoppingToken, abort.Token);
         Task<string> lostClock = clock.RunAsync(runEnd.Token);
-        Task<RunOutcome> directing = DirectAsync(stoppingToken, abort.Token);
-        RunOutcome outcome;
+        RunEnded end;
         if (await Task.WhenAny(directing, lostClock) == lostClock)
         {
             // Without the clock, nobody can know when a step ends.
             string reason = await lostClock;
             await abort.CancelAsync();
             _ = await directing;
-            outcome = new RunOutcome.Failed(null, reason);
+            end = new RunEnded(clock.Now, new RunOutcome.Failed(null, reason));
         }
         else
         {
-            outcome = await directing;
+            end = await directing;
         }
 
-        events.Publish(new RunEnded(clock.Now, outcome));
+        events.Publish(end);
         await runEnd.CancelAsync();
         await ((Task)lostClock).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
-    private async Task<RunOutcome> DirectAsync(CancellationToken stop, CancellationToken abort)
+    private async Task<RunEnded> DirectAsync(CancellationToken stop, CancellationToken abort)
     {
         using var either =
             CancellationTokenSource.CreateLinkedTokenSource(stop, abort);
+        // The run starts at the first time of the clock, also when the devices need real time to start
+        // or when the planner needs it.
+        using IClockHold hold = clock.Hold();
         try
         {
             // The clock can depend on a program that starts later.
-            await clock.WaitUntilAsync(TimeSpan.FromTicks(1), either.Token);
+            await hold.WaitUntilAsync(TimeSpan.FromTicks(1), either.Token);
             await Task.WhenAll(
                 devices.All.Select(device => WaitUntilReadyAsync(device, either.Token)));
         }
         catch (OperationCanceledException) when (either.IsCancellationRequested)
         {
-            return new RunOutcome.Stopped();
+            return new RunEnded(clock.Now, new RunOutcome.Stopped());
         }
 
         TimeSpan now = clock.Now;
@@ -74,11 +79,12 @@ internal sealed class RunDirector(
                 Plan plan = new(1, "First plan", now, steps);
                 events.Publish(new PlanMade(now, plan));
                 events.Publish(new RunStarted(now));
-                Executor executor = new(
-                    devices, clock, clock.DevicesUseIt, new OrderNumbers(realTime), events);
-                return await executor.ExecuteAsync(plan, stop, abort);
+                Executor executor = new(devices, clock, numbers, events);
+                Task<RunEnded> execution = executor.ExecuteAsync(plan, stop, abort);
+                hold.Dispose();
+                return await execution;
             case PlanningResult.NotPossible(string reason):
-                return new RunOutcome.Failed(null, reason);
+                return new RunEnded(now, new RunOutcome.Failed(null, reason));
             default:
                 throw new InvalidOperationException("The result of the planner is unknown.");
         }

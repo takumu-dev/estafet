@@ -7,6 +7,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 import yaml
+from estafet_common.problems_file import Problem, ProblemsFile, read_problems_file
 from estafet_common.run_file import RunFile, read_run_file
 from estafet_launcher.__main__ import main
 from jsonschema import Draft202012Validator
@@ -125,7 +126,7 @@ def test_each_object_stands_where_the_factory_file_says(root: Path) -> None:
 def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(root: Path) -> None:
     factory = root / "factories/standard.yaml"
     _change(factory, "[4.7, 0.0]\n        turn: 270", "[4.6, 0.1]\n        turn: 280")
-    _change(factory, "position: [4.0, 0.55]", "position: [4.1, 0.6], turn: 90")
+    _change(factory, "count: 6, position: [4.0, 0.55]", "count: 3, position: [4.1, 0.6], turn: 90")
 
     assert _launch(root) == 0
 
@@ -135,7 +136,7 @@ def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(roo
     )
     # The row turned by 90 degrees, so its first place is now in front of the middle.
     assert _pose(models["waiting"]) == pytest.approx([4.1, 0.6, 0, 0, 0, math.pi / 2], abs=1e-4)
-    assert _pose(models["B1"])[:2] == pytest.approx([4.1, 0.6 - 0.375])
+    assert _pose(models["B1"])[:2] == pytest.approx([4.1, 0.6 - 0.15])
     machine = next(place for place in _run(root).places if place.name == "inspection-1")
     assert (machine.x, machine.y) == (4.6, 0.1)
 
@@ -243,7 +244,19 @@ def test_a_different_factory_can_replace_the_one_in_the_scenario(root: Path) -> 
         ("scenarios/one-part.yaml", ("inspection/1", "inspection/2"), "program inspection/2"),
         ("scenarios/one-part.yaml", ("inspection/1", "washing/1"), "has no washing machine"),
         ("scenarios/one-part.yaml", ("parts: { B: 1 }", "parts: { D: 1 }"), "D has no route"),
-        ("scenarios/one-part.yaml", ("name: one-part", "name: ["), "cannot be read"),
+        ("factories/standard.yaml", ("name: arm-2", 'name: "arm-2\\n"'), "not possible in a text"),
+        (
+            "factories/standard.yaml",
+            ("inspection:\n", '"inspection\\n":\n'),
+            "not possible in a text",
+        ),
+        (
+            "factories/standard.yaml",
+            ("arm_move: 17", "arm_move: 1.0e+300"),
+            "$.planned_times.arm_move",
+        ),
+        ("scenarios/one-part.yaml", ("1: 20", "1: 1.0e+300"), "1e+300 is greater than the maximum"),
+        ("scenarios/one-part.yaml", ("1: 20", "99999999999: 20"), "99999999999"),
     ],
 )
 def test_a_wrong_file_stops_the_start_with_the_reason(
@@ -261,6 +274,283 @@ def test_a_wrong_file_stops_the_start_with_the_reason(
     assert not (root / "run").exists()
 
 
+@pytest.mark.parametrize(
+    ("name", "reason"),
+    [
+        ("[one: }", "Line 2: "),
+        ("!!map 5", "Line 2: "),
+        ("2026-99-99", "month must be in"),
+        ("&a [*a]", "a value is inside itself."),
+    ],
+)
+def test_a_file_that_is_not_yaml_stops_the_start_with_one_sentence(
+    root: Path, capsys: pytest.CaptureFixture[str], name: str, reason: str
+) -> None:
+    text = f"version: 1\nname: {name}\n"
+    (root / "scenarios/one-part.yaml").write_text(text, encoding="utf-8")
+
+    assert _launch(root) == 1
+
+    (error,) = capsys.readouterr().err.splitlines()
+    assert error.startswith(f"one-part.yaml cannot be read: {reason}")
+
+
+def test_a_file_that_is_not_utf_8_stops_the_start_with_the_reason(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (root / "scenarios/one-part.yaml").write_bytes(b"name: caf\xe9\n")
+
+    assert _launch(root) == 1
+
+    assert capsys.readouterr().err.startswith("one-part.yaml cannot be read: ")
+
+
+def test_a_whole_number_can_have_a_decimal_point(root: Path) -> None:
+    _change(root / "factories/standard.yaml", "count: 6", "count: 6.0")
+    _change(root / "scenarios/three-shapes.yaml", "{ A: 1, B: 1, C: 1 }", "{ A: 1.0, B: 0, C: 1 }")
+    _add_problems(root, "[{ part: A1, step: 1.0, extra_seconds: 300.0 }]")
+
+    assert _launch(root, "three-shapes") == 0
+
+    assert [part.name for part in _run(root).parts] == ["A1", "C1"]
+
+
+@pytest.mark.parametrize(
+    ("accepts", "reason"),
+    [
+        ("shapes: [plate, tube]", "it does not accept the shape block"),
+        ("materials: [plastic]", "it does not accept the material steel"),
+        ("max_width: 0.04", "the width 0.05 m is more than 0.04 m"),
+        ("max_mass: 0.5", "the mass 0.6 kg is more than 0.5 kg"),
+    ],
+)
+def test_a_part_that_no_device_accepts_on_its_route_stops_the_start(
+    root: Path, capsys: pytest.CaptureFixture[str], accepts: str, reason: str
+) -> None:
+    factory = root / "factories/standard.yaml"
+    _change(factory, "accepts: { max_width: 0.08, max_mass: 1.0 }", f"accepts: {{ {accepts} }}")
+    _change(factory, "model: S2\n", f"model: S2\n        accepts: {{ {accepts} }}\n")
+
+    assert _launch(root) == 1
+
+    assert capsys.readouterr().err.splitlines() == [
+        f"No arm in the area inspection accepts the part type B (arm-2: {reason}).",
+        (
+            "No inspection machine in the area inspection accepts the part type B "
+            f"(inspection-1: {reason})."
+        ),
+    ]
+
+
+def test_a_part_type_that_the_run_does_not_have_can_be_too_heavy(root: Path) -> None:
+    _change(root / "factories/standard.yaml", "max_mass: 1.0", "max_mass: 0.5")
+    _change(root / "scenarios/three-shapes.yaml", "{ A: 1, B: 1, C: 1 }", "{ A: 1, B: 0, C: 1 }")
+
+    assert _launch(root, "three-shapes") == 0
+
+    # The type B is the only one with more than 0.5 kg.
+    assert _run(root).arms[0].accepted_types == ("A", "C")
+    assert _run(root).machines[0].accepted_types == ("A", "B", "C")
+
+
+def test_a_part_can_have_exactly_the_maximum_width_and_mass(root: Path) -> None:
+    _change(
+        root / "factories/standard.yaml",
+        "max_width: 0.08, max_mass: 1.0",
+        "max_width: 0.05, max_mass: 0.6",
+    )
+
+    assert _launch(root) == 0
+
+
+def test_an_arm_must_reach_only_the_places_of_its_area(root: Path) -> None:
+    second = """
+  washing:
+    arm:
+      name: arm-1
+      vendor: Ostrimek
+      model: T6
+      plugin: arm-grpc
+      address: http://arm-1:50051
+      position: [8.0, 5.0]
+    machines: []
+    places:
+      - { name: storage, type: waiting, count: 6, position: [8.0, 5.55] }
+"""
+    with (root / "factories/standard.yaml").open("a", encoding="utf-8") as factory:
+        factory.write(second)
+
+    assert _launch(root) == 0
+
+
+def test_one_machine_that_accepts_the_part_is_sufficient(root: Path) -> None:
+    second = """      - name: inspection-2
+        type: inspection
+        vendor: Okulavo
+        model: S2
+        plugin: inspection
+        accepts: { shapes: [plate] }
+        address: http://inspection-2:8080
+        position: [3.3, 0.0]
+        turn: 90
+    places:
+"""
+    _change(root / "factories/standard.yaml", "    places:\n", second)
+
+    assert _launch(root) == 0
+
+    assert [machine.accepted_types for machine in _run(root).machines] == [("B",), ()]
+
+
+@pytest.mark.parametrize(
+    ("position", "touches"),
+    [
+        ("[4.7, 0.0]", False),
+        ("[4.64, 0.2]", True),
+        # The machine has a turn, so its corners are nearer to the rack than its sides.
+        ("[4.55, 0.1]\n        turn: 315", False),
+        ("[4.55, 0.2]\n        turn: 315", True),
+        # A corner of the machine points to the long side of the rack, and does not touch it.
+        ("[3.45, 0.0]\n        turn: 290", False),
+    ],
+)
+def test_two_objects_that_touch_stop_the_start(
+    root: Path, capsys: pytest.CaptureFixture[str], position: str, *, touches: bool
+) -> None:
+    old = "[4.7, 0.0]\n        turn: 270"
+    new = position if "turn" in position else f"{position}\n        turn: 270"
+    if new != old:
+        _change(root / "factories/standard.yaml", old, new)
+
+    assert _launch(root) == int(touches)
+
+    problem = "The objects inspection-1 and waiting touch each other."
+    assert (problem in capsys.readouterr().err) == touches
+
+
+def test_a_machine_that_touches_the_arm_stops_the_start(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _change(root / "factories/standard.yaml", "[4.7, 0.0]", "[4.25, 0.0]")
+
+    assert _launch(root) == 1
+
+    assert "The objects arm-2 and inspection-1 touch each other." in capsys.readouterr().err
+
+
+def test_a_place_that_the_arm_cannot_reach_stops_the_start(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _change(root / "factories/standard.yaml", "[4.7, 0.0]", "[4.85, 0.0]")
+
+    assert _launch(root) == 1
+
+    assert capsys.readouterr().err == "The place inspection-1 is out of the reach of arm-2.\n"
+
+
+def _add_problems(root: Path, text: str) -> None:
+    with (root / "scenarios/three-shapes.yaml").open("a", encoding="utf-8") as scenario:
+        scenario.write(f"problems: {text}\n")
+
+
+def test_only_the_world_gets_the_planned_problems(root: Path) -> None:
+    _add_problems(
+        root,
+        "[{ part: A1, step: 1, extra_seconds: 300 }, { part: C1, step: 1, inspection: rejected }]",
+    )
+
+    assert _launch(root, "three-shapes") == 0
+
+    problems = read_problems_file(root / "run/problems.json")
+    assert problems == ProblemsFile(
+        (
+            Problem("A1", 1, extra_seconds=300, rejected=False),
+            Problem("C1", 1, extra_seconds=0, rejected=True),
+        )
+    )
+    has_problems = {
+        name
+        for name, service in _compose(root)["services"].items()
+        if any("problems.json" in volume for volume in service["volumes"])
+    }
+    assert has_problems == {"world"}
+
+
+@pytest.mark.parametrize(
+    ("problems", "reason"),
+    [
+        (
+            "[{ part: A2, step: 1, extra_seconds: 1 }]",
+            "The run has no part A2, but the scenario has a problem for it.",
+        ),
+        (
+            "[{ part: A1, step: 2, extra_seconds: 1 }]",
+            "The route of the part A1 has no step 2, but the scenario has a problem for it.",
+        ),
+        (
+            "[{ part: A1, step: 1, extra_seconds: 1 }, { part: A1, step: 1, extra_seconds: 2 }]",
+            "The step 1 of the part A1 has more than one problem in the scenario.",
+        ),
+        ("[{ part: A1, step: 1 }]", "three-shapes.yaml, $.problems[0]"),
+        ("[{ part: A1, step: 1, extra_seconds: -5 }]", "$.problems[0].extra_seconds"),
+        ("[{ part: A1, step: 1, extra_seconds: 1.0e+300 }]", "$.problems[0].extra_seconds"),
+        ("[{ part: A1, step: 1, step: 2 }]", "the name 'step' is there two times."),
+        (
+            "[{ part: A1, step: 1, extra_seconds: .nan }]",
+            "three-shapes.yaml, $.problems[0].extra_seconds: nan is not a finite number",
+        ),
+    ],
+)
+def test_a_problem_that_does_not_fit_to_the_run_stops_the_start(
+    root: Path, capsys: pytest.CaptureFixture[str], problems: str, reason: str
+) -> None:
+    _add_problems(root, problems)
+
+    assert _launch(root, "three-shapes") == 1
+
+    assert reason in capsys.readouterr().err
+    assert not (root / "run").exists()
+
+
+def test_only_an_inspection_can_reject_a_part(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _change(root / "factories/standard.yaml", "type: inspection", "type: washing")
+    scenario = root / "scenarios/three-shapes.yaml"
+    _change(scenario, "inspection", "washing")
+    _add_problems(root, "[{ part: A1, step: 1, inspection: rejected }]")
+
+    assert _launch(root, "three-shapes") == 1
+
+    assert capsys.readouterr().err == "The step 1 of the part A1 is not an inspection.\n"
+
+
+def test_the_order_numbers_of_all_runs_are_in_one_file(root: Path) -> None:
+    assert _launch(root) == 0
+
+    scheduler = _compose(root)["services"]["scheduler"]
+    folder = Path(scheduler["environment"]["OrderNumbers"]).parent
+    # The folder with the history is different for each run.
+    assert f"${{ESTAFET_NUMBERS:?}}:{folder}" in scheduler["volumes"]
+
+
+def test_a_fast_run_has_the_same_data_and_no_3d_world(root: Path) -> None:
+    assert _launch(root, "three-shapes") == 0
+    slow = _run(root)
+    assert _compose(root)["services"]["arm-2"]["command"] == ["arm-2"]
+    shutil.rmtree(root / "run")
+
+    assert _launch(root, "three-shapes", "--fast") == 0
+
+    assert _run(root) == slow
+    assert not (root / "run/world.sdf").exists()
+    services = _compose(root)["services"]
+    assert services.keys() == {"world", "arm-2", "inspection-1", "scheduler"}
+    assert services["world"]["image"].startswith("estafet-world-fast:")
+    assert "devices" not in services["world"]
+    assert services["arm-2"]["command"] == ["arm-2", "--planned-moves"]
+
+
 def test_a_missing_scenario_stops_the_start_with_the_reason(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -276,7 +566,10 @@ def test_a_machine_type_that_the_factory_does_not_have_stops_the_start(
 
     assert _launch(root) == 1
 
-    assert "The factory standard has no inspection machine." in capsys.readouterr().err
+    assert (
+        "The area inspection has no inspection machine for the part type B."
+        in capsys.readouterr().err
+    )
 
 
 @pytest.mark.parametrize("seed", ["0", "-5", "3000000000", "one"])

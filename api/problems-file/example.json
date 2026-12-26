@@ -1,0 +1,6 @@
+{
+  "problems": [
+    { "part": "B1", "step": 1, "extra_seconds": 300, "rejected": false },
+    { "part": "B1", "step": 2, "extra_seconds": 0, "rejected": true }
+  ]
+}

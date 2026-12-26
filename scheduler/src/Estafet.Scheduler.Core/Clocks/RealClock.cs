@@ -22,17 +22,13 @@ public sealed class RealClock(TimeProvider realTime) : IRunningClock
     /// <summary>The scheduler makes this clock, and no device can read it.</summary>
     public bool DevicesUseIt => false;
 
-    /// <inheritdoc/>
-    public async Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken)
+    /// <summary>Nobody can stop this clock, so a hold changes nothing.</summary>
+    public IClockHold Hold() => new Work(this, realTime);
+
+    /// <summary>This clock does not wait for the reports.</summary>
+    /// <param name="order">The number of the order.</param>
+    public void CountReport(int order)
     {
-        while (time - Now is { Ticks: > 0 } rest)
-        {
-            // A timer counts only full milliseconds, and it can end a little too early.
-            await Task.Delay(
-                TimeSpan.FromMilliseconds(Math.Ceiling(rest.TotalMilliseconds)),
-                realTime,
-                cancellationToken);
-        }
     }
 
     /// <summary>The computer keeps this clock going, so this work only waits for its end.</summary>
@@ -41,5 +37,25 @@ public sealed class RealClock(TimeProvider realTime) : IRunningClock
     {
         await Task.Delay(Timeout.InfiniteTimeSpan, realTime, cancellationToken);
         throw new UnreachableException("A wait without a limit ended.");
+    }
+
+    private sealed class Work(RealClock clock, TimeProvider realTime) : IClockHold
+    {
+        public async Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken)
+        {
+            while (time - clock.Now is { Ticks: > 0 } rest)
+            {
+                // A timer counts only full milliseconds, and it can end a little too early.
+                await Task.Delay(
+                    TimeSpan.FromMilliseconds(Math.Ceiling(rest.TotalMilliseconds)),
+                    realTime,
+                    cancellationToken);
+            }
+        }
+
+        public void Dispose()
+        {
+            // The clock did not stop.
+        }
     }
 }

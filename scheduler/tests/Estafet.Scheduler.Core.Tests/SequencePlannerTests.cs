@@ -33,6 +33,32 @@ public sealed class SequencePlannerTests
     }
 
     [Fact]
+    public void A_part_goes_only_to_a_machine_that_accepts_its_type()
+    {
+        RunFile run = Example.Run();
+        Machine machine = run.Machines[0];
+        run = run with
+        {
+            Machines = [machine with { AcceptedTypes = ["A"] }, machine with { Name = "inspection-2" }],
+            Places = [.. run.Places, new Place("inspection-2", "inspection", PlaceType.Machine)],
+        };
+
+        ProcessStep step = Assert.Single(Plan(run).Steps.OfType<ProcessStep>());
+
+        Assert.Equal("inspection-2", step.Device);
+    }
+
+    [Fact]
+    public void A_run_with_an_arm_that_does_not_accept_the_part_has_no_plan()
+    {
+        RunFile run = Example.Run();
+
+        Assert.Equal(
+            "No arm can take the part B1 from the place waiting-1.",
+            ReasonOfNoPlan(run with { Arms = [run.Arms[0] with { AcceptedTypes = ["A"] }] }));
+    }
+
+    [Fact]
     public void Each_plan_obeys_the_rules_of_the_factory()
     {
         // The seed is constant, so a failure comes again in the next test run.

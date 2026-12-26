@@ -43,6 +43,11 @@ FROM python-base AS launcher
 COPY --from=launcher-build /opt/estafet /opt/estafet
 ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_launcher"]
 
+# The world without 3D needs only Python.
+FROM python-base AS world-fast
+COPY --from=world-build /opt/estafet /opt/estafet
+ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_world"]
+
 # The image has Gazebo Jetty and its Python libraries, on the same Ubuntu version as the build.
 FROM osrf/ros:lyrical-desktop-full@sha256:f3068698c0951fca2c15a895a7f2471d9bc590eeb83d510056cf6805a05fd350 AS world
 COPY --from=world-build /opt/estafet /opt/estafet

@@ -12,6 +12,8 @@ Usage: ./start.sh [scenario] [options]
   --seed NUMBER     The start value for all random numbers. Default: 1
   --port NUMBER     The port of the web page on this computer. Default: 8080
   --window          Also opens the 3D window of Gazebo
+  --fast            Calculates the movements, without 3D. A run of one hour needs less than 2 minutes
+  --stop-at-end     Stops when the run ends. The exit code is 0 only when all parts are complete
 END
 }
 
@@ -23,6 +25,8 @@ fail() {
 scenario=one-part
 port=8080
 window=
+fast=
+stop_at_end=false
 # The other options go to the launcher, which writes the files of the run.
 factory=
 seed=1
@@ -38,12 +42,19 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --window) window=yes ;;
+    --fast) fast=yes ;;
+    --stop-at-end) stop_at_end=true ;;
     --help) usage && exit 0 ;;
     -*) usage >&2 && fail "The option $1 is unknown." ;;
     *) scenario=$1 ;;
   esac
   shift
 done
+
+[ -z "$fast" ] || [ -z "$window" ] || fail "A fast run has no 3D window."
+# With --stop-at-end, the run stops with the first program that ends, and people can close the window.
+[ "$stop_at_end" = false ] || [ -z "$window" ] ||
+  fail "The options --stop-at-end and --window are not possible together."
 
 docker compose version >/dev/null 2>&1 || fail "This command needs Docker with Docker Compose."
 [ -z "$(docker compose ls --quiet --filter name=^estafet$)" ] ||
@@ -52,10 +63,17 @@ docker compose version >/dev/null 2>&1 || fail "This command needs Docker with D
 mkdir -p runs
 exec 9>runs/.lock
 flock --nonblock 9 || fail "A different start command is active. Stop it first with Ctrl+C."
-graphics=$(find /dev/dri -name 'renderD*' 2>/dev/null | head -n 1)
-[ -n "$graphics" ] || fail "Gazebo needs a graphics processor, and /dev/dri has none."
+if [ -n "$fast" ]; then
+  world=world-fast
+else
+  world=world
+  graphics=$(find /dev/dri -name 'renderD*' 2>/dev/null | head -n 1)
+  [ -n "$graphics" ] || fail "Gazebo needs a graphics processor, and /dev/dri has none."
+  ESTAFET_GRAPHICS_GROUP=$(stat -c %g "$graphics")
+  export ESTAFET_GRAPHICS_GROUP
+fi
 
-for program in launcher world arm-grpc inspection scheduler; do
+for program in launcher "$world" arm-grpc inspection scheduler; do
   echo "Building $program ..."
   docker build --quiet --target "$program" --tag "estafet-$program:local" . >/dev/null
 done
@@ -66,19 +84,21 @@ if commit=$(git describe --always --exclude '*' --dirty 2>/dev/null); then
 fi
 run=$(date +%Y%m%d-%H%M%S)-$scenario
 folder=$PWD/runs/$run
-mkdir -p "$folder"
+# All runs share the order numbers, because a device can remember the orders of an earlier run.
+mkdir -p "$folder" runs/.order-numbers
 
 ESTAFET_TAG=local
 ESTAFET_USER=$(id -u):$(id -g)
-ESTAFET_GRAPHICS_GROUP=$(stat -c %g "$graphics")
 ESTAFET_HISTORY=$folder
+ESTAFET_NUMBERS=$PWD/runs/.order-numbers
+ESTAFET_STOP_AT_END=$stop_at_end
 ESTAFET_PORT=$port
-export ESTAFET_TAG ESTAFET_USER ESTAFET_GRAPHICS_GROUP ESTAFET_HISTORY ESTAFET_PORT
+export ESTAFET_TAG ESTAFET_USER ESTAFET_HISTORY ESTAFET_NUMBERS ESTAFET_STOP_AT_END ESTAFET_PORT
 
 docker run --rm --user "$ESTAFET_USER" --network none \
   --volume "$PWD:/estafet:ro" --volume "$folder:/output" "estafet-launcher:$ESTAFET_TAG" \
   "$scenario" ${factory:+--factory "$factory"} --run "$run" --version "$version" --seed "$seed" \
-  --root /estafet --output /output || {
+  ${fast:+--fast} --root /estafet --output /output || {
   rmdir "$folder"
   exit 1
 }
@@ -93,7 +113,15 @@ stop() {
   compose down
   echo "The run is in $folder"
 }
-trap 'stop; exit 0' INT TERM
+trap 'stop; [ "$stop_at_end" = false ] || exit 130; exit 0' INT TERM
+
+if [ "$stop_at_end" = true ]; then
+  result=0
+  # The scheduler is the first program that stops, and its exit code shows the result of the run.
+  compose up --exit-code-from scheduler 9>&- || result=$?
+  stop
+  exit "$result"
+fi
 
 if ! compose up --detach --wait; then
   compose logs --tail 20 >&2

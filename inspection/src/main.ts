@@ -57,6 +57,7 @@ async function serve(machine: string): Promise<number> {
   });
   const following = followClock(
     createGrpcTransport({ baseUrl: options["clock-address"] }),
+    machine,
     clock,
     stop.signal,
     (message) => {

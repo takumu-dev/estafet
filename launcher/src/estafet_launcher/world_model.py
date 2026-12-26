@@ -12,6 +12,16 @@ from estafet_common.arm_kinematics import (
 )
 from estafet_common.run_file import Arm, Part, Place, RunFile
 
+from estafet_launcher.footprints import (
+    ARM_BASE_RADIUS,
+    MACHINE_DEPTH,
+    MACHINE_OFFSET,
+    MACHINE_WIDTH,
+    RACK_DEPTH,
+    Row,
+    rows,
+)
+
 # With 1 ms, the simulation is too near to real time on a laptop.
 STEP_SECONDS = 0.002
 # The most force that a finger can use, in newtons. The arms close with 60 N.
@@ -26,9 +36,6 @@ _FINGER_LENGTH = 0.14
 # How much friction the surfaces have.
 _TABLE_FRICTION = 0.8
 _GRIP_FRICTION = 1.0
-# The rack is a little longer than its row of places.
-_RACK_DEPTH = 0.24
-_RACK_MARGIN = 0.15
 
 _GRAY = "0.30 0.30 0.33"
 _DARK = "0.08 0.08 0.09"
@@ -142,14 +149,12 @@ def _fixed_model(name: str, pose: str, content: str) -> str:
     )
 
 
-def _rack(row: list[Place]) -> str:
+def _rack(row: Row) -> str:
     """Return one table under a row of places."""
-    first, last = row[0], row[-1]
-    row_length = math.dist((first.x, first.y), (last.x, last.y))
-    name = first.name.rsplit("-", 1)[0]
-    turn = first.turn - math.pi / 2
+    first = row.places[0]
     height = first.z
-    offsets = [math.dist((first.x, first.y), (place.x, place.y)) - row_length / 2 for place in row]
+    middle = math.dist((first.x, first.y), (row.x, row.y))
+    offsets = [math.dist((first.x, first.y), (place.x, place.y)) - middle for place in row.places]
     marks = "".join(
         # A dark field shows each place.
         _visual(f"mark_{index}", _box((0.07, 0.14, 0.002)), _GRAY, f"{x:g} 0 {height:g} 0 0 0")
@@ -157,25 +162,24 @@ def _rack(row: list[Place]) -> str:
     )
     table = _solid(
         "table",
-        _box((row_length + _RACK_MARGIN, _RACK_DEPTH, height)),
+        _box((row.rack_length, RACK_DEPTH, height)),
         _WOOD,
         f"0 0 {height / 2:g} 0 0 0",
         _TABLE_FRICTION,
     )
-    pose = f"{(first.x + last.x) / 2:g} {(first.y + last.y) / 2:g} 0 0 0 {turn:g}"
-    return _fixed_model(name, pose, table + marks)
+    return _fixed_model(row.name, f"{row.x:g} {row.y:g} 0 0 0 {row.turn:g}", table + marks)
 
 
 def _inspection_machine(place: Place) -> str:
     """Return a table with a camera above the place. The front side has no wall, for the arm."""
     height = place.z
-    table_size = (0.5, 0.55, height)
+    table_size = (MACHINE_WIDTH, MACHINE_DEPTH, height)
     content = (
         _solid(
             "table",
             _box(table_size),
             _PURPLE,
-            f"0 0.075 {height / 2:g} 0 0 0",
+            f"0 {MACHINE_OFFSET:g} {height / 2:g} 0 0 0",
             _TABLE_FRICTION,
         )
         + _visual("mark", _box((0.09, 0.16, 0.002)), _GRAY, f"0 0 {height:g} 0 0 0")
@@ -263,7 +267,7 @@ def _arm(arm: Arm) -> str:
     base = (
         f"<link name='base'><pose>0 0 {base_height / 2:g} 0 0 0</pose>"
         f"{_inertia(30, (0.2, 0.2, base_height))}"
-        f"{_solid('body', _cylinder(0.09, base_height), _GRAY)}</link>"
+        f"{_solid('body', _cylinder(ARM_BASE_RADIUS, base_height), _GRAY)}</link>"
         "<joint name='foot' type='fixed'><parent>world</parent><child>base</child></joint>"
     )
     turret = _solid("body", _cylinder(0.075, 0.16), _ORANGE, "0 0 -0.02 0 0 0")
@@ -301,15 +305,6 @@ def _arm(arm: Arm) -> str:
     )
 
 
-def _rows(run: RunFile) -> list[list[Place]]:
-    """Return the places that are not in a machine, one list for each row."""
-    rows: dict[str, list[Place]] = {}
-    for place in run.places:
-        if place.type != "machine":
-            rows.setdefault(place.name.rsplit("-", 1)[0], []).append(place)
-    return list(rows.values())
-
-
 def world_model(run: RunFile) -> str:
     """Return the 3D world of a run."""
     places = {place.name: place for place in run.places}
@@ -330,7 +325,7 @@ def world_model(run: RunFile) -> str:
             "0 0 0 0 0 0",
             _solid("floor", "<plane><normal>0 0 1</normal><size>30 30</size></plane>", _FLOOR),
         )
-        + "".join(_rack(row) for row in _rows(run))
+        + "".join(_rack(row) for row in rows(run))
         + "".join(_inspection_machine(places[machine.name]) for machine in run.machines)
         + "".join(_arm(arm) for arm in run.arms)
         + "".join(_part(part, places[part.start]) for part in run.parts)
