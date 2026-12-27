@@ -263,10 +263,7 @@ def world_model(run: RunFile) -> str:
             MACHINE_MODELS[machine.type].in_place(places[machine.name]) for machine in run.machines
         )
         + "".join(_arm(arm) for arm in run.arms)
-        + "".join(
-            vehicle_model(vehicle.name, places[vehicle.start])
-            for vehicle in (run.fleet.vehicles if run.fleet else ())
-        )
+        + "".join(vehicle_model(vehicle.name, places[vehicle.start]) for vehicle in run.vehicles)
         + "".join(_part(part, places[part.start]) for part in run.parts)
         + "</world></sdf>\n"
     )

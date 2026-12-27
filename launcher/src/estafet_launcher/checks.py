@@ -38,7 +38,7 @@ def _names(run: RunFile) -> Iterator[str]:
         # Each row of places is one object in the 3D world.
         + [row.name for row in rows(run.places)]
         + ([run.fleet.manager.name] if run.fleet else [])
-        + [vehicle.name for vehicle in (run.fleet.vehicles if run.fleet else ())]
+        + [vehicle.name for vehicle in run.vehicles]
     )
     yield from (f"The name {name} is not unique." for name, count in names.items() if count > 1)
     yield from (f"The name {name} is reserved." for name in sorted(_RESERVED_NAMES & set(names)))
