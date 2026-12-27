@@ -277,7 +277,10 @@ test("all transports fail when no vehicle can work", () => {
   fleet.onLost("vehicle-1", "The vehicle lost its connection.");
   fleet.onLost("vehicle-2", "The vehicle lost its connection.");
 
-  expect(stateOf(9)).toMatchObject({ state: "failed", failure: "No vehicle can work." });
+  expect(stateOf(9)).toMatchObject({
+    state: "failed",
+    failure: "No vehicle can work. The vehicle lost its connection.",
+  });
 });
 
 test("a transport fails when it starts after all vehicles are lost", () => {
@@ -286,7 +289,10 @@ test("a transport fails when it starts after all vehicles are lost", () => {
 
   fleet.start(toInspection);
 
-  expect(stateOf(7)).toMatchObject({ state: "failed", failure: "No vehicle can work." });
+  expect(stateOf(7)).toMatchObject({
+    state: "failed",
+    failure: "No vehicle can work. The vehicle lost its connection.",
+  });
 });
 
 /** The factory of the example with one more area, to which each vehicle has a free way. */
@@ -385,16 +391,6 @@ test("the failure names the vehicle that still has the part of a failed transpor
   });
 });
 
-test("a transport waits until a vehicle sends its first state", () => {
-  makeFleet();
-  fleet.start(toInspection);
-  expect(stateOf(7).state).toBe("accepted");
-
-  vehicles.report("vehicle-1");
-
-  expect(stateOf(7)).toMatchObject({ state: "to_start", vehicle: "vehicle-1" });
-});
-
 test("the active transports end before the program stops", async () => {
   fleet.start(toInspection);
   advanceUntil(7, "at_start");
@@ -476,4 +472,32 @@ test("random transports all end, and the vehicles never touch each other", () =>
       }
     }
   }
+});
+
+test("no trip starts before each vehicle sent its state", () => {
+  makeFleet();
+  vehicles.report("vehicle-2");
+
+  fleet.start(toInspection);
+  expect(stateOf(7).state).toBe("accepted");
+  expect(vehicles.orders).toEqual([]);
+
+  vehicles.report("vehicle-1");
+  expect(stateOf(7)).toMatchObject({ state: "to_start", vehicle: "vehicle-1" });
+});
+
+test("a fleet manager that started again during a run moves no vehicle", () => {
+  makeFleet();
+  vehicles.report("vehicle-2");
+  fleet.start(toInspection);
+
+  // The vehicle still does the order of the fleet manager from before.
+  vehicles.report("vehicle-1", { order: "7-start", lastPoint: 1, isIdle: false });
+  fleet.start({ ...toInspection, order: 9 });
+
+  const reason =
+    "The fleet manager started again during the run, and it does not know its old transports.";
+  expect(stateOf(7)).toMatchObject({ state: "failed", failure: `No vehicle can work. ${reason}` });
+  expect(stateOf(9)).toMatchObject({ state: "failed", failure: `No vehicle can work. ${reason}` });
+  expect(vehicles.orders).toEqual([]);
 });

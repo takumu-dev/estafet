@@ -46,6 +46,9 @@ const stopping: Refusal = {
   message: "The fleet manager stops.",
 };
 
+const startedAgain =
+  "The fleet manager started again during the run, and it does not know its old transports.";
+
 /** What the fleet manager knows about one vehicle. */
 interface Vehicle {
   readonly name: string;
@@ -142,6 +145,10 @@ export class Fleet implements VehicleListener {
     if (vehicle.report !== undefined && isSame(vehicle.report, report)) {
       return;
     }
+    if (vehicle.report === undefined && report.order !== "") {
+      this.#stopVehicles(startedAgain);
+      return;
+    }
     vehicle.report = report;
     const { order } = vehicle;
     if (report.problem !== undefined) {
@@ -172,6 +179,14 @@ export class Fleet implements VehicleListener {
     const transport = this.#transportOf(vehicle);
     if (transport !== undefined) {
       this.#fail(transport, problem);
+    }
+    this.#dispatch();
+  }
+
+  /** Gives no vehicle more work. Nobody knows where the vehicles and their parts are. */
+  #stopVehicles(problem: string): void {
+    for (const vehicle of this.#vehicles.values()) {
+      vehicle.problem ??= problem;
     }
     this.#dispatch();
   }
@@ -315,7 +330,8 @@ export class Fleet implements VehicleListener {
   #blockadeOf({ state, startArea, endArea }: Transport): string {
     const vehicles = [...this.#vehicles.values()];
     if (vehicles.every(({ problem }) => problem !== undefined)) {
-      return "No vehicle can work.";
+      const problems = new Set(vehicles.flatMap(({ problem }) => problem ?? []));
+      return ["No vehicle can work.", ...problems].join(" ");
     }
     const area = state === "loaded" ? endArea : startArea;
     const reasons = vehicles.flatMap((vehicle) => {
@@ -331,7 +347,12 @@ export class Fleet implements VehicleListener {
 
   /** Starts all trips that are possible now. */
   #startTrips(): void {
-    for (const vehicle of this.#vehicles.values()) {
+    const vehicles = [...this.#vehicles.values()];
+    // The first state of a vehicle can show that no vehicle is where the run starts.
+    if (vehicles.some(({ report, problem }) => report === undefined && problem === undefined)) {
+      return;
+    }
+    for (const vehicle of vehicles) {
       const transport = this.#transportOf(vehicle);
       // The vehicle has its part, and it waits for a free path.
       if (transport?.state === "loaded" && vehicle.order === undefined) {
@@ -344,7 +365,7 @@ export class Fleet implements VehicleListener {
     // The oldest transport gets the first free vehicle, so no transport waits forever.
     for (const transport of this.#transports.active) {
       if (transport.state === "accepted") {
-        const free = [...this.#vehicles.values()].filter(isFree);
+        const free = vehicles.filter(isFree);
         const trip = this.#selectTrip(free, this.#docksIn(transport.startArea));
         const vehicle = trip && this.#vehicles.get(trip.vehicle);
         if (trip === undefined || vehicle === undefined) {
@@ -439,8 +460,8 @@ function assignment({ name, dock }: Vehicle): Assignment {
   return { vehicle: name, dock: dock.name };
 }
 
-function isFree({ report, problem, transport }: Vehicle): boolean {
-  return report !== undefined && problem === undefined && transport === undefined;
+function isFree({ problem, transport }: Vehicle): boolean {
+  return problem === undefined && transport === undefined;
 }
 
 function isSame(one: VehicleReport, other: VehicleReport): boolean {
