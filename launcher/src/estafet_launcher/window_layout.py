@@ -33,23 +33,36 @@ def _view_of_rack(arm: Arm, rack: StorageRobot) -> str:
     return f"{arm.x + side * 0.65:g} {arm.y - 1.75:g} 1.95 0 0.5 {turn:.2f}"
 
 
-def window_layout(run: RunFile) -> str:
-    """Return the layout, with a camera that looks at the area where the first part starts."""
+def _view_of_bay(arm: Arm) -> str:
+    # The racks are around the arm, so the camera stands higher and farther away, behind the docks.
+    return f"{arm.x - 1.3:g} {arm.y - 2:g} 2.2 0 0.56 0.99"
+
+
+def _camera(run: RunFile) -> str:
+    """Return where the camera stands. It looks at the area where the first part starts."""
     places = {place.name: place for place in run.places}
     first = run.parts[0] if run.parts else None
     area = places[first.start].area if first else run.arms[0].area
-    uses_rack = first is not None and "storage" in {places[first.start].type, first.end_type}
+    ends = {places[first.start].type, first.end_type} if first else set()
     arm = next(arm for arm in run.arms if arm.area == area)
-    rack = next((robot for robot in run.storage_robots if uses_rack and robot.area == area), None)
+    if first and places[first.start].type == "bay":
+        return _view_of_bay(arm)
+    rack = next((robot for robot in run.storage_robots if robot.area == area), None)
+    if rack and "storage" in ends:
+        return _view_of_rack(arm, rack)
     machines = [places[machine.name] for machine in run.machines if machine.area == area]
-    camera = _view_of_machines(arm, machines) if rack is None else _view_of_rack(arm, rack)
+    return _view_of_machines(arm, machines)
+
+
+def window_layout(run: RunFile) -> str:
+    """Return the layout of the window."""
     return (
         _WINDOW + "<plugin filename='MinimalScene' name='3D View'><gz-gui><title>3D View</title>"
         "<property type='bool' key='showTitleBar'>false</property>"
         "<property type='string' key='state'>docked</property></gz-gui>"
         "<engine>ogre2</engine><scene>scene</scene><ambient_light>0.5 0.5 0.5</ambient_light>"
         "<background_color>0.86 0.89 0.92</background_color>"
-        f"<camera_pose>{camera}</camera_pose></plugin>"
+        f"<camera_pose>{_camera(run)}</camera_pose></plugin>"
         + "".join(
             f"<plugin filename='{file}' name='{name}'>{_HIDDEN}</plugin>"
             for file, name in (

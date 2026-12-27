@@ -306,7 +306,10 @@ def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(roo
     assert (machine.x, machine.y) == (4.6, 0.1)
 
 
-@pytest.mark.parametrize(("scenario", "arm_name"), [("one-part", "arm-2"), ("machining", "arm-1")])
+@pytest.mark.parametrize(
+    ("scenario", "arm_name"),
+    [("one-part", "arm-2"), ("machining", "arm-1"), ("bay", "arm-3")],
+)
 def test_the_window_looks_at_the_arm_that_gets_the_first_part(
     root: Path, scenario: str, arm_name: str
 ) -> None:
