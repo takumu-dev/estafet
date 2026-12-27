@@ -65,11 +65,13 @@ can use it.
 ## Follow a job
 
 `JobOrderResponseList` has one response for each of the last 10 jobs. A program
-subscribes to this variable. It gets the present value immediately, and a new
-one for each change of a state. Use a short publishing interval, for example 10 ms, and a keep-alive after some
+subscribes to this variable. It gets the present value immediately, and a new one for
+each change of a state. The queue of the monitored item must keep at least 3 values,
+because the first two states can come together.
+
+Use a short publishing interval, for example 10 ms, and a keep-alive after some
 intervals. With an interval of 0, the server sends no keep-alive. The requests of the
-client then become too old during a long job, and the end of the job comes late. The queue of the monitored item must keep at least 3 values, because the first
-two states can come together.
+client then become too old during a long job, and the end of the job comes late.
 
 After a lost connection, a program calls `StoreAndStart` again with the same number and
 subscribes again. `RequestJobResponseByJobOrderID` gives the response of
