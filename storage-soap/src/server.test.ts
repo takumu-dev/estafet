@@ -1,6 +1,6 @@
 // The robot obeys api/storage-soap/storage.wsdl and the rules that are the same for all devices.
 import { readFileSync } from "node:fs";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, connect } from "node:net";
 
 import { RunClock } from "@estafet/common/clock";
 import type { FastifyInstance } from "fastify";
@@ -20,9 +20,13 @@ const rack = {
   ],
 };
 
+const instance = "http://www.w3.org/2001/XMLSchema-instance";
+
 let clock: RunClock;
 let parts: Map<string, string>;
 let away: Unavailable | undefined;
+/** The program has a mistake. */
+let breaks: boolean;
 let moves: string[];
 let storage: Storage;
 let server: FastifyInstance;
@@ -33,9 +37,13 @@ beforeEach(async () => {
   clock.advanceTo(5);
   parts = new Map([["storage-in", "B1"]]);
   away = undefined;
+  breaks = false;
   moves = [];
   const places = {
     readPart: (place: string): Promise<PlaceContent | Unavailable> => {
+      if (breaks) {
+        return Promise.reject(new Error("A mistake."));
+      }
       const name = parts.get(place);
       return Promise.resolve(
         away ?? (name === undefined ? { kind: "empty" } : { kind: "part", name }),
@@ -245,24 +253,121 @@ test("text with special characters stays the same", async () => {
   ]);
 });
 
-test.each(["no XML", "<a><b></a>", ""])("the body %j gets a fault and no details", async (body) => {
-  const answer = await send("Store", body);
+const envelope = "http://schemas.xmlsoap.org/soap/envelope/";
 
-  expect(answer.status).toBeGreaterThanOrEqual(400);
-  expect(answer.body).not.toContain(".js");
-  // The robot still operates.
+test.each([
+  "no XML",
+  "<a><b></a>",
+  "",
+  "<a/>",
+  `<s:Envelope xmlns:s="${envelope}"/>`,
+  `<s:Envelope xmlns:s="${envelope}"><s:Body/></s:Envelope>`,
+  `<s:Envelope xmlns:s="${envelope}"><s:Body><Paint/></s:Body></s:Envelope>`,
+  example("store").replace("</Store>", "</Store><GetOrder><order>7</order></GetOrder>"),
+])("the body %j is not valid, and the robot still operates", async (body) => {
+  for (const operation of ["Store", "Paint"]) {
+    const answer = await send(operation, body);
+
+    expect(answer.status).toBe(500);
+    expect(meaning(answer.body)).toBe(
+      meaning(example("refusal"))
+        .replace(/<faultstring>[^<]*</, "<faultstring>The request is not a SOAP 1.1 message.<")
+        .replace("cell_full", "not_valid"),
+    );
+  }
+
+  expect((await send("Store", example("store"))).status).toBe(200);
+});
+
+test("the type of the content has no effect", async () => {
+  const headers = { "content-type": "no type" };
+
+  const wrong = await fetch(address, { method: "POST", headers, body: "no XML" });
+  expect(await wrong.text()).toContain("<reason>not_valid</reason>");
+  const plain = { "content-type": "application/json" };
+  const good = await fetch(address, { method: "POST", headers: plain, body: example("store") });
+  expect(good.status).toBe(200);
+});
+
+test("the robot reads a message with more details about its form", async () => {
+  await send("Store", example("store"));
+  const question = example("get-order")
+    .replace("<GetOrder", `<GetOrder xmlns:i="${instance}" i:schemaLocation="urn:a a.xsd"`)
+    .replace("<order>7<", '<order i:type="OrderNumber">+7<');
+
+  const answer = await send("GetOrder", question);
+
+  expect(question).toContain("i:type");
+  expect(meaning(answer.body)).toBe(meaning(example("running")));
+});
+
+test("the reason of a mistake in a request is a sentence for people", async () => {
+  const mistake = example("store").replace("<row>2<", "<row>0<").replace("<part>B1</part>", "");
+
+  expect(await refusal("Store", mistake)).toEqual([
+    "not_valid",
+    "The request is not valid. The part is necessary. The row is not a whole number from 1 to 2147483647.",
+  ]);
+});
+
+test.each([
+  ["<part>B1</part>", "<part></part>", "The part is necessary."],
+  [
+    "<order>7</order>",
+    "<order>7</order><order>8</order>",
+    "The order is there more than one time.",
+  ],
+  ["<part>", "<speed>2</speed><part>", "The field speed is unknown."],
+])("the robot says what the mistake is: %s to %s", async (text, mistake, message) => {
+  expect(await refusal("Store", example("store").replace(text, mistake))).toEqual([
+    "not_valid",
+    `The request is not valid. ${message}`,
+  ]);
+});
+
+test("a mistake in the program gives a fault without its details", async () => {
+  breaks = true;
+
+  const answer = await send("Store", example("store"));
+
+  expect(answer.status).toBe(500);
+  // The client did nothing wrong.
+  expect(answer.body).toContain("<faultcode>soap:Server</faultcode>");
+  expect(answer.body).toContain("<faultstring>The storage robot has an error.</faultstring>");
+  expect(answer.body).not.toContain("A mistake.");
+});
+
+test("a different address does not exist", async () => {
+  expect((await fetch(address.replace("/storage", "/other"))).status).toBe(404);
+  // Without the question ?wsdl, there is nothing to read.
+  expect((await fetch(address)).status).toBe(404);
+});
+
+test("an address that is not valid does not stop the program", async () => {
+  const { port } = server.server.address() as AddressInfo;
+  const socket = connect(port, "127.0.0.1");
+
+  const answer = await new Promise<string>((resolve, reject) => {
+    socket.once("data", (data) => {
+      resolve(data.toString());
+    });
+    socket.once("error", reject);
+    // fetch() does not send such an address.
+    socket.write("GET // HTTP/1.1\r\nHost: robot\r\n\r\n");
+  });
+  socket.destroy();
+
+  expect(answer).toMatch(/^HTTP\/1\.1 40\d /);
   expect((await send("Store", example("store"))).status).toBe(200);
 });
 
 test("the robot does not read a very large request", async () => {
   const space = " ".repeat(100_000);
 
-  const answer = await send("Store", example("store").replace("<order>", `${space}<order>`)).catch(
-    // The robot can also close the connection.
-    () => undefined,
-  );
-
-  expect(answer?.status).not.toBe(200);
+  expect(await refusal("Store", example("store").replace("<order>", `${space}<order>`))).toEqual([
+    "not_valid",
+    "The request is larger than 64 kB.",
+  ]);
   expect(moves).toEqual([]);
 });
 
