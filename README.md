@@ -50,10 +50,11 @@ each direction.
 
 The file in `factories/` has the position of each object. If you change a
 position, the object moves in the 3D world at the next start, and the vehicles get
-new paths. The file also has the number of rows and columns of the rack. For each device, the file also has the vendor, the model, the plugin of
-the scheduler, the address and, for an arm, a machine or a storage robot, the parts
-that it accepts. The vendors and the models are not real. The start command checks the
-file, and explains each error in one sentence.
+new paths. The file also has the number of rows and columns of the rack. For each
+device, it has the vendor, the model, the plugin of the scheduler, the address and, for
+an arm, a machine or a storage robot, the parts that it accepts. The vendors and the
+models are not real. The start command checks the file, and explains each error in one
+sentence.
 
 Each run has a folder in `runs/`, with a SQLite file of its plan and its orders,
 and with all data that is necessary to do the run again.
