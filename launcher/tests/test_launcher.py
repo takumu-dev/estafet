@@ -8,7 +8,7 @@ from xml.etree import ElementTree as ET
 import pytest
 import yaml
 from estafet_common.problems_file import Problem, ProblemsFile, read_problems_file
-from estafet_common.run_file import RunFile, read_run_file
+from estafet_common.run_file import Fleet, RunFile, read_run_file
 from estafet_launcher.__main__ import main
 from jsonschema import Draft202012Validator
 
@@ -58,7 +58,7 @@ def _pose(model: ET.Element) -> list[float]:
     return [float(value) for value in (model.findtext("pose") or "").split()]
 
 
-@pytest.mark.parametrize("scenario", ["machining", "one-part", "three-shapes"])
+@pytest.mark.parametrize("scenario", ["machining", "one-part", "three-shapes", "two-areas"])
 def test_the_run_file_obeys_its_schema(root: Path, scenario: str) -> None:
     assert _launch(root, scenario) == 0
 
@@ -388,10 +388,7 @@ def test_a_part_that_no_device_accepts_on_its_route_stops_the_start(
 
     assert capsys.readouterr().err.splitlines() == [
         f"No arm in the area inspection accepts the part type B (arm-2: {reason}).",
-        (
-            "No inspection machine in the area inspection accepts the part type B "
-            f"(inspection-1: {reason})."
-        ),
+        (f"No inspection machine in the factory accepts the part type B (inspection-1: {reason})."),
     ]
 
 
@@ -617,7 +614,7 @@ def test_a_machine_type_that_the_factory_does_not_have_stops_the_start(
             "inspection-1: The 3D world has no model for the machine type washing, only for cnc, "
             "inspection."
         ),
-        "The area inspection has no inspection machine for the part type B.",
+        "The factory has no inspection machine for the part type B.",
     ]
 
 
@@ -631,3 +628,196 @@ def test_a_wrong_seed_stops_the_start_with_the_reason(
     assert stop.value.code != 0
     assert "--seed" in capsys.readouterr().err
     assert not (root / "run").exists()
+
+
+def _remove_vehicles(root: Path) -> None:
+    """Make a factory without vehicles and docks."""
+    path = root / "factories/standard.yaml"
+    factory = yaml.safe_load(path.read_text(encoding="utf-8"))
+    del factory["fleet_manager"], factory["vehicles"], factory["planned_times"]["vehicle_trip"]
+    for area in factory["areas"].values():
+        del area["docks"]
+    path.write_text(yaml.safe_dump(factory), encoding="utf-8")
+
+
+def _fleet(root: Path) -> Fleet:
+    fleet = _run(root).fleet
+    assert fleet is not None
+    return fleet
+
+
+def test_the_fleet_has_the_data_of_the_factory_file(root: Path) -> None:
+    assert _launch(root) == 0
+
+    fleet = _fleet(root)
+    assert (fleet.manager.name, fleet.manager.plugin) == ("fleet-1", "fleet")
+    assert (fleet.manager.vendor, fleet.manager.model) == ("Trolvanti", "Fleet")
+    assert [(vehicle.name, vehicle.model, vehicle.start) for vehicle in fleet.vehicles] == [
+        ("vehicle-1", "V1", "machining-dock-1"),
+        ("vehicle-2", "V1", "inspection-dock-2"),
+    ]
+    assert [dock.name for dock in fleet.docks] == [
+        "inspection-dock-1",
+        "inspection-dock-2",
+        "machining-dock-1",
+        "machining-dock-2",
+    ]
+
+
+def test_the_planned_time_of_a_transport_comes_from_the_length_of_the_way(root: Path) -> None:
+    assert _launch(root) == 0
+    before = {(item.start_area, item.end_area): item for item in _fleet(root).planned_transports}
+    assert before.keys() == {("inspection", "machining"), ("machining", "inspection")}
+    shutil.rmtree(root / "run")
+    _change(root / "factories/standard.yaml", "per_meter: 1.8", "per_meter: 3.6")
+
+    assert _launch(root) == 0
+
+    for item in _fleet(root).planned_transports:
+        old = before[item.start_area, item.end_area].duration - 6
+        assert old > 1.8 * 5
+        assert item.duration - 6 == pytest.approx(2 * old, abs=0.2)
+
+
+def test_each_vehicle_stands_in_its_dock_in_the_3d_world(root: Path) -> None:
+    assert _launch(root) == 0
+
+    models = _models(root)
+    assert _pose(models["vehicle-1"]) == pytest.approx(
+        [-0.35, 3.35, 0, 0, 0, math.pi / 2], abs=1e-4
+    )
+    assert _pose(models["vehicle-2"]) == pytest.approx(
+        [4.35, -0.65, 0, 0, 0, math.pi / 2], abs=1e-4
+    )
+
+
+def test_a_part_can_start_in_an_area_that_does_not_have_all_machines_of_its_route(
+    root: Path,
+) -> None:
+    assert _launch(root, "two-areas") == 0
+
+    assert [part.start for part in _run(root).parts] == ["rack-1", "rack-2", "rack-3"]
+
+
+def test_a_factory_does_not_need_vehicles(root: Path) -> None:
+    _remove_vehicles(root)
+
+    assert _launch(root) == 0
+
+    assert _run(root).fleet is None
+
+
+def test_a_part_cannot_leave_its_area_without_vehicles(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _remove_vehicles(root)
+
+    assert _launch(root, "two-areas") == 1
+
+    assert capsys.readouterr().err.splitlines() == [
+        f"The area machining has no inspection machine for the part type {name}." for name in "ABC"
+    ]
+
+
+def test_the_check_looks_at_the_devices_of_all_areas_on_the_route(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _change(root / "factories/standard.yaml", "max_width: 0.08, max_mass: 1.0", "max_mass: 0.5")
+
+    assert _launch(root, "two-areas") == 1
+
+    assert capsys.readouterr().err == (
+        "No arm in the area inspection accepts the part type B "
+        "(arm-2: the mass 0.6 kg is more than 0.5 kg).\n"
+    )
+
+
+def test_the_last_area_needs_a_waiting_place_for_each_part(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _change(
+        root / "factories/standard.yaml",
+        "name: waiting, type: waiting, count: 6",
+        "name: waiting, type: waiting, count: 2",
+    )
+
+    assert _launch(root, "two-areas") == 1
+
+    assert capsys.readouterr().err == (
+        "The area inspection has 2 waiting places, but the parts that start and end there need 3.\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        (
+            ("start: machining/dock-1", "start: machining/dock-7"),
+            "vehicle-1: The factory has no dock machining/dock-7.",
+        ),
+        (
+            ("start: machining/dock-1", "start: inspection/dock-2"),
+            "More than one vehicle starts at the dock inspection/dock-2.",
+        ),
+        (
+            ("      - { name: dock-2, position: [0.35, 3.35] }\n", ""),
+            "The area machining has 1 docks, but it needs one for each of the 2 vehicles.",
+        ),
+        (
+            ("name: dock-1, position: [3.65, -0.65]", "name: dock-1, position: [3.9, -0.2]"),
+            "The object arm-2 is in the way of the dock inspection-dock-1.",
+        ),
+        (
+            ("name: dock-2, position: [0.35, 3.35]", "name: dock-2, position: [-0.05, 3.35]"),
+            "A vehicle in the dock machining-dock-1 is in the way of machining-dock-2.",
+        ),
+        (
+            ("name: dock-1, position: [3.65, -0.65]", "name: dock-1, position: [3.65, -0.9]"),
+            "The place inspection-dock-1 is out of the reach of arm-2.",
+        ),
+        (
+            (", vehicle_trip: { fixed: 6, per_meter: 1.8 }", ""),
+            "The factory has vehicles, but no planned time for vehicle_trip.",
+        ),
+        (
+            ("plugin: fleet", "plugin: magic"),
+            "fleet-1: The start command has no simulated fleet manager for the plugin magic.",
+        ),
+        (("name: vehicle-1", "name: vehicle-broker"), "The name vehicle-broker is reserved."),
+        (("name: vehicle-1", "name: arm-1"), "The name arm-1 is not unique."),
+    ],
+)
+def test_a_wrong_fleet_stops_the_start_with_the_reason(
+    root: Path, capsys: pytest.CaptureFixture[str], change: tuple[str, str], problem: str
+) -> None:
+    _change(root / "factories/standard.yaml", *change)
+
+    assert _launch(root) == 1
+
+    assert problem in capsys.readouterr().err.splitlines()
+
+
+def test_a_dock_that_no_vehicle_can_reach_stops_the_start(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Rows of places are around the front of the docks, and the space between them is too narrow.
+    walls = "".join(
+        f"      - {{ name: wall-{name}, type: waiting, count: 20, "
+        f"position: [{x}, {y}], turn: {turn} }}\n"
+        for name, x, y, turn in (
+            ("left", 2.6, -1.4, 90),
+            ("right", 5.4, -1.4, 90),
+            ("front", 4.0, -3.0, 0),
+        )
+    )
+    _change(
+        root / "factories/standard.yaml",
+        "    docks:\n      - { name: dock-1, position: [3",
+        walls + "    docks:\n      - { name: dock-1, position: [3",
+    )
+
+    assert _launch(root) == 1
+
+    assert "No vehicle can drive from the dock inspection-dock-1 to machining-dock-1." in (
+        capsys.readouterr().err.splitlines()
+    )

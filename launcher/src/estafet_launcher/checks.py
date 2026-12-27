@@ -1,23 +1,33 @@
 """Checks a factory and a scenario before the start. Each problem is one sentence."""
 
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from itertools import combinations
 
 from estafet_common.arm_kinematics import reaches
-from estafet_common.run_file import Part, Place, RunFile
+from estafet_common.run_file import RunFile
 
 from estafet_launcher.footprints import footprints, rows
-from estafet_launcher.input_files import AreaEntry, DeviceEntry, Factory, Scenario
+from estafet_launcher.input_files import Factory, Scenario
 from estafet_launcher.machine_models import MACHINE_MODELS
+from estafet_launcher.ways import NoWay, way
 
 # The Compose file and the 3D world use these names for other things.
-_RESERVED_NAMES = {"floor", "scheduler", "window", "world", "world-clock", "world-link"}
+_RESERVED_NAMES = {
+    "floor",
+    "scheduler",
+    "vehicle-broker",
+    "window",
+    "world",
+    "world-clock",
+    "world-link",
+}
 
 # The start command builds these programs. Each one simulates the devices for one plugin of the
 # scheduler, and has the name of this plugin.
 _SIMULATED_ARMS = {"arm-grpc", "arm-ros2"}
 _SIMULATED_MACHINES = {"cnc-opcua", "inspection"}
+_SIMULATED_FLEET_MANAGERS = {"fleet"}
 
 
 def _names(run: RunFile) -> Iterator[str]:
@@ -26,7 +36,9 @@ def _names(run: RunFile) -> Iterator[str]:
         + [place.name for place in run.places]
         + [part.name for part in run.parts]
         # Each row of places is one object in the 3D world.
-        + [row.name for row in rows(run)]
+        + [row.name for row in rows(run.places)]
+        + ([run.fleet.manager.name] if run.fleet else [])
+        + [vehicle.name for vehicle in (run.fleet.vehicles if run.fleet else ())]
     )
     yield from (f"The name {name} is not unique." for name, count in names.items() if count > 1)
     yield from (f"The name {name} is reserved." for name in sorted(_RESERVED_NAMES & set(names)))
@@ -36,6 +48,7 @@ def _plugins(run: RunFile) -> Iterator[str]:
     for kind, devices, known in (
         ("arm", run.arms, _SIMULATED_ARMS),
         ("machine", run.machines, _SIMULATED_MACHINES),
+        ("fleet manager", [run.fleet.manager] if run.fleet else [], _SIMULATED_FLEET_MANAGERS),
     ):
         for device in devices:
             if device.plugin not in known:
@@ -55,7 +68,7 @@ def _models(run: RunFile) -> Iterator[str]:
 
 
 def _layout(run: RunFile) -> Iterator[str]:
-    for one, other in combinations(footprints(run), 2):
+    for one, other in combinations(footprints(run.arms, run.machines, run.places), 2):
         if one.touches(other):
             yield f"The objects {one.name} and {other.name} touch each other."
     for arm in run.arms:
@@ -71,39 +84,27 @@ def _programs(scenario: Scenario, run: RunFile) -> Iterator[str]:
         yield f"The scenario {scenario.name} has no time for the program {machine_type}/{number}."
 
 
-def _refusals(part_type: str, devices: Sequence[DeviceEntry], scenario: Scenario) -> str | None:
-    """Return why no device accepts a part type, or None if one of them does."""
-    refusals = {
-        device.name: device.accepts.refusal(scenario.types[part_type]) for device in devices
-    }
-    if None in refusals.values():
-        return None
-    return "; ".join(f"{name}: {reason}" for name, reason in refusals.items())
-
-
-def _route(part: Part, area_name: str, area: AreaEntry, scenario: Scenario) -> Iterator[str]:
-    """Check the way of a part. Without vehicles, a part stays in the area where it starts."""
-    if (reason := _refusals(part.type, [area.arm], scenario)) is not None:
-        yield f"No arm in the area {area_name} accepts the part type {part.type} ({reason})."
-    for machine_type in sorted({step.machine_type for step in part.steps}):
-        machines = [machine for machine in area.machines if machine.type == machine_type]
-        if not machines:
+def _ways(factory: Factory, scenario: Scenario, run: RunFile) -> Iterator[str]:
+    """Check the full way of each part, through all areas."""
+    area_of = {place.name: place.area for place in run.places}
+    # How many waiting places each area needs at one time: for the parts that start there, and for
+    # those that come from a different area.
+    needed = Counter(area_of[part.start] for part in run.parts)
+    # All parts of one type that start in one area have the same way.
+    parts = Counter((part.type, area_of[part.start]) for part in run.parts)
+    for (type_name, start), count in parts.items():
+        areas = way(type_name, start, factory, scenario)
+        if isinstance(areas, NoWay):
+            yield from areas.problems
+        elif areas[-1] != start:
+            needed[areas[-1]] += count
+    places = Counter(place.area for place in run.places if place.type == "waiting")
+    for area, count in needed.items():
+        if count > places[area]:
             yield (
-                f"The area {area_name} has no {machine_type} machine for the part type {part.type}."
+                f"The area {area} has {places[area]} waiting places, but the parts that start and "
+                f"end there need {count}."
             )
-        elif (reason := _refusals(part.type, machines, scenario)) is not None:
-            yield (
-                f"No {machine_type} machine in the area {area_name} accepts the part type "
-                f"{part.type} ({reason})."
-            )
-
-
-def _routes(factory: Factory, scenario: Scenario, run: RunFile) -> Iterator[str]:
-    places: dict[str, Place] = {place.name: place for place in run.places}
-    # All parts of one type in one area have the same way.
-    parts = {(part.type, places[part.start].area): part for part in run.parts}
-    for (_, area), part in parts.items():
-        yield from _route(part, area, factory.areas[area], scenario)
 
 
 def find_problems(factory: Factory, scenario: Scenario, run: RunFile) -> list[str]:
@@ -114,5 +115,5 @@ def find_problems(factory: Factory, scenario: Scenario, run: RunFile) -> list[st
         *_models(run),
         *_layout(run),
         *_programs(scenario, run),
-        *_routes(factory, scenario, run),
+        *_ways(factory, scenario, run),
     ]

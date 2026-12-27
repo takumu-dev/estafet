@@ -1,7 +1,7 @@
 # The standard factory. api/factory-file/factory.schema.json explains each field.
 version: 1
 name: standard
-planned_times: { arm_move: 17 }
+planned_times: { arm_move: 17, vehicle_trip: { fixed: 6, per_meter: 1.8 } }
 areas:
   inspection:
     arm:
@@ -23,6 +23,9 @@ areas:
         turn: 270
     places:
       - { name: waiting, type: waiting, count: 6, position: [4.0, 0.55] }
+    docks:
+      - { name: dock-1, position: [3.65, -0.65] }
+      - { name: dock-2, position: [4.35, -0.65] }
   machining:
     arm:
       name: arm-1
@@ -43,3 +46,15 @@ areas:
         turn: 90
     places:
       - { name: rack, type: waiting, count: 6, position: [0.0, 4.6] }
+    docks:
+      - { name: dock-1, position: [-0.35, 3.35] }
+      - { name: dock-2, position: [0.35, 3.35] }
+fleet_manager:
+  name: fleet-1
+  vendor: Trolvanti
+  model: Fleet
+  plugin: fleet
+  address: http://fleet-1:8080
+vehicles:
+  - { name: vehicle-1, vendor: Trolvanti, model: V1, start: machining/dock-1 }
+  - { name: vehicle-2, vendor: Trolvanti, model: V1, start: inspection/dock-2 }
