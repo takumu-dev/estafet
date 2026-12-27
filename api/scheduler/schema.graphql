@@ -120,7 +120,7 @@ type Vehicle {
   place: String!
   "The part of the transport that the vehicle does."
   part: String
-  "When the vehicle will be at the dock. Only one that drives has it."
+  "When the vehicle will be at the dock. Only one that drives has it, or one that stopped on the way."
   expectedArrival: Float
 }
 

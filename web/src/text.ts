@@ -50,9 +50,15 @@ export function describeStep({ planned, vehicle }: Step): string {
 }
 
 /** Says where a vehicle is and what it does, for example "At dock-1, free". */
-export function describeVehicle({ place, part, expectedArrival }: Vehicle): string {
+export function describeVehicle(
+  { place, part, expectedArrival }: Vehicle,
+  runState: RunState,
+): string {
   const task = part === null ? "free" : `for ${part}`;
-  return expectedArrival === null
-    ? `At ${place}, ${task}`
+  if (expectedArrival === null) {
+    return `At ${place}, ${task}`;
+  }
+  return runState === "FAILED"
+    ? `On the way to ${place}, ${task}`
     : `To ${place}, ${task}, arrives at ${formatTime(expectedArrival)}`;
 }

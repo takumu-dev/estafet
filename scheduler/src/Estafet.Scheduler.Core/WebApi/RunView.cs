@@ -224,8 +224,10 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
         }
 
         bool isReleased = step.Task is TransportTask.ReleaseVehicle && report.State is OrderState.Done;
+        // After a failure, a vehicle that was on its way does not arrive.
+        TimeSpan? arrival = report.State is OrderState.Failed ? use.ExpectedArrival : report.ExpectedEnd;
         _vehicles[vehicle] = new VehicleUse(
-            report.Place ?? use.Place, isReleased ? null : step.Part, report.ExpectedEnd);
+            report.Place ?? use.Place, isReleased ? null : step.Part, arrival);
     }
 
     private void End(PlannedStep step, TimeSpan time, OrderReport report)

@@ -67,6 +67,29 @@ public sealed class RunViewTests
                 view.Read().Vehicles[0].State));
     }
 
+    /// <summary>The report of the failure has no arrival, and the vehicle is not at the dock.</summary>
+    [Fact]
+    public void A_vehicle_with_a_failed_trip_is_still_on_its_way()
+    {
+        RunView view = new(Example.RunInTwoAreas(), new JumpingClock());
+        TransportStep drive = Transport(1, TransportTask.Drive);
+        view.Observe(new PlanMade(default, new Plan(1, "Test", default, [drive])));
+        view.Observe(new RunStarted(default));
+        OrderReport running = new(
+            OrderState.Running,
+            ExpectedEnd: TimeSpan.FromSeconds(30),
+            Vehicle: "vehicle-1",
+            Place: "inspection-dock-1");
+        view.Observe(new StepStarted(default, 1, drive));
+        view.Observe(new OrderReported(default, 1, drive, running));
+
+        view.Observe(new StepEnded(default, 1, drive, new OrderReport(
+            OrderState.Failed, Vehicle: "vehicle-1", Place: "inspection-dock-1")));
+
+        VehicleMessage vehicle = view.Read().Vehicles[0];
+        Assert.Equal(("inspection-dock-1", 30.0), (vehicle.Place, vehicle.ExpectedArrival));
+    }
+
     private static readonly OrderReport _atStart =
         new(OrderState.Done, Vehicle: "vehicle-1", Place: "machining-dock-1");
 

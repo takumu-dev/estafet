@@ -100,7 +100,7 @@ export function RunPage({ run, isConnected }: { run: Run; isConnected: boolean }
                     <span className="quiet">
                       {vehicle.vendor} {vehicle.model}
                     </span>
-                    <div className="quiet">{describeVehicle(vehicle)}</div>
+                    <div className="quiet">{describeVehicle(vehicle, run.state)}</div>
                   </dt>
                   <dd>
                     <StateMark state={vehicle.state} text={deviceStateText[vehicle.state]} />

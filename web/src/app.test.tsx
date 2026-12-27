@@ -60,6 +60,15 @@ describe("the page", () => {
     ]);
   });
 
+  it("shows a vehicle on its way, but no arrival, after the end of the run", () => {
+    render(<RunPage run={{ ...exampleRunWithVehicles, state: "FAILED" }} isConnected />);
+
+    const vehicles = within(screen.getByRole("region", { name: "Vehicles" }));
+    expect(vehicles.getAllByRole("term")[0]?.textContent).toBe(
+      "vehicle-1 Trolvanti V1On the way to inspection-dock-1, for B1",
+    );
+  });
+
   it("shows the tasks of a transport with the vehicle and the expected end", () => {
     render(<RunPage run={exampleRunWithVehicles} isConnected />);
 

@@ -120,7 +120,7 @@ public sealed record VehicleMessage(
     [property: GraphQLDescription("The dock where the vehicle is, or where it goes now.")]
     string Place,
     [property: GraphQLDescription("The part of the transport that the vehicle does.")] string? Part,
-    [property: GraphQLDescription("When the vehicle will be at the dock. Only one that drives has it.")]
+    [property: GraphQLDescription("When the vehicle will be at the dock. Only one that drives has it, or one that stopped on the way.")]
     double? ExpectedArrival);
 
 public enum DeviceState
