@@ -16,8 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The jobs run the scripts of the repository, so that everybody can run the same checks. The runner
-# has the .NET SDK, Node.js, CMake, Ninja and GCC. Each action has a fixed commit, because a tag can
-# change.
+# has the .NET SDK, Node.js and Docker. Each action has a fixed commit, because a tag can change.
 jobs:
   repository:
     name: Repository
@@ -48,11 +47,8 @@ jobs:
     name: C++
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    env:
-      CXX: g++-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: scripts/check-cpp.sh
 
   typescript:

@@ -18,3 +18,4 @@ if(BUILD_TESTING)
 endif()
 
 add_subdirectory(common/cpp)
+add_subdirectory(arm-ros2)

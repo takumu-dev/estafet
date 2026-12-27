@@ -18,9 +18,11 @@ members = [
 ]
 
 [manifest.dependency-groups]
-dev = [
+cpp = [
     { name = "clang-format", specifier = "==23.1.8" },
     { name = "clang-tidy", specifier = "==23.1.8" },
+]
+dev = [
     { name = "estafet-api", editable = "common/python-api" },
     { name = "estafet-arm-grpc", editable = "arm-grpc" },
     { name = "estafet-cnc-opcua", editable = "cnc-opcua" },

@@ -1,4 +1,6 @@
+import json
 import math
+from pathlib import Path
 
 import pytest
 from estafet_common.arm_kinematics import (
@@ -23,6 +25,17 @@ def test_the_joints_put_the_hand_at_the_pose(x: float, y: float, z: float, turn:
     assert (result.x, result.y, result.z) == pytest.approx((x, y, z))
     # The hand is the same after half a turn.
     assert math.remainder(result.turn - turn, math.pi) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_the_joints_are_the_same_as_in_the_examples_for_all_languages() -> None:
+    file = Path(__file__).parents[3] / "api" / "world" / "arm-poses.json"
+    for example in json.loads(file.read_text())["examples"]:
+        joints = joints_for(HandPose(**example["pose"]))
+
+        if example["joints"] is None:
+            assert isinstance(joints, OutOfReach)
+        else:
+            assert joints == pytest.approx(example["joints"])
 
 
 def test_the_hand_points_down() -> None:

@@ -3,11 +3,10 @@
 members = ["arm-grpc", "cnc-opcua", "common/python", "common/python-api", "launcher", "world"]
 
 # The format and lint tools have the same version on each computer and in the automatic checks.
-# clang-format and clang-tidy are here because PyPI has the same build of them for each system.
 [dependency-groups]
+# These two are here because PyPI has the same build of them for each system.
+cpp = ["clang-format==23.1.8", "clang-tidy==23.1.8"]
 dev = [
-  "clang-format==23.1.8",
-  "clang-tidy==23.1.8",
   "estafet-api",
   "estafet-arm-grpc",
   "estafet-cnc-opcua",
