@@ -63,6 +63,12 @@ class FakeWorld(
         # An arm does not process a part.
         raise NotImplementedError
 
+    async def ShowMachineState(
+        self, _requests: object, _context: object
+    ) -> world_pb2.ShowMachineStateResponse:
+        # An arm has no signal light.
+        raise NotImplementedError
+
     async def PutPart(
         self,
         request: world_pb2.PutPartRequest,
