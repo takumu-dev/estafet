@@ -1,26 +1,16 @@
 """The bay, where parts come into the factory and leave it."""
 
 import math
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
-from estafet_common.run_file import RunFile, read_run_file
-from estafet_launcher.__main__ import main
-
-ROOT = Path(__file__).parents[2]
+from estafet_launcher.testing import FactoryFiles
 
 
-class Files:
-    """The factory and the scenario of a test. A test changes them before the start."""
-
-    def __init__(self, root: Path) -> None:
-        self._root = root
-        self.factory = self._read("factories/standard.yaml")
-        self.scenario = self._read("scenarios/bay.yaml")
+class Files(FactoryFiles):
+    """The files with the bay."""
 
     @property
     def bay(self) -> dict[str, Any]:
@@ -28,32 +18,10 @@ class Files:
         area: dict[str, Any] = self.factory["areas"]["bay"]
         return area
 
-    def start(self) -> int:
-        """Write the files, and return the exit code of the start command."""
-        for name, content in (
-            ("factories/standard.yaml", self.factory),
-            ("scenarios/bay.yaml", self.scenario),
-        ):
-            (self._root / name).write_text(yaml.safe_dump(content), encoding="utf-8")
-        output = f"--output={self._root}/run"
-        return main(["bay", f"--root={self._root}", output, "--run=r", "--version=0"])
-
-    def run(self) -> RunFile:
-        """Return the run file that the start command wrote."""
-        run = read_run_file(self._root / "run/run.json")
-        assert isinstance(run, RunFile)
-        return run
-
-    def _read(self, name: str) -> dict[str, Any]:
-        content: dict[str, Any] = yaml.safe_load((self._root / name).read_text(encoding="utf-8"))
-        return content
-
 
 @pytest.fixture
 def files(tmp_path: Path) -> Files:
-    for folder in ("api", "factories", "scenarios"):
-        shutil.copytree(ROOT / folder, tmp_path / folder)
-    return Files(tmp_path)
+    return Files(tmp_path, "bay")
 
 
 def test_the_bay_has_15_places_that_point_away_from_the_arm(files: Files) -> None:

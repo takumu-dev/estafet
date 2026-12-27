@@ -1,36 +1,21 @@
 """The storage rack of the factory file in the run file, in the checks and in the 3D world."""
 
 import math
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
 
 import pytest
-import yaml
-from estafet_common.run_file import Place, RunFile, StorageRobot, read_run_file
-from estafet_launcher.__main__ import main
+from estafet_common.run_file import Place, RunFile, StorageRobot
+from estafet_launcher.testing import FactoryFiles
 
 ROOT = Path(__file__).parents[2]
 INSPECTION, MACHINING = "inspection", "machining"
 
 
-@pytest.fixture
-def root(tmp_path: Path) -> Path:
-    """Copy the files that people can change, so that a test can change them too."""
-    for folder in ("api", "factories", "scenarios"):
-        shutil.copytree(ROOT / folder, tmp_path / folder)
-    return tmp_path
-
-
-class Files:
-    """The factory and the scenario of a test. A test changes them before the start."""
-
-    def __init__(self, root: Path) -> None:
-        self._root = root
-        self.factory: dict[str, Any] = self._read("factories/standard.yaml")
-        self.scenario: dict[str, Any] = self._read("scenarios/storage.yaml")
+class Files(FactoryFiles):
+    """The files with the storage rack."""
 
     @property
     def storage(self) -> dict[str, Any]:
@@ -38,30 +23,10 @@ class Files:
         rack: dict[str, Any] = self.factory["areas"][INSPECTION]["storage"]
         return rack
 
-    def start(self) -> int:
-        """Write the files, and return the exit code of the start command."""
-        for name, content in (
-            ("factories/standard.yaml", self.factory),
-            ("scenarios/storage.yaml", self.scenario),
-        ):
-            (self._root / name).write_text(yaml.safe_dump(content), encoding="utf-8")
-        output = f"--output={self._root}/run"
-        return main(["storage", f"--root={self._root}", output, "--run=r", "--version=0"])
-
-    def run(self) -> RunFile:
-        """Return the run file that the start command wrote."""
-        run = read_run_file(self._root / "run/run.json")
-        assert isinstance(run, RunFile)
-        return run
-
-    def _read(self, name: str) -> dict[str, Any]:
-        content: dict[str, Any] = yaml.safe_load((self._root / name).read_text(encoding="utf-8"))
-        return content
-
 
 @pytest.fixture
-def files(root: Path) -> Files:
-    return Files(root)
+def files(tmp_path: Path) -> Files:
+    return Files(tmp_path, "storage")
 
 
 def _storage_robot(run: RunFile) -> tuple[StorageRobot, dict[str, Place]]:
@@ -375,11 +340,11 @@ def _solids(model: ET.Element) -> list[tuple[str, tuple[tuple[float, float], ...
     return result
 
 
-def test_each_place_has_two_supports_and_a_gap_for_the_fork(root: Path, files: Files) -> None:
+def test_each_place_has_two_supports_and_a_gap_for_the_fork(tmp_path: Path, files: Files) -> None:
     assert files.start() == 0
 
     robot, places = _storage_robot(files.run())
-    models = _models(root)
+    models = _models(tmp_path)
     rack = _solids(models["storage-robot-1-rack"])
     [(_, fork)] = [item for item in _solids(models["storage-robot-1"]) if "tongue" in item[0]]
     fork_width = fork[1][1] - fork[1][0]
@@ -407,10 +372,10 @@ def test_each_place_has_two_supports_and_a_gap_for_the_fork(root: Path, files: F
             assert surface(y + side * (fork_width / 2 + 0.003)) < place.z - 0.03
 
 
-def test_the_robot_has_a_joint_and_a_motor_for_each_axis(root: Path, files: Files) -> None:
+def test_the_robot_has_a_joint_and_a_motor_for_each_axis(tmp_path: Path, files: Files) -> None:
     assert files.start() == 0
 
-    robot = _models(root)["storage-robot-1"]
+    robot = _models(tmp_path)["storage-robot-1"]
     names = [joint.attrib["name"] for joint in robot.iter("joint")]
     assert names == ["along", "height", "reach", "stage"]
     motors = [plugin for plugin in robot.iter("plugin") if plugin.find("joint_name") is not None]
@@ -421,10 +386,10 @@ def test_the_robot_has_a_joint_and_a_motor_for_each_axis(root: Path, files: File
     assert len({child.attrib["name"] for child in children}) == len(children)
 
 
-def test_each_axis_moves_in_the_direction_of_its_place(root: Path, files: Files) -> None:
+def test_each_axis_moves_in_the_direction_of_its_place(tmp_path: Path, files: Files) -> None:
     assert files.start() == 0
 
-    joints = _models(root)["storage-robot-1"].iter("joint")
+    joints = _models(tmp_path)["storage-robot-1"].iter("joint")
     assert {joint.attrib["name"]: _numbers(joint.findtext("axis/xyz")) for joint in joints} == {
         # Seen from the transfer places, the robot goes to the right.
         "along": [0, -1, 0],
@@ -434,18 +399,18 @@ def test_each_axis_moves_in_the_direction_of_its_place(root: Path, files: Files)
     }
 
 
-def test_each_motor_is_strong_enough_for_the_highest_speed(root: Path, files: Files) -> None:
+def test_each_motor_is_strong_enough_for_the_highest_speed(tmp_path: Path, files: Files) -> None:
     assert files.start() == 0
 
     # The highest speeds in the program of the robot. The stage goes half of the way of the fork.
     speeds = {"along": 0.6, "height": 0.4, "reach": 0.4, "stage": 0.2}
-    for joint in _models(root)["storage-robot-1"].iter("joint"):
+    for joint in _models(tmp_path)["storage-robot-1"].iter("joint"):
         effort = float(joint.findtext("axis/limit/effort") or "nan")
         damping = float(joint.findtext("axis/dynamics/damping") or "nan")
         assert effort > damping * speeds[joint.attrib["name"]]
 
 
-def test_each_axis_can_go_to_all_places(root: Path, files: Files) -> None:
+def test_each_axis_can_go_to_all_places(tmp_path: Path, files: Files) -> None:
     assert files.start() == 0
 
     robot, places = _storage_robot(files.run())
@@ -454,7 +419,7 @@ def test_each_axis_can_go_to_all_places(root: Path, files: Files) -> None:
             float(joint.findtext("axis/limit/lower") or "nan"),
             float(joint.findtext("axis/limit/upper") or "nan"),
         )
-        for joint in _models(root)["storage-robot-1"].iter("joint")
+        for joint in _models(tmp_path)["storage-robot-1"].iter("joint")
     }
     cos, sin = math.cos(robot.turn), math.sin(robot.turn)
     # The fork goes a little below the surface, and then a little above it.
@@ -469,7 +434,7 @@ def test_each_axis_can_go_to_all_places(root: Path, files: Files) -> None:
 
 @pytest.mark.parametrize("size", [(2, 2), (4, 5), (6, 12)])
 def test_the_robot_drives_in_its_lane_and_touches_nothing(
-    root: Path, files: Files, size: tuple[int, int]
+    tmp_path: Path, files: Files, size: tuple[int, int]
 ) -> None:
     rows, columns = size
     files.storage.update(rows=rows, columns=columns)
@@ -477,7 +442,7 @@ def test_the_robot_drives_in_its_lane_and_touches_nothing(
 
     assert files.start() == 0
 
-    models = _models(root)
+    models = _models(tmp_path)
     joints = {joint.attrib["name"]: joint for joint in models["storage-robot-1"].iter("joint")}
 
     def limits(joint: str) -> list[float]:
@@ -498,10 +463,10 @@ def test_the_robot_drives_in_its_lane_and_touches_nothing(
             assert apart or way[1] < other_y[0] or other_y[1] < way[0], (name, other)
 
 
-def test_the_window_shows_the_front_of_the_rack_and_the_arm(root: Path, files: Files) -> None:
+def test_the_window_shows_the_front_of_the_rack_and_the_arm(tmp_path: Path, files: Files) -> None:
     assert files.start() == 0
 
-    layout = (root / "run/window.config").read_text(encoding="utf-8")
+    layout = (tmp_path / "run/window.config").read_text(encoding="utf-8")
     window = ET.fromstring(f"<gui>{layout}</gui>")  # noqa: S314 - the launcher wrote this file
     x, y, _, _, _, turn = _numbers(window.findtext(".//camera_pose"))
     robot, places = _storage_robot(files.run())
