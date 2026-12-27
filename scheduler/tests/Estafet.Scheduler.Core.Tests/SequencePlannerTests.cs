@@ -126,6 +126,44 @@ public sealed class SequencePlannerTests
     }
 
     [Fact]
+    public void The_nearest_cell_is_at_the_height_of_the_transfer_places()
+    {
+        RunFile run = Example.RunWithStorage(Example.Run(), 3, 3, "inspection");
+        run = run with
+        {
+            Places =
+            [
+                .. run.Places.Select(place =>
+                    place.Type is PlaceType.Transfer ? place with { Z = 0.8 } : place),
+            ],
+        };
+
+        StorageStep store = Plan(run).Steps.OfType<StorageStep>().Last();
+
+        Assert.Equal((2, 2), (store.Row, store.Column));
+    }
+
+    [Fact]
+    public void A_part_cannot_go_to_a_rack_in_a_different_area_without_a_vehicle()
+    {
+        RunFile run = Example.RunWithStorage(
+            Example.RunInTwoAreas() with { Fleet = null }, 1, 2, "machining");
+
+        Assert.Equal(
+            "There is no free place for the part B1.",
+            ReasonOfNoPlan(run with
+            {
+                Parts =
+                [
+                    run.Parts[0] with
+                    {
+                        Start = "waiting-1", Steps = [new RouteStep("inspection", 1)],
+                    },
+                ],
+            }));
+    }
+
+    [Fact]
     public void A_full_cell_is_not_free()
     {
         RunFile run = Example.RunWithStorage(Example.Run(parts: 2), 1, 3, "inspection");

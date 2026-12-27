@@ -387,6 +387,21 @@ public sealed class ExecutorTests : IAsyncDisposable
         _ = Assert.Single(_arm.Orders);
     }
 
+    [Fact]
+    public async Task A_part_comes_out_only_after_the_arm_took_the_other_part()
+    {
+        _arm.HoldOrders();
+
+        Task<RunEnded> execution = ExecuteAsync(
+            Move(1, "B1", "out", "rack"), Storage(2, "B2", StorageTask.Retrieve, "cell", "out"));
+        await WaitForOrdersAsync(_arm);
+        Assert.Empty(_robot.Orders);
+        _arm.Permit();
+
+        Assert.IsType<RunOutcome.Done>((await execution).Outcome);
+        _ = Assert.Single(_robot.Orders);
+    }
+
     private static StorageStep Storage(
         int number, string part, StorageTask task, string from, string to) =>
         new(number, part, "robot", default, default, from, to, task, Row: 2, Column: 5);

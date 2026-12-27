@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Estafet.Scheduler.Plugins/Estafet.Scheduler.Plugins.csproj" />
+    <InternalsVisibleTo Include="Estafet.Scheduler.Plugins.StorageSoap.Tests" />
+  </ItemGroup>
+</Project>

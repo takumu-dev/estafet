@@ -5,9 +5,9 @@ namespace Estafet.Scheduler.Plugins.Testing;
 
 /// <summary>
 /// The standard tests for all plugins. A test class of a plugin gets them when it inherits from
-/// <see cref="ArmPluginRules{TPlugin}"/>, <see cref="MachinePluginRules{TPlugin}"/> or
-/// <see cref="FleetManagerPluginRules{TPlugin}"/>. The plugin needs more tests for the words of its
-/// own API.
+/// <see cref="ArmPluginRules{TPlugin}"/>, <see cref="MachinePluginRules{TPlugin}"/>,
+/// <see cref="StorageRobotPluginRules{TPlugin}"/> or <see cref="FleetManagerPluginRules{TPlugin}"/>.
+/// The plugin needs more tests for the words of its own API.
 /// </summary>
 /// <typeparam name="TDevice">What the plugin connects to.</typeparam>
 public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
@@ -317,6 +317,40 @@ public abstract class MachinePluginRules<TPlugin>() : DevicePluginRules<IMachine
         Action<OrderReport> onReport,
         CancellationToken cancellationToken) =>
         device.ProcessAsync(new ProcessOrder(order, "B1", 1), onReport, cancellationToken);
+}
+
+/// <summary>The standard tests for the plugin of a storage robot. The tests that are the same for all
+/// devices put a part into a cell.</summary>
+/// <typeparam name="TPlugin">The plugin.</typeparam>
+public abstract class StorageRobotPluginRules<TPlugin>()
+    : DevicePluginRules<IStorageRobot>(new TPlugin())
+    where TPlugin : IStorageRobotPlugin, new()
+{
+    private static readonly StorageOrder _order = new(7, "B1", Row: 2, Column: 3);
+    private readonly TPlugin _plugin = new();
+
+    /// <summary>The way out of the rack is a different request.</summary>
+    [Fact]
+    public async Task A_part_also_comes_out_of_its_cell()
+    {
+        Program.Show(OrderState.Done);
+
+        OrderReport last = await Device.RetrieveAsync(_order, _ => { }, Cancellation)
+            .WaitAsync(Patience, Cancellation);
+
+        Assert.Equal(OrderState.Done, last.State);
+        Assert.Equal([_order.Number], Program.OrderNumbers);
+    }
+
+    private protected override Checked<IStorageRobot> Connect(
+        DeviceEntry device, PluginServices services) => _plugin.Connect(device, services);
+
+    private protected override Task<OrderReport> SendAsync(
+        IStorageRobot device,
+        int order,
+        Action<OrderReport> onReport,
+        CancellationToken cancellationToken) =>
+        device.StoreAsync(_order with { Number = order }, onReport, cancellationToken);
 }
 
 /// <summary>The standard tests for the plugin of a fleet manager. The tests that are the same for all

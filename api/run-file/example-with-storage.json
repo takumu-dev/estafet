@@ -43,7 +43,7 @@
       "plugin": "storage-soap",
       "vendor": "Stavrack",
       "model": "H20",
-      "address": "http://storage-robot-1:8080/storage",
+      "address": "http://storage-robot-1:8080",
       "settings": {},
       "accepted_types": ["B"],
       "x": 3.13,

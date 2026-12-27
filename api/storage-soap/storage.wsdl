@@ -236,7 +236,7 @@
 
   <service name="StorageService">
     <port name="StoragePort" binding="storage:StorageSoap">
-      <!-- The factory file has the real address. -->
+      <!-- The factory file has the real host and port. The path is always the same. -->
       <soap:address location="http://storage-robot:8080/storage" />
     </port>
   </service>

@@ -4,6 +4,7 @@ using Estafet.Scheduler.Plugins.ArmRos2;
 using Estafet.Scheduler.Plugins.CncOpcUa;
 using Estafet.Scheduler.Plugins.Fleet;
 using Estafet.Scheduler.Plugins.Inspection;
+using Estafet.Scheduler.Plugins.StorageSoap;
 
 namespace Estafet.Scheduler;
 
@@ -18,5 +19,6 @@ internal static class BuiltInPlugins
         new CncOpcUaPlugin(),
         new FleetPlugin(),
         new InspectionPlugin(),
+        new StorageSoapPlugin(),
     ];
 }
