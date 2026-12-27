@@ -1,6 +1,6 @@
 # The root of the Python workspace. Each Python program is a member and has its own pyproject.toml.
 [tool.uv.workspace]
-members = ["arm-grpc", "cnc-opcua", "common/python", "common/python-api", "launcher", "world"]
+members = ["arm-grpc", "cnc-opcua", "common/python", "common/python-api", "launcher", "vehicle", "world"]
 
 # The format and lint tools have the same version on each computer and in the automatic checks.
 [dependency-groups]
@@ -12,6 +12,7 @@ dev = [
   "estafet-cnc-opcua",
   "estafet-common",
   "estafet-launcher",
+  "estafet-vehicle",
   "estafet-world",
   "mypy==2.5.0",
   "pytest==9.2.0",
@@ -29,6 +30,7 @@ estafet-arm-grpc = { workspace = true }
 estafet-cnc-opcua = { workspace = true }
 estafet-common = { workspace = true }
 estafet-launcher = { workspace = true }
+estafet-vehicle = { workspace = true }
 estafet-world = { workspace = true }
 
 [tool.ruff]
