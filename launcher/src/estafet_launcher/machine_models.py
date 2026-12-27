@@ -8,16 +8,19 @@ from types import MappingProxyType
 from estafet_common.machine_movements import MovingPart
 from estafet_common.run_file import Place
 
+from estafet_launcher.detailed_models import DetailedModel
 from estafet_launcher.shapes import (
     DARK,
     GRAY,
     TABLE_FRICTION,
+    Shapes,
     box,
     cylinder,
     fixed_model,
     inertia,
     solid,
     system,
+    together,
     visual,
 )
 
@@ -44,10 +47,10 @@ class MachineModel:
     width: float
     depth: float
     # Returns the table with this width, depth and height, and all shapes on it that do not move.
-    shapes: Callable[[float, float, float], str]
+    shapes: Callable[[float, float, float], Shapes]
     # For each part in MACHINE_MOVEMENTS, returns its shapes in the start position, for a table with
     # this height. They are only for the eyes, so a moving part cannot push anything.
-    moving_shapes: Mapping[str, Callable[[float], str]]
+    moving_shapes: Mapping[str, Callable[[float], Shapes]]
     # Where the signal light stands: x, y, and the height above the table.
     light: tuple[float, float, float]
 
@@ -56,10 +59,16 @@ class MachineModel:
         """How far the center of the machine is behind the place."""
         return self.depth / 2 - _FRONT
 
-    def in_place(self, place: Place, parts: Sequence[MovingPart]) -> str:
+    def in_place(self, place: Place, parts: Sequence[MovingPart], detailed: DetailedModel) -> str:
         """Return the machine at its position in the factory, with its moving parts."""
         pose = f"{place.x:g} {place.y:g} 0 0 0 {place.turn - math.pi / 2:g}"
-        body = self.shapes(self.width, self.depth, place.z) + self._light(place.z)
+        simple_body = self.shapes(self.width, self.depth, place.z) + self._light_foot(place.z)
+        body = detailed.look("body", simple_body) + detailed.look(
+            # The world program finds the light by its name, and sets its color.
+            "light",
+            self._light(place.z),
+            _LIGHT_IS_OFF,
+        )
         machine = fixed_model(place.name, pose, body)
         if not parts:
             return machine
@@ -69,24 +78,28 @@ class MachineModel:
             machine
             + f"<model name='{place.name}-moving-parts'><pose>{pose}</pose>"
             + "".join(
-                _on_joint(part, carrier, self.moving_shapes[part.name](place.z))
+                _on_joint(
+                    part, carrier, detailed.look(part.name, self.moving_shapes[part.name](place.z))
+                )
                 + _motor(place.name, part)
                 for part, carrier in zip(parts, carriers, strict=True)
             )
             + "</model>"
         )
 
-    def _light(self, table: float) -> str:
-        """Return the signal light. The world program finds it by its name, and sets its color."""
+    def _light_foot(self, table: float) -> Shapes:
         x, y, z = self.light
-        foot = f"{x:g} {y:g} {table + z + 0.02:g} 0 0 0"
-        lamp = f"{x:g} {y:g} {table + z + 0.095:g} 0 0 0"
-        return visual("light_foot", cylinder(0.02, 0.04), DARK, foot) + visual(
-            "light", cylinder(0.035, 0.11), _LIGHT_IS_OFF, lamp
+        return visual(
+            "light_foot", cylinder(0.02, 0.04), DARK, f"{x:g} {y:g} {table + z + 0.02:g} 0 0 0"
         )
 
+    def _light(self, table: float) -> Shapes:
+        x, y, z = self.light
+        pose = f"{x:g} {y:g} {table + z + 0.095:g} 0 0 0"
+        return visual("light", cylinder(0.035, 0.11), _LIGHT_IS_OFF, pose)
 
-def _on_joint(part: MovingPart, carrier: str, shapes: str) -> str:
+
+def _on_joint(part: MovingPart, carrier: str, shapes: Shapes) -> str:
     """Return a part on a joint. The origin of each part is the origin of the machine."""
     x, y, z = part.axis
     return (
@@ -108,16 +121,16 @@ def _motor(machine: str, part: MovingPart) -> str:
     )
 
 
-def _table(width: float, depth: float, height: float, color: str) -> str:
+def _table(width: float, depth: float, height: float, color: str) -> Shapes:
     """Return the table under the place, from the floor to the surface."""
     middle = depth / 2 - _FRONT
     pose = f"0 {middle:g} {height / 2:g} 0 0 0"
     return solid("table", box((width, depth, height)), color, pose, TABLE_FRICTION)
 
 
-def _inspection(width: float, depth: float, height: float) -> str:
+def _inspection(width: float, depth: float, height: float) -> Shapes:
     """Return a table with two rails above the place. A measuring head hangs between them."""
-    rails = "".join(
+    rails = together(
         solid(f"{side}_rail", box((0.025, 0.38, 0.06)), GRAY, f"{x:g} 0.09 {height + 0.87:g} 0 0 0")
         for side, x in (("left", -0.0375), ("right", 0.0375))
     )
@@ -129,11 +142,11 @@ def _inspection(width: float, depth: float, height: float) -> str:
     )
 
 
-def _inspection_carriage(height: float) -> str:
+def _inspection_carriage(height: float) -> Shapes:
     return visual("carriage", box((0.13, 0.09, 0.09)), _PURPLE, f"0 0 {height + 0.875:g} 0 0 0")
 
 
-def _inspection_probe(height: float) -> str:
+def _inspection_probe(height: float) -> Shapes:
     """Return a camera on a long rod."""
     return (
         visual("rod", cylinder(0.015, 0.60), _WHITE, f"0 0 {height + 1.12:g} 0 0 0")
@@ -142,13 +155,13 @@ def _inspection_probe(height: float) -> str:
     )
 
 
-def _cnc(width: float, depth: float, height: float) -> str:
+def _cnc(width: float, depth: float, height: float) -> Shapes:
     """Return a milling machine: a cabin behind the place, and a column that carries the head."""
-    slots = "".join(
+    slots = together(
         visual(f"slot_{index}", box((0.36, 0.012, 0.004)), DARK, f"0 {y:g} {height:g} 0 0 0")
         for index, y in enumerate((-0.1, -0.05, 0.0, 0.05, 0.1))
     )
-    walls = "".join(
+    walls = together(
         solid(
             f"{side}_wall", box((0.04, 0.32, 1.05)), _WHITE, f"{x:g} 0.34 {height + 0.525:g} 0 0 0"
         )
@@ -173,15 +186,15 @@ def _cnc(width: float, depth: float, height: float) -> str:
     )
 
 
-def _cnc_head(height: float) -> str:
+def _cnc_head(height: float) -> Shapes:
     return visual("head", box((0.16, 0.42, 0.20)), _TEAL, f"0 0.13 {height + 0.93:g} 0 0 0")
 
 
-def _cnc_carriage(height: float) -> str:
+def _cnc_carriage(height: float) -> Shapes:
     return visual("carriage", box((0.13, 0.14, 0.03)), DARK, f"0 0 {height + 0.815:g} 0 0 0")
 
 
-def _cnc_tool(height: float) -> str:
+def _cnc_tool(height: float) -> Shapes:
     """Return a spindle and a cutter. They are not round, so that people see how they turn."""
     return (
         visual("spindle", box((0.07, 0.07, 0.055)), GRAY, f"0 0 {height + 0.7725:g} 0 0 0")

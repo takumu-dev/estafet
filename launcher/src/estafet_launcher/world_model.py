@@ -1,6 +1,6 @@
 """Writes the 3D world for Gazebo in the SDF format."""
 
-import math
+import itertools
 from dataclasses import dataclass
 
 from estafet_common.arm_kinematics import (
@@ -13,6 +13,7 @@ from estafet_common.arm_kinematics import (
 from estafet_common.machine_movements import MACHINE_MOVEMENTS
 from estafet_common.run_file import Arm, Part, Place, RunFile
 
+from estafet_launcher.detailed_models import DetailedModel, DetailedModels
 from estafet_launcher.footprints import (
     ARM_BASE_RADIUS,
     RACK_DEPTH,
@@ -24,8 +25,10 @@ from estafet_launcher.shapes import (
     DARK,
     GRAY,
     TABLE_FRICTION,
+    Shapes,
     Size,
     box,
+    contact,
     cylinder,
     fixed_model,
     inertia,
@@ -102,31 +105,41 @@ class _Link:
     offset: float
     mass: float
     size: Size
-    shape: str
+    shape: Shapes
 
 
-def _rack(row: Row) -> str:
-    """Return one table under a row of places."""
-    first = row.places[0]
-    height = first.z
-    middle = math.dist((first.x, first.y), (row.x, row.y))
-    offsets = [math.dist((first.x, first.y), (place.x, place.y)) - middle for place in row.places]
-    marks = "".join(
+def _rack(row: Row, detailed: DetailedModel) -> str:
+    """Return one table under a row of places. For the eyes, it has a piece for each place."""
+    height, length = row.places[0].z, row.rack_length
+    middle = f"0 0 {height / 2:g} 0 0 0"
+    width = length / len(row.places)
+    simple = (
+        visual("table", box((width, RACK_DEPTH, height)), _WOOD, middle)
         # A dark field shows each place.
-        visual(f"mark_{index}", box((0.07, 0.14, 0.002)), GRAY, f"{x:g} 0 {height:g} 0 0 0")
-        for index, x in enumerate(offsets)
+        + visual("mark", box((0.07, 0.14, 0.002)), GRAY, f"0 0 {height:g} 0 0 0")
     )
-    table = solid(
-        "table",
-        box((row.rack_length, RACK_DEPTH, height)),
-        _WOOD,
-        f"0 0 {height / 2:g} 0 0 0",
-        TABLE_FRICTION,
+    pieces = [detailed.look("place", simple) for _ in row.places]
+    pieces[0] += detailed.look("left_end", Shapes())
+    pieces[-1] += detailed.look("right_end", Shapes())
+    return fixed_model(
+        row.name,
+        f"{row.x:g} {row.y:g} 0 0 0 {row.turn:g}",
+        contact("table", box((length, RACK_DEPTH, height)), middle, TABLE_FRICTION),
+        "".join(
+            f"<link name='place_{index}'><pose>{(index + 0.5) * width - length / 2:g} 0 0 0 0 0"
+            f"</pose>{piece}</link>"
+            for index, piece in enumerate(pieces)
+        ),
     )
-    return fixed_model(row.name, f"{row.x:g} {row.y:g} 0 0 0 {row.turn:g}", table + marks)
 
 
-def _part(part: Part, place: Place) -> str:
+def _part_model(part: Part) -> str:
+    """Return the name of the detailed model of a part, for example plate-aluminum-120x50x25."""
+    size = "x".join(f"{length * 1000:g}" for length in (part.length, part.width, part.height))
+    return f"{part.shape}-{part.material}-{size}"
+
+
+def _part(part: Part, place: Place, detailed: DetailedModel) -> str:
     size = (part.length, part.width, part.height)
     color = _MATERIAL_COLORS[part.material]
     if part.shape == "tube":
@@ -144,16 +157,23 @@ def _part(part: Part, place: Place) -> str:
     z = place.z + part.height / 2 + 0.001
     return (
         f"<model name='{part.name}'><pose>{place.x:g} {place.y:g} {z:g} 0 0 {place.turn:g}</pose>"
-        f"<link name='body'>{inertia(part.mass, size)}{body}</link></model>"
+        f"<link name='body'>{inertia(part.mass, size)}{detailed.look('body', body)}"
+        "</link></model>"
     )
 
 
-def _arm_link(link: _Link) -> str:
+def _above_the_floor(height: float, y: float = 0.0) -> str:
+    """Return where the point on the floor under a straight arm is, for a link at this height."""
+    return f"0 {-y:g} {-height:g} 0 0 0"
+
+
+def _arm_link(link: _Link, height: float, detailed: DetailedModel) -> str:
+    shape = detailed.look(link.name, link.shape, origin=_above_the_floor(height))
     # The motors of a real arm carry its weight, so the links have no gravity.
     return (
         f"<link name='{link.name}'><gravity>false</gravity>"
         f"<pose relative_to='{link.parent}'>0 0 {link.offset:g} 0 0 0</pose>"
-        f"{inertia(link.mass, link.size)}{link.shape}</link>"
+        f"{inertia(link.mass, link.size)}{shape}</link>"
     )
 
 
@@ -178,12 +198,18 @@ def _arm_motor(arm: str, joint: _Joint, position: float) -> str:
     )
 
 
-def _finger(side: str, sign: int) -> str:
+def _finger(side: str, sign: int, palm_height: float, detailed: DetailedModel) -> str:
     size = (0.04, 0.012, _FINGER_LENGTH)
+    y = sign * 0.055
+    shape = detailed.look(
+        f"{side}_finger",
+        solid("body", box(size), DARK, friction=_GRIP_FRICTION),
+        origin=_above_the_floor(palm_height + _PALM_OFFSET, y),
+    )
     return (
         f"<link name='{side}_finger'><gravity>false</gravity>"
-        f"<pose relative_to='palm'>0 {sign * 0.055:g} {_PALM_OFFSET:g} 0 0 0</pose>"
-        f"{inertia(0.15, size)}{solid('body', box(size), DARK, friction=_GRIP_FRICTION)}</link>"
+        f"<pose relative_to='palm'>0 {y:g} {_PALM_OFFSET:g} 0 0 0</pose>"
+        f"{inertia(0.15, size)}{shape}</link>"
         f"<joint name='{side}' type='prismatic'><parent>palm</parent><child>{side}_finger</child>"
         f"<axis><xyz>0 {-sign} 0</xyz><limit><lower>0</lower><upper>0.045</upper>"
         f"<effort>{_FINGER_FORCE_LIMIT:g}</effort><velocity>0.2</velocity></limit>"
@@ -192,16 +218,21 @@ def _finger(side: str, sign: int) -> str:
     )
 
 
-def _arm(arm: Arm) -> str:
+def _arm(arm: Arm, detailed: DetailedModel) -> str:
     """Return an arm. A joint and a link must not have the same name: Gazebo then loads nothing."""
     base_height = SHOULDER_HEIGHT - 0.1
     # The hand is where the fingers hold a part, 0.02 m below the middle of the fingers.
     wrist_to_palm = TOOL_LENGTH - _PALM_OFFSET - 0.02
     upper, fore = UPPER_ARM_LENGTH, FOREARM_LENGTH
+    base_shape = detailed.look(
+        "base",
+        solid("body", cylinder(ARM_BASE_RADIUS, base_height), GRAY),
+        origin=_above_the_floor(base_height / 2),
+    )
     base = (
         f"<link name='base'><pose>0 0 {base_height / 2:g} 0 0 0</pose>"
         f"{inertia(30, (0.2, 0.2, base_height))}"
-        f"{solid('body', cylinder(ARM_BASE_RADIUS, base_height), GRAY)}</link>"
+        f"{base_shape}</link>"
         "<joint name='foot' type='fixed'><parent>world</parent><child>base</child></joint>"
     )
     turret = solid("body", cylinder(0.075, 0.16), _ORANGE, "0 0 -0.02 0 0 0")
@@ -218,6 +249,8 @@ def _arm(arm: Arm) -> str:
         _Link("hand", "forearm", fore, 1, (0.06, 0.06, 0.08), hand),
         _Link("palm", "hand", wrist_to_palm, 0.6, (0.05, 0.14, 0.04), palm),
     )
+    # How high each link is while the arm is straight.
+    heights = list(itertools.accumulate((link.offset for link in links), initial=base_height / 2))
     motors = "".join(
         _arm_motor(arm.name, joint, position)
         for joint, position in zip(_JOINTS, REST_JOINTS, strict=True)
@@ -225,10 +258,13 @@ def _arm(arm: Arm) -> str:
     return (
         f"<model name='{arm.name}'><pose>{arm.x:g} {arm.y:g} 0 0 0 0</pose>"
         + base
-        + "".join(_arm_link(link) for link in links)
+        + "".join(
+            _arm_link(link, height, detailed)
+            for link, height in zip(links, heights[1:], strict=True)
+        )
         + "".join(_arm_joint(joint) for joint in _JOINTS)
-        + _finger("left", 1)
-        + _finger("right", -1)
+        + _finger("left", 1, heights[-1], detailed)
+        + _finger("right", -1, heights[-1], detailed)
         + motors
         + system(
             "joint-state-publisher",
@@ -239,8 +275,8 @@ def _arm(arm: Arm) -> str:
     )
 
 
-def world_model(run: RunFile) -> str:
-    """Return the 3D world of a run."""
+def world_model(run: RunFile, detailed: DetailedModels) -> str:
+    """Return the 3D world of a run. An object without a detailed model has its simple shapes."""
     places = {place.name: place for place in run.places}
     return (
         "<?xml version='1.0'?><sdf version='1.11'><world name='estafet'>"
@@ -259,15 +295,24 @@ def world_model(run: RunFile) -> str:
             "0 0 0 0 0 0",
             solid("floor", "<plane><normal>0 0 1</normal><size>30 30</size></plane>", _FLOOR),
         )
-        + "".join(_rack(row) for row in rows(run.places))
+        + "".join(_rack(row, detailed.named("rack")) for row in rows(run.places))
         + "".join(
             MACHINE_MODELS[machine.type].in_place(
-                places[machine.name], MACHINE_MOVEMENTS.get(machine.type, ())
+                places[machine.name],
+                MACHINE_MOVEMENTS.get(machine.type, ()),
+                detailed.of(machine.vendor, machine.model),
             )
             for machine in run.machines
         )
-        + "".join(_arm(arm) for arm in run.arms)
-        + "".join(vehicle_model(vehicle.name, places[vehicle.start]) for vehicle in run.vehicles)
-        + "".join(_part(part, places[part.start]) for part in run.parts)
+        + "".join(_arm(arm, detailed.of(arm.vendor, arm.model)) for arm in run.arms)
+        + "".join(
+            vehicle_model(
+                vehicle.name, places[vehicle.start], detailed.of(vehicle.vendor, vehicle.model)
+            )
+            for vehicle in run.vehicles
+        )
+        + "".join(
+            _part(part, places[part.start], detailed.named(_part_model(part))) for part in run.parts
+        )
         + "</world></sdf>\n"
     )

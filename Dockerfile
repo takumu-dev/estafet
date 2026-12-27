@@ -70,6 +70,8 @@ ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_world"]
 FROM osrf/ros:lyrical-desktop-full@sha256:f3068698c0951fca2c15a895a7f2471d9bc590eeb83d510056cf6805a05fd350 AS world
 COPY --from=world-build /opt/estafet /opt/estafet
 COPY world/entrypoint.sh /usr/local/bin/estafet-world
+# How the devices look. The launcher writes these paths into the 3D world.
+COPY models /opt/estafet-models
 # Gazebo writes its log files into the home folder, and it must not send data to other computers.
 ENV HOME=/tmp GZ_IP=127.0.0.1 GZ_PARTITION=estafet PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 ENTRYPOINT ["/usr/local/bin/estafet-world"]

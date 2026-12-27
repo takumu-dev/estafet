@@ -18,17 +18,12 @@ from gz.msgs.pose_v_pb2 import Pose_V
 from gz.msgs.twist_pb2 import Twist
 from gz.transport import Node
 
+from estafet_world.signal_light import SignalLight
 from estafet_world.simulation import LightColor, PartPose, VehiclePose
 
 _FINGERS = ("left", "right")
 # Gazebo sends the clock 500 times in a second. The world program needs it 100 times.
 _CLOCK_INTERVAL = 0.0099
-# Red, green and blue, from 0 to 1.
-_LIGHT_COLORS = {
-    LightColor.GREEN: (0.10, 0.90, 0.25),
-    LightColor.YELLOW: (1.00, 0.75, 0.05),
-    LightColor.RED: (0.95, 0.10, 0.08),
-}
 
 
 class Gazebo:
@@ -72,6 +67,7 @@ class Gazebo:
             for machine in run.machines
             for part in MACHINE_MOVEMENTS.get(machine.type, ())
         }
+        self._lights = {machine.name: SignalLight() for machine in run.machines}
         self._light_publisher = self._node.advertise("/world/estafet/material_color", MaterialColor)
         self._node.subscribe(Clock, "/world/estafet/clock", self._on_clock)
         self._node.subscribe(Pose_V, "/world/estafet/dynamic_pose/info", self._on_poses)
@@ -132,9 +128,10 @@ class Gazebo:
         """Set the color of the signal light of a machine."""
         command = MaterialColor()
         command.entity.name = f"{machine}::body::light_visual"
+        red, green, blue = self._lights[machine].next(color)
         # The light also shines in the shadow of the machine.
         for value in (command.ambient, command.diffuse, command.emissive):
-            value.r, value.g, value.b = _LIGHT_COLORS[color]
+            value.r, value.g, value.b = red, green, blue
             value.a = 1.0
         self._light_publisher.publish(command)
 

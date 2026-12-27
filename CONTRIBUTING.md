@@ -94,7 +94,8 @@ only a name.
 2. Add the model to `MACHINE_MODELS` in
    [`machine_models.py`](launcher/src/estafet_launcher/machine_models.py). It has the
    shapes that do not move, the shapes of each moving part and the position of the
-   signal light.
+   signal light. These are the simple shapes. A
+   [detailed model](#change-how-a-device-looks) is not necessary.
 3. Let the program of the machine show its state with `ShowMachineState` in
    [`api/world/world.proto`](api/world/world.proto): `WAITS` when it is ready for an
    order, `WORKS` during an order, and `ERROR` after a failed order. Keep the call open.
@@ -106,6 +107,51 @@ only a name.
 The world program does the remaining work: it moves the parts while the machine works,
 brings them back to the start, and sets the color of the signal light. The tests in
 `launcher/` check that the moving parts of each type touch no part and no arm.
+
+### Change how a device looks
+
+A device has two models in the 3D world. The simple shapes in `launcher/` are for the
+physics: other objects touch them. The detailed model in [`models/`](models) is only for
+the eyes. A device without a detailed model shows its simple shapes.
+
+The vendor and the model in the factory file select the folder. For example, the model
+`M5` of the vendor `Frasmark` has the folder `models/frasmark-m5/`. A folder has the
+project for [Blender](https://www.blender.org) 5.2 or later, and one exported file for
+each part that moves alone:
+
+| Object                                    | Exported files                                                                                                          |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Machine                                   | `body.glb`, `light.glb` (the world program sets its color), and one file for each part in `MACHINE_MOVEMENTS`           |
+| Arm                                       | `base.glb`, `turret.glb`, `upper_arm.glb`, `forearm.glb`, `hand.glb`, `palm.glb`, `left_finger.glb`, `right_finger.glb` |
+| Vehicle                                   | `body.glb`, `left_wheel.glb`, `right_wheel.glb`                                                                         |
+| Rack: `rack/`                             | `place.glb` for each place, `left_end.glb`, `right_end.glb`                                                             |
+| Part, for example `block-steel-50x50x80/` | `body.glb`. The shape, the material and the size in millimetres are those in the scenario file                          |
+
+You need Blender only to change a model, and not to start the factory.
+
+1. Open the project. Each exported file is one collection with the same name. The
+   collection `physics_shapes` shows the simple shapes as lines, and Blender does not
+   export it. One unit is one metre. The origin is on the floor: below the place for the
+   part in a machine and a rack, below the center of a vehicle, and below an arm that
+   points straight up. Only a part has its origin in its center.
+2. Change the model. Keep its outside at the simple shapes, because other objects stop
+   only there. The surface where the part stands must stay at a height of 0.45 m.
+3. Save the project, and select _File > Export All Collections_. Each collection keeps
+   its export settings. _+Y Up_ must be off, because Gazebo does not turn a model.
+4. Run `scripts/check-python.sh`, and look at the result with `./start.sh --window`.
+
+Use plain colors without pictures, and no scripts. A detailed device needs less than
+40,000 triangles, so that the window is also fast on a laptop without a graphics card.
+
+Blender can save the name of your home folder in the project. A check then fails. These
+commands remove the name:
+
+```sh
+project=models/<name>/<name>.blend
+HOME=/tmp blender --background --factory-startup --python-expr "import bpy
+bpy.ops.wm.open_mainfile(filepath='$project', load_ui=False)
+bpy.ops.wm.save_mainfile(compress=True)"
+```
 
 ## Start the scheduler without the simulation
 

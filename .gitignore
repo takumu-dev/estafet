@@ -39,5 +39,8 @@ node_modules/
 *.generated.ts
 **/src/generated/
 
+# The previous versions of a Blender project
+*.blend[0-9]*
+
 # The saved runs
 runs/
