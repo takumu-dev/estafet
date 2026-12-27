@@ -71,12 +71,13 @@ areas:
       accepts: { max_width: 0.08, max_mass: 1.0 }
       position: [0.0, 0.0]
     places:
-      - { name: bay-left, type: bay, count: 5, position: [-0.55, 0.08], turn: 90 }
-      - { name: bay-back, type: bay, count: 5, position: [0.0, 0.6] }
-      - { name: bay-right, type: bay, count: 5, position: [0.55, 0.08], turn: 270 }
+      - { name: bay-left, type: bay, count: 5, position: [-0.08, -0.55], turn: 180 }
+      - { name: bay-back, type: bay, count: 5, position: [-0.6, 0.0], turn: 90 }
+      - { name: bay-right, type: bay, count: 5, position: [-0.08, 0.55] }
     docks:
-      - { name: dock-1, position: [-0.35, -0.65] }
-      - { name: dock-2, position: [0.35, -0.65] }
+      # In front of the arm, so that it does not turn around its back to load a vehicle.
+      - { name: dock-1, position: [0.65, -0.35], turn: 90 }
+      - { name: dock-2, position: [0.65, 0.35], turn: 90 }
 fleet_manager:
   name: fleet-1
   vendor: Trolvanti

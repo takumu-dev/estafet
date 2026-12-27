@@ -828,7 +828,7 @@ def test_the_planned_time_of_a_transport_comes_from_the_length_of_the_way(root: 
 
     for item in _fleet(root).planned_transports:
         old = before[item.start_area, item.end_area].duration - 5
-        assert old > 2.6 * 5
+        assert old > 2.6 * 4
         assert item.duration - 5 == pytest.approx(2 * old, abs=0.2)
 
 
@@ -836,12 +836,8 @@ def test_each_vehicle_stands_in_its_dock_in_the_3d_world(root: Path) -> None:
     assert _launch(root) == 0
 
     models = _models(root)
-    assert _pose(models["vehicle-1"]) == pytest.approx(
-        [-0.35, -0.65, 0, 0, 0, math.pi / 2], abs=1e-4
-    )
-    assert _pose(models["vehicle-2"]) == pytest.approx(
-        [0.35, -0.65, 0, 0, 0, math.pi / 2], abs=1e-4
-    )
+    assert _pose(models["vehicle-1"]) == pytest.approx([0.65, -0.35, 0, 0, 0, math.pi], abs=1e-4)
+    assert _pose(models["vehicle-2"]) == pytest.approx([0.65, 0.35, 0, 0, 0, math.pi], abs=1e-4)
 
 
 def test_a_part_can_start_in_an_area_that_does_not_have_all_machines_of_its_route(

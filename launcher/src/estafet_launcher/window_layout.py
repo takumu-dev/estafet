@@ -34,8 +34,8 @@ def _view_of_rack(arm: Arm, rack: StorageRobot) -> str:
 
 
 def _view_of_bay(arm: Arm) -> str:
-    # The racks are around the arm, so the camera stands higher and farther away, behind the docks.
-    return f"{arm.x - 1.3:g} {arm.y - 2:g} 2.2 0 0.56 0.99"
+    # The racks are around the arm, so the camera stands higher and farther away.
+    return f"{arm.x + 1.7:g} {arm.y - 1.8:g} 2.2 0 0.56 2.33"
 
 
 def _camera(run: RunFile) -> str:
