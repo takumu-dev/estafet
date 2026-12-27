@@ -13,6 +13,10 @@
       "types": "./dist/clock/index.d.ts",
       "default": "./dist/clock/index.js"
     },
+    "./orders": {
+      "types": "./dist/orders/index.d.ts",
+      "default": "./dist/orders/index.js"
+    },
     "./rest": {
       "types": "./dist/rest/index.d.ts",
       "default": "./dist/rest/index.js"
