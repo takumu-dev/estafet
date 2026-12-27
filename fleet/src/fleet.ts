@@ -287,14 +287,17 @@ export class Fleet implements VehicleListener {
     return share * durationOf(this.#settings.planned, order.way);
   }
 
+  /** Starts all trips that are possible now, and ends the transports that would wait forever. */
   #dispatch(): void {
-    this.#startTrips();
-    if ([...this.#vehicles.values()].some((vehicle) => this.#isBusy(vehicle))) {
-      return;
-    }
-    // No vehicle will move now, so a transport that still waits would wait forever.
-    for (const transport of this.#transports.active) {
-      this.#fail(transport, this.#blockadeOf(transport));
+    for (;;) {
+      this.#startTrips();
+      const [oldest] = this.#transports.active;
+      const isBusy = [...this.#vehicles.values()].some((vehicle) => this.#isBusy(vehicle));
+      if (oldest === undefined || isBusy) {
+        return;
+      }
+      // No vehicle will move now. Without the oldest transport, the next one can possibly start.
+      this.#fail(oldest, this.#blockadeOf(oldest));
     }
   }
 
@@ -311,13 +314,19 @@ export class Fleet implements VehicleListener {
   /** Says why no vehicle can do the next trip of a transport. */
   #blockadeOf({ state, startArea, endArea }: Transport): string {
     const vehicles = [...this.#vehicles.values()];
-    const lost = vehicles.filter(({ problem }) => problem !== undefined);
-    if (lost.length === vehicles.length) {
+    if (vehicles.every(({ problem }) => problem !== undefined)) {
       return "No vehicle can work.";
     }
     const area = state === "loaded" ? endArea : startArea;
-    const reasons = lost.map(({ name }) => ` The vehicle ${name} cannot drive any more.`);
-    return `There is no free way to the area ${area}.${reasons.join("")}`;
+    const reasons = vehicles.flatMap((vehicle) => {
+      const { name, problem, report, transport } = vehicle;
+      if (problem !== undefined) {
+        return [`The vehicle ${name} cannot drive any more.`];
+      }
+      const isLeft = transport !== undefined && this.#transportOf(vehicle) === undefined;
+      return isLeft ? [`The vehicle ${name} still has the part ${String(report?.load)}.`] : [];
+    });
+    return [`No vehicle can come to the area ${area}.`, ...reasons].join(" ");
   }
 
   /** Starts all trips that are possible now. */

@@ -1,10 +1,11 @@
 import { RunClock } from "@estafet/common/clock";
 import { beforeEach, expect, test } from "vitest";
 
-import { dockNamed, exampleFleet, vehicleSize } from "./example.test-data.js";
-import { Fleet } from "./fleet.js";
+import { dockNamed, exampleFleet, exampleObstacles, vehicleSize } from "./example.test-data.js";
+import { Fleet, type FleetSettings } from "./fleet.js";
 import { distance } from "./geometry.js";
 import { MovingVehicles } from "./moving-vehicles.test-data.js";
+import { type Dock, Roads } from "./roads.js";
 import type { Transport } from "./transports.js";
 
 const settings = exampleFleet();
@@ -16,12 +17,12 @@ let vehicles: MovingVehicles;
 let fleet: Fleet;
 let events: Transport[];
 
-function makeFleet(speed = plannedSpeed): void {
+function makeFleet(speed = plannedSpeed, ofFactory = settings): void {
   clock = new RunClock();
   clock.advanceTo(10);
-  vehicles = new MovingVehicles(clock, settings.vehicles, speed);
+  vehicles = new MovingVehicles(clock, ofFactory.vehicles, speed);
   events = [];
-  fleet = new Fleet(clock, vehicles, settings, (transport) => {
+  fleet = new Fleet(clock, vehicles, ofFactory, (transport) => {
     events.push(transport);
   });
   vehicles.listener = fleet;
@@ -288,6 +289,41 @@ test("a transport fails when it starts after all vehicles are lost", () => {
   expect(stateOf(7)).toMatchObject({ state: "failed", failure: "No vehicle can work." });
 });
 
+/** The factory of the example with one more area, to which each vehicle has a free way. */
+function withStorage(): FleetSettings {
+  const docks = [0, 1].map((index): Dock => {
+    const [x, y] = [7 + index * 0.7, -2];
+    const name = `storage-dock-${(index + 1).toString()}`;
+    return {
+      ...{ name, area: "storage", turn: -Math.PI / 2 },
+      ...{ position: { x, y }, approach: { x, y: y + 0.7 } },
+    };
+  });
+  const all = [...settings.docks, ...docks];
+  return { ...settings, docks: all, roads: new Roads(exampleObstacles(), all, vehicleSize) };
+}
+
+test("a blocked transport does not stop a later one that is possible", () => {
+  makeFleet(plannedSpeed, withStorage());
+  vehicles.report("vehicle-1");
+  vehicles.report("vehicle-2");
+  fleet.start(toInspection);
+  advanceUntil(7, "at_start");
+  useTray(7, "B1");
+  fleet.reportLoaded(7);
+  vehicles.advance(1);
+  fleet.start({ ...toInspection, order: 9, part: "A1" });
+  fleet.start({ order: 10, part: "C1", startArea: "inspection", endArea: "storage" });
+
+  fleet.onLost("vehicle-1", "A wheel is lost.");
+
+  expect(stateOf(9).state).toBe("failed");
+  advanceUntil(10, "at_start");
+  useTray(10, "C1");
+  fleet.reportLoaded(10);
+  advanceUntil(10, "at_end");
+});
+
 /** Two transports in the same time. The first vehicle breaks after some seconds on its way. */
 function breakOnRoad(second: typeof toInspection, seconds: number): Transport {
   makeFleet();
@@ -322,10 +358,32 @@ test.each([toMachining, { ...toInspection, order: 9, part: "A1" }])(
     expect(ends.map(({ state }) => state)).not.toContain("loaded");
     const failures = ends.flatMap((end) => (end.state === "failed" ? [end.failure] : []));
     expect(new Set(failures)).toEqual(
-      new Set([expect.stringMatching(/^There is no free way .* vehicle-1 cannot drive any more/)]),
+      new Set([
+        expect.stringMatching(
+          /^No vehicle can come to the area .* vehicle-1 cannot drive any more/,
+        ),
+      ]),
     );
   },
 );
+
+test("the failure names the vehicle that still has the part of a failed transport", () => {
+  // The way of the first vehicle blocks the second one, which has its part.
+  const failed = [1, 3, 5, 8, 12].find((seconds) => {
+    const { state } = breakOnRoad(toMachining, seconds);
+    return state === "failed" && eventsOf(8).includes("loaded");
+  });
+  expect(failed).toBeDefined();
+
+  fleet.start({ ...toMachining, order: 9, part: "A1" });
+
+  expect(stateOf(9)).toMatchObject({
+    state: "failed",
+    failure:
+      "No vehicle can come to the area inspection. The vehicle vehicle-1 cannot drive any more. " +
+      "The vehicle vehicle-2 still has the part C1.",
+  });
+});
 
 test("a transport waits until a vehicle sends its first state", () => {
   makeFleet();
