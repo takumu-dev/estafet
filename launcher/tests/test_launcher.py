@@ -699,14 +699,14 @@ def test_the_planned_time_of_a_transport_comes_from_the_length_of_the_way(root: 
     before = {(item.start_area, item.end_area): item for item in _fleet(root).planned_transports}
     assert before.keys() == {("inspection", "machining"), ("machining", "inspection")}
     shutil.rmtree(root / "run")
-    _change(root / "factories/standard.yaml", "per_meter: 1.8", "per_meter: 3.6")
+    _change(root / "factories/standard.yaml", "per_meter: 2.6", "per_meter: 5.2")
 
     assert _launch(root) == 0
 
     for item in _fleet(root).planned_transports:
-        old = before[item.start_area, item.end_area].duration - 6
-        assert old > 1.8 * 5
-        assert item.duration - 6 == pytest.approx(2 * old, abs=0.2)
+        old = before[item.start_area, item.end_area].duration - 5
+        assert old > 2.6 * 5
+        assert item.duration - 5 == pytest.approx(2 * old, abs=0.2)
 
 
 def test_each_vehicle_stands_in_its_dock_in_the_3d_world(root: Path) -> None:
@@ -806,7 +806,7 @@ def test_the_last_area_needs_a_waiting_place_for_each_part(
             "The place inspection-dock-1 is out of the reach of arm-2.",
         ),
         (
-            (", vehicle_trip: { fixed: 6, per_meter: 1.8 }", ""),
+            (", vehicle_trip: { fixed: 5, per_meter: 2.6 }", ""),
             "The factory has vehicles, but no planned time for vehicle_trip.",
         ),
         (

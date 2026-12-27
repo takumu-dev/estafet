@@ -1,7 +1,7 @@
 # The standard factory. api/factory-file/factory.schema.json explains each field.
 version: 1
 name: standard
-planned_times: { arm_move: 17, vehicle_trip: { fixed: 6, per_meter: 1.8 } }
+planned_times: { arm_move: 17, vehicle_trip: { fixed: 5, per_meter: 2.6 } }
 areas:
   inspection:
     arm:
