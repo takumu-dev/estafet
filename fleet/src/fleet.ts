@@ -1,0 +1,445 @@
+import type { RunClock } from "@estafet/common/clock";
+
+import { durationOf, type PlannedTrip, selectTrip, type Trip, type UsedWay } from "./dispatch.js";
+import { lengthOf } from "./geometry.js";
+import type { Dock, Roads, Way } from "./roads.js";
+import {
+  type Assignment,
+  isEnded,
+  type NewTransport,
+  type Progress,
+  type Transport,
+  Transports,
+} from "./transports.js";
+import type { VehicleLink, VehicleListener, VehicleOrder, VehicleReport } from "./vehicles.js";
+
+export type EventName =
+  "expected_arrival" | "at_start" | "departed" | "at_end" | "completed" | "failed";
+
+/** Gets each change of a transport that the scheduler did not make itself. */
+export type EventListener = (name: EventName, transport: Transport) => void;
+
+export type Refusal = {
+  readonly kind: "refused";
+  readonly message: string;
+} & {
+  readonly reason: "unknown_area" | "same_area" | "wrong_state" | "unknown_order" | "unavailable";
+};
+
+export type StartResult =
+  { readonly kind: "started" | "known"; readonly transport: Transport } | Refusal;
+
+export type FindResult = { readonly kind: "found"; readonly transport: Transport } | Refusal;
+
+export interface FleetSettings {
+  readonly roads: Roads;
+  readonly docks: readonly Dock[];
+  readonly planned: PlannedTrip;
+  /** The name of each vehicle, and the dock where it is at the start. */
+  readonly vehicles: ReadonlyMap<string, Dock>;
+}
+
+/** The smallest change of an expected arrival that the scheduler gets, in seconds. */
+const ARRIVAL_CHANGE = 1;
+
+const stopping: Refusal = {
+  kind: "refused",
+  reason: "unavailable",
+  message: "The fleet manager stops.",
+};
+
+/** What the fleet manager knows about one vehicle. */
+interface Vehicle {
+  readonly name: string;
+  /** Where the vehicle is, or where it goes. No other vehicle can use this dock. */
+  dock: Dock;
+  /** The last news from the vehicle. Before the first one, it cannot work. */
+  report?: VehicleReport;
+  /** Why the vehicle cannot work any more. */
+  problem?: string;
+  /** The number of the transport that the vehicle does. */
+  transport?: number;
+  order?: ActiveOrder;
+}
+
+interface ActiveOrder extends VehicleOrder {
+  /** The last point of the path where the vehicle was. */
+  passed: number;
+  /** The vehicle got the message that it can go on. */
+  isReleased: boolean;
+}
+
+/** Does the transports with the vehicles. */
+export class Fleet implements VehicleListener {
+  readonly #clock: RunClock;
+  readonly #link: VehicleLink;
+  readonly #settings: FleetSettings;
+  readonly #listener: EventListener;
+  readonly #transports = new Transports();
+  readonly #vehicles: ReadonlyMap<string, Vehicle>;
+  #stops = false;
+  #whenEnded: () => void = () => undefined;
+
+  constructor(
+    clock: RunClock,
+    link: VehicleLink,
+    settings: FleetSettings,
+    listener: EventListener,
+  ) {
+    this.#clock = clock;
+    this.#link = link;
+    this.#settings = settings;
+    this.#listener = listener;
+    this.#vehicles = new Map([...settings.vehicles].map(([name, dock]) => [name, { name, dock }]));
+  }
+
+  find(order: number): FindResult {
+    const transport = this.#transports.get(order);
+    return transport === undefined ? unknownOrder(order) : { kind: "found", transport };
+  }
+
+  /** Accepts a transport. A known number does not start the work again. */
+  start(request: NewTransport): StartResult {
+    const known = this.#transports.get(request.order);
+    if (known !== undefined) {
+      return { kind: "known", transport: known };
+    }
+    if (this.#stops) {
+      return stopping;
+    }
+    const { startArea, endArea } = request;
+    const unknown = [startArea, endArea].find((area) => this.#docksIn(area).length === 0);
+    if (unknown !== undefined) {
+      const message = `The area ${unknown} has no dock.`;
+      return { kind: "refused", reason: "unknown_area", message };
+    }
+    if (startArea === endArea) {
+      const message = "The start and the end are in the same area.";
+      return { kind: "refused", reason: "same_area", message };
+    }
+    const accepted = this.#transports.add(request, this.#clock.now);
+    this.#dispatch();
+    return { kind: "started", transport: this.#transports.get(request.order) ?? accepted };
+  }
+
+  /** The part is on the vehicle, and the arm is not near it. */
+  reportLoaded(order: number): FindResult {
+    return this.#release(order, "at_start", "loaded");
+  }
+
+  /** The vehicle is empty, and the arm is not near it. */
+  reportUnloaded(order: number): FindResult {
+    return this.#release(order, "at_end", "unloaded");
+  }
+
+  onReport(name: string, report: VehicleReport): void {
+    const vehicle = this.#vehicles.get(name);
+    if (vehicle === undefined || vehicle.problem !== undefined) {
+      return;
+    }
+    // A vehicle also sends its state when nothing changed.
+    if (vehicle.report !== undefined && isSame(vehicle.report, report)) {
+      return;
+    }
+    vehicle.report = report;
+    const { order } = vehicle;
+    if (report.problem !== undefined) {
+      this.onLost(name, report.problem);
+      return;
+    }
+    if (order?.id === report.order) {
+      const transport = this.#transportOf(vehicle);
+      if (transport !== undefined) {
+        order.passed = Math.max(order.passed, report.lastPoint);
+        this.#follow(vehicle, order, transport, report);
+      }
+    }
+    this.#dispatch();
+  }
+
+  onLost(name: string, problem: string): void {
+    const vehicle = this.#vehicles.get(name);
+    if (vehicle === undefined || vehicle.problem !== undefined) {
+      return;
+    }
+    vehicle.problem = problem;
+    const transport = this.#transportOf(vehicle);
+    if (transport !== undefined) {
+      this.#fail(transport, problem);
+    }
+    if ([...this.#vehicles.values()].every((other) => other.problem !== undefined)) {
+      for (const waiting of this.#transports.active) {
+        this.#fail(waiting, "No vehicle can work.");
+      }
+    }
+    this.#dispatch();
+  }
+
+  /**
+   * Accepts no more transports, and waits for the active ones, so that no transport stays open. The
+   * transports that are active when `limit` ends are failed.
+   */
+  async stop(limit: Promise<unknown>): Promise<void> {
+    this.#stops = true;
+    if (this.#transports.active.length > 0) {
+      const ended = new Promise<void>((resolve) => {
+        this.#whenEnded = resolve;
+      });
+      await Promise.race([ended, limit]);
+    }
+    for (const transport of this.#transports.active) {
+      this.#fail(transport, "The fleet manager stopped.");
+    }
+  }
+
+  /** Lets the vehicle look at its tray, and then go on. */
+  #release(number: number, from: "at_start" | "at_end", to: "loaded" | "unloaded"): FindResult {
+    const transport = this.#transports.get(number);
+    if (transport === undefined) {
+      return unknownOrder(number);
+    }
+    const vehicle = [...this.#vehicles.values()].find((other) => other.transport === number);
+    if (transport.state !== from || vehicle?.order === undefined) {
+      const later = to === "loaded" ? ["loaded", "to_end", "at_end", "unloaded"] : ["unloaded"];
+      if ([...later, "completed"].includes(transport.state)) {
+        return { kind: "found", transport };
+      }
+      const message = `The transport ${number.toString()} is in the state ${transport.state}.`;
+      return { kind: "refused", reason: "wrong_state", message };
+    }
+    const changed = this.#transports.change(transport, { ...assignment(vehicle), state: to });
+    vehicle.order.isReleased = true;
+    this.#link.release(vehicle.name, vehicle.order);
+    return { kind: "found", transport: changed };
+  }
+
+  /** Changes a transport after news about its vehicle. */
+  #follow(
+    vehicle: Vehicle,
+    order: ActiveOrder,
+    transport: Transport,
+    { waits, isIdle, load }: VehicleReport,
+  ): void {
+    switch (transport.state) {
+      case "to_start":
+      case "to_end": {
+        const isStart = transport.state === "to_start";
+        const expected = isStart ? undefined : transport.part;
+        if (!waits) {
+          this.#correctArrival(vehicle, order, transport, transport.expectedArrival);
+        } else if (load !== expected) {
+          this.#failVehicle(vehicle, trayProblem(vehicle.name, expected, load));
+        } else {
+          const state = isStart ? "at_start" : "at_end";
+          this.#publish(state, transport, { ...assignment(vehicle), state });
+        }
+        return;
+      }
+      case "loaded":
+      case "unloaded": {
+        const isStart = transport.state === "loaded";
+        const expected = isStart ? transport.part : undefined;
+        if (!isIdle || !order.isReleased) {
+          return;
+        }
+        if (load !== expected) {
+          this.#failVehicle(vehicle, trayProblem(vehicle.name, expected, load));
+          return;
+        }
+        delete vehicle.order;
+        if (!isStart) {
+          const endedAt = this.#clock.now;
+          delete vehicle.transport;
+          this.#publish("completed", transport, {
+            ...assignment(vehicle),
+            state: "completed",
+            endedAt,
+          });
+        }
+        return;
+      }
+      case "accepted":
+      case "at_start":
+      case "at_end":
+      case "completed":
+      case "failed":
+        return;
+    }
+  }
+
+  /** Calculates the arrival again from the part of the path that remains. */
+  #correctArrival(
+    vehicle: Vehicle,
+    order: ActiveOrder,
+    transport: Transport,
+    expected: number,
+  ): void {
+    if (order.passed === 0) {
+      return;
+    }
+    const arrival = this.#clock.now + this.#remainingTime(order);
+    if (Math.abs(arrival - expected) > ARRIVAL_CHANGE) {
+      const state = transport.state === "to_start" ? "to_start" : "to_end";
+      const progress = { ...assignment(vehicle), state, expectedArrival: arrival } as const;
+      this.#publish("expected_arrival", transport, progress);
+    }
+  }
+
+  #remainingTime(order: ActiveOrder): number {
+    const remaining = lengthOf(remainingWay(order).points);
+    const share = order.way.length === 0 ? 0 : remaining / order.way.length;
+    return share * durationOf(this.#settings.planned, order.way);
+  }
+
+  /** Starts all trips that are possible now. */
+  #dispatch(): void {
+    for (const vehicle of this.#vehicles.values()) {
+      const transport = this.#transportOf(vehicle);
+      // The vehicle has its part, and it waits for a free path.
+      if (transport?.state === "loaded" && vehicle.order === undefined) {
+        const trip = this.#selectTrip([vehicle], this.#docksIn(transport.endArea));
+        if (trip !== undefined) {
+          this.#drive(vehicle, trip, transport, "end");
+        }
+      }
+    }
+    // The oldest transport gets the first free vehicle, so no transport waits forever.
+    for (const transport of this.#transports.active) {
+      if (transport.state === "accepted") {
+        const free = [...this.#vehicles.values()].filter(isFree);
+        const trip = this.#selectTrip(free, this.#docksIn(transport.startArea));
+        const vehicle = trip && this.#vehicles.get(trip.vehicle);
+        if (trip === undefined || vehicle === undefined) {
+          return;
+        }
+        vehicle.transport = transport.order;
+        this.#drive(vehicle, trip, transport, "start");
+      }
+    }
+  }
+
+  #selectTrip(vehicles: readonly Vehicle[], docks: readonly Dock[]): Trip | undefined {
+    const others = [...this.#vehicles.values()];
+    const { roads, planned } = this.#settings;
+    const now = this.#clock.now;
+    const used = others.flatMap(({ order, problem }): UsedWay[] => {
+      if (order === undefined || isAtEnd(order)) {
+        return [];
+      }
+      // Nobody knows when a vehicle that stands on the road goes on.
+      const freeAt = problem === undefined ? now + this.#remainingTime(order) : Infinity;
+      return [{ way: remainingWay(order), freeAt }];
+    });
+    const choices = vehicles.flatMap((vehicle) => {
+      const from = vehicle.dock;
+      const free = docks.filter((dock) =>
+        others.every((other) => other === vehicle || !usesDock(other, dock)),
+      );
+      // A vehicle that is in the correct area stays in its dock.
+      const possible = free.includes(from) ? [from] : free;
+      return possible.map((to) => ({ vehicle: vehicle.name, from, to }));
+    });
+    return selectTrip(roads, planned, now, choices, used);
+  }
+
+  #drive(vehicle: Vehicle, trip: Trip, transport: Transport, leg: "start" | "end"): void {
+    const order: ActiveOrder = {
+      id: `${transport.order.toString()}-${leg}`,
+      way: trip.way,
+      start: trip.from,
+      end: trip.to,
+      passed: 0,
+      isReleased: false,
+    };
+    vehicle.order = order;
+    vehicle.dock = trip.to;
+    this.#link.drive(vehicle.name, order);
+    this.#publish(leg === "start" ? "expected_arrival" : "departed", transport, {
+      ...assignment(vehicle),
+      state: leg === "start" ? "to_start" : "to_end",
+      expectedArrival: trip.arrival,
+    });
+  }
+
+  #failVehicle(vehicle: Vehicle, problem: string): void {
+    this.onLost(vehicle.name, problem);
+  }
+
+  #fail(transport: Transport, failure: string): void {
+    const vehicle = [...this.#vehicles.values()].find(
+      (other) => other.transport === transport.order,
+    );
+    this.#publish("failed", transport, {
+      ...(vehicle && assignment(vehicle)),
+      state: "failed",
+      failure,
+      endedAt: this.#clock.now,
+    });
+  }
+
+  #publish(name: EventName, transport: Transport, progress: Progress): void {
+    const changed = this.#transports.change(transport, progress);
+    this.#listener(name, changed);
+    if (isEnded(changed) && this.#transports.active.length === 0) {
+      this.#whenEnded();
+    }
+  }
+
+  #transportOf({ transport }: Vehicle): Transport | undefined {
+    const known = transport === undefined ? undefined : this.#transports.get(transport);
+    return known === undefined || isEnded(known) ? undefined : known;
+  }
+
+  #docksIn(area: string): readonly Dock[] {
+    return this.#settings.docks.filter((dock) => dock.area === area);
+  }
+}
+
+function unknownOrder(order: number): Refusal {
+  const message = `The order ${order.toString()} is unknown.`;
+  return { kind: "refused", reason: "unknown_order", message };
+}
+
+function assignment({ name, dock }: Vehicle): Assignment {
+  return { vehicle: name, dock: dock.name };
+}
+
+function isFree({ report, problem, transport }: Vehicle): boolean {
+  return report !== undefined && problem === undefined && transport === undefined;
+}
+
+function isSame(one: VehicleReport, other: VehicleReport): boolean {
+  return (
+    one.order === other.order &&
+    one.lastPoint === other.lastPoint &&
+    one.waits === other.waits &&
+    one.isIdle === other.isIdle &&
+    one.load === other.load &&
+    one.problem === other.problem
+  );
+}
+
+/** A vehicle also uses the dock that it leaves, until it is at the point in front of the dock. */
+function usesDock({ dock, order }: Vehicle, other: Dock): boolean {
+  return dock === other || (order?.start === other && order.passed === 0);
+}
+
+function isAtEnd({ way, passed }: ActiveOrder): boolean {
+  return passed >= way.points.length - 1;
+}
+
+function remainingWay({ way, passed }: ActiveOrder): Way {
+  const points = way.points.slice(passed);
+  return { points, length: lengthOf(points) };
+}
+
+function trayProblem(
+  vehicle: string,
+  expected: string | undefined,
+  load: string | undefined,
+): string {
+  if (expected === undefined) {
+    return `The part ${String(load)} is on the vehicle ${vehicle}, which must be empty.`;
+  }
+  return `The part ${expected} is not on the vehicle ${vehicle}.`;
+}

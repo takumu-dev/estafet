@@ -1,6 +1,7 @@
 # Each TypeScript program is a package of this workspace.
 packages:
   - common/typescript
+  - fleet
   - inspection
   - web
 
