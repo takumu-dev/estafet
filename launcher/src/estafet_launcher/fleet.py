@@ -13,11 +13,22 @@ from estafet_common.run_file import (
     VehicleSize,
     VehicleTrip,
 )
-from estafet_common.vehicle_shape import APPROACH_DISTANCE, CLEARANCE, LENGTH, WIDTH
+from estafet_common.vehicle_shape import (
+    APPROACH_DISTANCE,
+    CLEARANCE,
+    LENGTH,
+    TURN_RADIUS,
+    WIDTH,
+)
 
 from estafet_launcher.footprints import Footprint, dock_entrances, docked_vehicles
 from estafet_launcher.input_files import Factory, FileProblems, FleetManagerEntry
 from estafet_launcher.roads import Roads
+
+# The vendor and the model of the only vehicle with a 3D model and a program.
+_PRODUCT = ("Trolvanti", "V1")
+# Rounded numbers must not change if a point is exactly at the smallest distance.
+_ROUNDING = 1e-6
 
 
 def dock_name(area: str, dock: str) -> str:
@@ -33,13 +44,16 @@ def _dock(place: Place) -> Dock:
     )
 
 
-def _wrong_numbers(factory: Factory) -> Iterator[str]:
-    """Check the start of each vehicle and the number of docks."""
+def _wrong_entries(factory: Factory) -> Iterator[str]:
+    """Check the product and the start of each vehicle, and the number of docks."""
     starts = [vehicle.start for vehicle in factory.vehicles]
     docks = {f"{name}/{dock.name}" for name, area in factory.areas.items() for dock in area.docks}
     for vehicle in factory.vehicles:
         if vehicle.start not in docks:
             yield f"{vehicle.name}: The factory has no dock {vehicle.start}."
+        if (vehicle.vendor, vehicle.model) != _PRODUCT:
+            product = f"{vehicle.vendor} {vehicle.model}"
+            yield f"{vehicle.name}: The start command has no simulated vehicle {product}."
     for start in sorted({start for start in starts if starts.count(start) > 1}):
         yield f"More than one vehicle starts at the dock {start}."
     for name, area in factory.areas.items():
@@ -51,8 +65,14 @@ def _wrong_numbers(factory: Factory) -> Iterator[str]:
 
 
 def _wrong_positions(docks: list[Place], objects: list[Footprint]) -> Iterator[str]:
-    """Check that nothing is in the way between a dock and the point in front of it."""
+    """Check that a vehicle can go into each dock, and that it can turn in front of it."""
     vehicles = docked_vehicles(docks)
+    for place in docks:
+        dock = _dock(place)
+        for item in (*objects, *(vehicle for vehicle in vehicles if vehicle.name != dock.name)):
+            space = item.distance_to(dock.approach_x, dock.approach_y)
+            if space < TURN_RADIUS + CLEARANCE - _ROUNDING:
+                yield f"In front of the dock {dock.name}, {item.name} is too near for a turn."
     for entrance in dock_entrances(docks):
         for item in objects:
             if entrance.touches(item):
@@ -98,7 +118,7 @@ def fleet_of(
     if trip is None:
         return FileProblems(("The factory has vehicles, but no planned time for vehicle_trip.",))
     docks = [place for place in places if place.type == "dock"]
-    if problems := (*_wrong_numbers(factory), *_wrong_positions(docks, objects)):
+    if problems := (*_wrong_entries(factory), *_wrong_positions(docks, objects)):
         return FileProblems(problems)
     transports = list(_transports(docks, objects, trip))
     if problems := tuple(item for item in transports if isinstance(item, str)):

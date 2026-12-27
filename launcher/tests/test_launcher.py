@@ -813,6 +813,17 @@ def test_the_last_area_needs_a_waiting_place_for_each_part(
             ("plugin: fleet", "plugin: magic"),
             "fleet-1: The start command has no simulated fleet manager for the plugin magic.",
         ),
+        (
+            ("position: [0.35, 3.35]", "position: [0.35, 3.35], turn: 180"),
+            "In front of the dock machining-dock-2, arm-1 is too near for a turn.",
+        ),
+        (
+            (
+                "name: vehicle-1, vendor: Trolvanti, model: V1",
+                "name: vehicle-1, vendor: A/b, model: V1",
+            ),
+            "vehicle-1: The start command has no simulated vehicle A/b V1.",
+        ),
         (("name: vehicle-1", "name: vehicle-broker"), "The name vehicle-broker is reserved."),
         (("name: vehicle-1", "name: arm-1"), "The name arm-1 is not unique."),
     ],
