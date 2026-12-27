@@ -5,7 +5,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 from estafet_common import vehicle_shape
-from estafet_common.run_file import Arm, Machine, Place, StorageRobot
+from estafet_common.run_file import Arm, Machine, Place, PlaceType, StorageRobot
 
 from estafet_launcher.machine_models import MACHINE_MODELS
 from estafet_launcher.storage_rack import (
@@ -22,6 +22,8 @@ RACK_DEPTH = 0.24
 # The rack is a little longer than its row of places.
 _RACK_MARGIN = 0.15
 ARM_BASE_RADIUS = 0.09
+# The places of these types stand in rows, and each row is one rack.
+RACK_TYPES: frozenset[PlaceType] = frozenset({"waiting", "bay"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,10 +56,10 @@ class Row:
 
 
 def rows(places: Iterable[Place]) -> list[Row]:
-    """Return all rows of waiting places. The other places are parts of a different object."""
+    """Return all rows of places. The other places are parts of a different object."""
     found: dict[str, list[Place]] = {}
     for place in places:
-        if place.type == "waiting":
+        if place.type in RACK_TYPES:
             found.setdefault(place.name.rsplit("-", 1)[0], []).append(place)
     return [Row(name, tuple(row)) for name, row in found.items()]
 

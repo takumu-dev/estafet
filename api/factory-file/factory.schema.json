@@ -195,7 +195,10 @@
             "required": ["name", "type", "count", "position"],
             "properties": {
               "name": { "$ref": "#/$defs/name" },
-              "type": { "enum": ["waiting"] },
+              "type": {
+                "description": "Parts wait at a waiting place between two steps. At a bay place, they come into the factory or leave it.",
+                "enum": ["waiting", "bay"]
+              },
               "count": { "type": "integer", "minimum": 1, "maximum": 20 },
               "position": { "$ref": "#/$defs/position" },
               "turn": { "$ref": "#/$defs/turn" }

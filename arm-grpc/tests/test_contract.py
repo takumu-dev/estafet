@@ -1,15 +1,36 @@
 """The arm obeys api/arm-grpc/arm.proto and the rules that are the same for all devices."""
 
 import asyncio
-from typing import TYPE_CHECKING
+from collections.abc import AsyncIterator
 
 import grpc
 import pytest
 from estafet_api import arm_pb2, arm_pb2_grpc
-from estafet_arm_grpc.orders import Orders
+from estafet_arm_grpc.service import ArmService
+from estafet_common.arm.orders import Orders
+from estafet_common.arm.testing import PLACES, FakeHardware, make_clock, make_orders
 
-if TYPE_CHECKING:
-    from conftest import FakeHardware
+
+@pytest.fixture
+def hardware() -> FakeHardware:
+    return FakeHardware(make_clock())
+
+
+@pytest.fixture
+def orders(hardware: FakeHardware) -> Orders:
+    return make_orders(hardware)
+
+
+@pytest.fixture
+async def arm(orders: Orders) -> AsyncIterator[arm_pb2_grpc.ArmAsyncStub]:
+    """The API of the arm, on a real connection."""
+    server = grpc.aio.server()
+    arm_pb2_grpc.add_ArmServicer_to_server(ArmService(orders, PLACES), server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+        yield arm_pb2_grpc.ArmStub(channel)
+    await server.stop(None)
 
 
 def _request(

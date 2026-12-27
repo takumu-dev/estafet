@@ -52,8 +52,9 @@ plugins for [gRPC](scheduler/src/Estafet.Scheduler.Plugins.ArmGrpc),
 [ROS 2](scheduler/src/Estafet.Scheduler.Plugins.ArmRos2),
 [OPC UA](scheduler/src/Estafet.Scheduler.Plugins.CncOpcUa),
 [REST](scheduler/src/Estafet.Scheduler.Plugins.Inspection),
-[REST with events](scheduler/src/Estafet.Scheduler.Plugins.Fleet) and
-[SOAP](scheduler/src/Estafet.Scheduler.Plugins.StorageSoap).
+[REST with events](scheduler/src/Estafet.Scheduler.Plugins.Fleet),
+[SOAP](scheduler/src/Estafet.Scheduler.Plugins.StorageSoap) and
+[text over TCP](scheduler/src/Estafet.Scheduler.Plugins.ArmText).
 
 1. Make a project that uses only `Estafet.Scheduler.Plugins`, and for a gRPC or REST
    API also `Estafet.Scheduler.GrpcConnections` or
@@ -127,7 +128,7 @@ each part that moves alone:
 | Arm                                       | `base.glb`, `turret.glb`, `upper_arm.glb`, `forearm.glb`, `hand.glb`, `palm.glb`, `left_finger.glb`, `right_finger.glb`                                                                                                                                                              |
 | Vehicle                                   | `body.glb`, `left_wheel.glb`, `right_wheel.glb`                                                                                                                                                                                                                                      |
 | Storage rack with its robot               | The rack: `cell.glb` for each cell, `end.glb`, `foot.glb`, `tie.glb`, `sign.glb`, `transfer.glb`, `floor_rail.glb`, `floor_rail_end.glb`, `top_rail.glb`, `top_rail_end.glb`. The robot: `chassis.glb`, `mast.glb` for each row, `head.glb`, `carriage.glb`, `stage.glb`, `fork.glb` |
-| Rack: `rack/`                             | `place.glb` for each place, `left_end.glb`, `right_end.glb`                                                                                                                                                                                                                          |
+| Rack: `rack/`, or `bay/` in the bay       | `place.glb` for each place, `left_end.glb`, `right_end.glb`                                                                                                                                                                                                                          |
 | Part, for example `block-steel-50x50x80/` | `body.glb`. The shape, the material and the size in millimetres are those in the scenario file                                                                                                                                                                                       |
 
 You need Blender only to change a model, and not to start the factory.

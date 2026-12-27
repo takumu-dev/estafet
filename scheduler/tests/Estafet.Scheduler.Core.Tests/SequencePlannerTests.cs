@@ -195,6 +195,55 @@ public sealed class SequencePlannerTests
     }
 
     [Fact]
+    public void A_vehicle_takes_a_part_to_the_bay()
+    {
+        RunFile run = RunWithBay(places: 1);
+
+        PlanningResult.Found plan = Plan(run);
+
+        Assert.Equal("bay-1", plan.Steps.OfType<MoveStep>().Last().To);
+        Assert.Equal(2, plan.Steps.Count(step => step is TransportStep { Task: TransportTask.Drive }));
+    }
+
+    [Fact]
+    public void A_part_can_leave_the_bay_and_come_back()
+    {
+        RunFile run = RunWithBay(places: 1);
+        run = run with { Parts = [run.Parts[0] with { Start = "bay-1" }] };
+
+        MoveStep[] moves = [.. Plan(run).Steps.OfType<MoveStep>()];
+
+        Assert.Equal(("bay-1", "bay-1"), (moves[0].From, moves[^1].To));
+    }
+
+    [Fact]
+    public void A_part_cannot_go_to_a_bay_without_a_vehicle_or_an_arm_that_accepts_it()
+    {
+        RunFile run = RunWithBay(places: 1);
+        Part part = run.Parts[0] with
+        {
+            Start = "waiting-1",
+            Steps = [new RouteStep("inspection", 1)],
+        };
+        run = run with { Parts = [part] };
+
+        _ = Plan(run);
+        Assert.Equal(
+            "There is no free place for the part B1.",
+            ReasonOfNoPlan(run with { Fleet = null }));
+        Assert.Equal(
+            "There is no free place for the part B1.",
+            ReasonOfNoPlan(run with
+            {
+                Arms = [run.Arms[0], run.Arms[1] with { AcceptedTypes = ["A"] }],
+            }));
+    }
+
+    [Fact]
+    public void A_full_bay_has_no_place_for_a_part() => Assert.Equal(
+        "There is no free place for the part B2.", ReasonOfNoPlan(RunWithBay(places: 1, parts: 2)));
+
+    [Fact]
     public void A_part_that_ends_in_a_waiting_place_stays_in_the_area_of_its_last_step()
     {
         RunFile run = Example.RunInTwoAreas();
@@ -296,6 +345,22 @@ public sealed class SequencePlannerTests
     public void A_run_without_a_time_for_the_program_has_no_plan() => Assert.Equal(
         "No machine can do the step inspection 1 of the part B1.",
         ReasonOfNoPlan(Example.Run() with { Programs = [] }));
+
+    /// <summary>The last step of each part is in one area, and the bay is in the other one.</summary>
+    private static RunFile RunWithBay(int places, int parts = 1)
+    {
+        RunFile run = Example.RunInTwoAreas(parts);
+        return run with
+        {
+            Places =
+            [
+                .. run.Places,
+                .. Enumerable.Range(1, places).Select(
+                    number => Example.Place($"bay-{number}", "machining", PlaceType.Bay)),
+            ],
+            Parts = [.. run.Parts.Select(part => part with { EndType = PlaceType.Bay })],
+        };
+    }
 
     private static TimeSpan Seconds(int seconds) => TimeSpan.FromSeconds(seconds);
 

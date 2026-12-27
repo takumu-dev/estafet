@@ -28,7 +28,9 @@ def _machine_type(step: str) -> str:
 
 
 def _has_places(area: AreaEntry, kind: EndPlaceType) -> bool:
-    return area.storage is not None if kind == "storage" else bool(area.places)
+    if kind == "storage":
+        return area.storage is not None
+    return any(row.type == kind for row in area.places)
 
 
 def start_areas(route: RouteEntry, factory: Factory) -> list[str]:
@@ -85,13 +87,22 @@ class _Search:
             f"{self._type_name} ({storage.robot.name}: {reason})."
         )
 
-    def last_area(self, area: str) -> str | NoWay:
-        """Return the area with the rack where the part ends. It stays in its area when possible."""
-        reachable = [name for name in self._reachable(area) if self._factory.areas[name].storage]
+    def last_area(self, area: str, end: EndPlaceType) -> str | NoWay:
+        """Return the area where the part ends. It stays in its area when this is possible."""
+        # Vehicles take a part only to a rack or to the bay, and not to a waiting place.
+        if end == "waiting":
+            return area
+        reachable = [
+            name for name in self._reachable(area) if _has_places(self._factory.areas[name], end)
+        ]
         if not reachable:
             where = "The factory" if self._factory.vehicles else f"The area {area}"
-            return NoWay((f"{where} has no storage rack for the part type {self._type_name}.",))
-        problems = [self.rack_problem(name) or self.arm_problem(name) for name in reachable]
+            what = "storage rack" if end == "storage" else "bay"
+            return NoWay((f"{where} has no {what} for the part type {self._type_name}.",))
+        problems = [
+            (self.rack_problem(name) if end == "storage" else None) or self.arm_problem(name)
+            for name in reachable
+        ]
         if None in problems:
             return reachable[problems.index(None)]
         return NoWay(tuple(problem for problem in problems if problem is not None))
@@ -138,7 +149,7 @@ class _Search:
 
 
 def way(type_name: str, start: str, factory: Factory, scenario: Scenario) -> list[str] | NoWay:
-    """Return the area at the start and the area of each step, or all reasons against this way."""
+    """Return the areas at the start, of each step and at the end, or all reasons against it."""
     route = scenario.routes[type_name]
     search = _Search(type_name, factory, scenario.types[type_name])
     # The same reason can come from the start and from a step.
@@ -152,10 +163,9 @@ def way(type_name: str, start: str, factory: Factory, scenario: Scenario) -> lis
             problems |= dict.fromkeys(area.problems)
         else:
             areas.append(area)
-    if route.end == "storage":
-        end = search.last_area(areas[-1])
-        if isinstance(end, NoWay):
-            problems |= dict.fromkeys(end.problems)
-        else:
-            areas.append(end)
+    end = search.last_area(areas[-1], route.end)
+    if isinstance(end, NoWay):
+        problems |= dict.fromkeys(end.problems)
+    else:
+        areas.append(end)
     return NoWay(tuple(problems)) if problems else areas

@@ -4,8 +4,7 @@ from collections.abc import AsyncIterator, Collection
 
 import grpc
 from estafet_api import arm_pb2, arm_pb2_grpc
-
-from estafet_arm_grpc.orders import Busy, MoveOrder, MoveReport, Orders, Phase, State, Stopping
+from estafet_common.arm.orders import Busy, MoveOrder, MoveReport, Orders, Phase, State, Stopping
 
 _STATES = {
     State.ACCEPTED: arm_pb2.ORDER_STATE_ACCEPTED,
@@ -28,7 +27,7 @@ def _message(report: MoveReport) -> arm_pb2.MoveState:
         state=_STATES[report.state],
         phase=_PHASES[report.phase],
         picks=report.picks,
-        failure=report.failure,
+        failure="" if report.failure is None else report.failure.reason,
         accepted_at=report.accepted_at,
         ended_at=report.ended_at,
     )

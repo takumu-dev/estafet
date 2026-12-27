@@ -6,9 +6,9 @@ from collections.abc import AsyncIterator
 import grpc
 import pytest
 from estafet_api import world_pb2, world_pb2_grpc
-from estafet_arm_grpc.mover import PartPose
-from estafet_arm_grpc.orders import MoveFailure
-from estafet_arm_grpc.world_link import GrpcPlacesLink, GrpcWorldLink
+from estafet_common.arm.mover import PartPose
+from estafet_common.arm.orders import FailureKind, MoveFailure
+from estafet_common.arm.world_link import GrpcPlacesLink, GrpcWorldLink
 from estafet_common.clock_link import open_channel
 
 JOINTS = (0.1, 0.2, 0.3, 0.4, 0.5)
@@ -116,7 +116,9 @@ async def test_the_hardware_gets_the_commands_of_its_arm(
 async def test_a_refusal_of_the_world_program_gives_the_reason(channel: grpc.aio.Channel) -> None:
     failure = await GrpcWorldLink(channel, "arm-2").part("X9")
 
-    assert failure == MoveFailure("The world program did not do a request: The part is unknown.")
+    assert failure == MoveFailure(
+        FailureKind.NO_PART, "The world program did not do a request: The part is unknown."
+    )
 
 
 async def test_the_arm_does_not_wait_forever_for_the_world_program(
@@ -144,6 +146,6 @@ async def test_the_places_of_the_calculated_world_can_be_read_and_changed(
     assert await link.part_in("waiting-2") == ""
     assert await link.put_part("B1", "inspection-1") is None
     assert await link.put_part("B1", "waiting-2") == MoveFailure(
-        "The world program did not do a request: The place is full."
+        FailureKind.FAULT, "The world program did not do a request: The place is full."
     )
     assert world.requests[0] == world_pb2.PutPartRequest(part="B1", place="inspection-1")

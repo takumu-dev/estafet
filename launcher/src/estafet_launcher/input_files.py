@@ -96,7 +96,7 @@ class PlacesEntry:
     """A row of places in the factory file. The angle is in degrees."""
 
     name: str
-    type: Literal["waiting"]
+    type: Literal["waiting", "bay"]
     count: int
     position: tuple[float, float]
     turn: float = 0.0

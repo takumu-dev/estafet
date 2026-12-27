@@ -3,8 +3,7 @@
 from typing import Protocol
 
 from estafet_common import RunClock
-
-from estafet_arm_grpc.orders import MoveFailure, MoveOrder, Phase, Progress
+from estafet_common.arm.orders import FailureKind, MoveFailure, MoveOrder, Phase, Progress
 
 
 class PlacesLink(Protocol):
@@ -34,6 +33,9 @@ class PlannedMover:
             if isinstance(part, MoveFailure):
                 return part
             if part != order.part:
-                return MoveFailure(f"The part {order.part} is not in the place {order.origin}.")
+                return MoveFailure(
+                    FailureKind.NO_PART,
+                    f"The part {order.part} is not in the place {order.origin}.",
+                )
             await hold.sleep(self._seconds)
             return await self._link.put_part(order.part, order.target)

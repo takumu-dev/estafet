@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from estafet_common import RunClock
+from estafet_common.arm.orders import FailureKind, MoveFailure, MoveOrder, Phase, Progress
 from estafet_common.arm_kinematics import (
     GRIP_HEIGHT,
     PLACE_TOLERANCE,
@@ -20,8 +21,6 @@ from estafet_common.arm_kinematics import (
     side_between,
 )
 from estafet_common.run_file import Arm, Place
-
-from estafet_arm_grpc.orders import MoveFailure, MoveOrder, Phase, Progress
 
 MAX_PICKS = 3
 # With 30 N, some parts tilt between the fingers.
@@ -110,10 +109,13 @@ class Mover:
                 return holds
             if holds:
                 return picks
-        return MoveFailure(f"The arm did not get the part {part} with {MAX_PICKS} picks.")
+        return MoveFailure(
+            FailureKind.PICK_MISSED,
+            f"The arm did not get the part {part} with {MAX_PICKS} picks.",
+        )
 
     async def _try_pick(self, part: str, origin: Place) -> bool | MoveFailure:
-        pose = await self._part_in(origin, part)
+        pose = await self._part_in(origin, part, FailureKind.NO_PART)
         if isinstance(pose, MoveFailure):
             return pose
         failure = (
@@ -136,7 +138,7 @@ class Mover:
         if isinstance(holds, MoveFailure):
             return holds
         if not holds:
-            return MoveFailure(f"The arm lost the part {part}.")
+            return MoveFailure(FailureKind.PART_LOST, f"The arm lost the part {part}.")
         progress(Phase.PLACE)
         failure = (
             await self._lower(target, target, _RELEASE_HEIGHT)
@@ -145,13 +147,15 @@ class Mover:
         )
         if failure is not None:
             return failure
-        pose = await self._part_in(target, part)
+        pose = await self._part_in(target, part, FailureKind.NOT_IN_PLACE)
         if isinstance(pose, MoveFailure):
             return pose
         progress(Phase.RETURN)
         return None
 
-    async def _part_in(self, place: Place, part: str) -> PartPose | MoveFailure:
+    async def _part_in(
+        self, place: Place, part: str, absence: FailureKind
+    ) -> PartPose | MoveFailure:
         """Return the real position of a part that must be in a place."""
         pose = await self._link.part(part)
         if isinstance(pose, MoveFailure):
@@ -159,7 +163,7 @@ class Mover:
         distance = math.dist((pose.x, pose.y), (place.x, place.y))
         height = pose.z - pose.height / 2 - place.z
         if distance > PLACE_TOLERANCE or abs(height) > _HEIGHT_TOLERANCE:
-            return MoveFailure(f"The part {part} is not in the place {place.name}.")
+            return MoveFailure(absence, f"The part {part} is not in the place {place.name}.")
         return pose
 
     async def _holds(self, part: str) -> bool | MoveFailure:
@@ -190,7 +194,9 @@ class Mover:
         joints = joints_for(pose, self._side)
         if isinstance(joints, OutOfReach):
             return MoveFailure(
-                f"The point ({point.x:.2f}, {point.y:.2f}) is out of the reach of {self._arm.name}."
+                FailureKind.OUT_OF_REACH,
+                f"The point ({point.x:.2f}, {point.y:.2f}) is out of the reach of "
+                f"{self._arm.name}.",
             )
         return await self._go(joints, speed)
 

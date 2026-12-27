@@ -56,7 +56,7 @@ public sealed class BuiltInPluginsTests
             Assert.Equal(1, exitCode);
             Assert.Equal(
                 "The run file is not valid: arm-2: There is no plugin magic for an arm, " +
-                "only arm-grpc, arm-ros2.",
+                "only arm-grpc, arm-ros2, arm-text.",
                 errors.ToString().Trim());
         }
         finally

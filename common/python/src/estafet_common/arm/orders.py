@@ -1,4 +1,4 @@
-"""The orders of the arm. They obey the rules that are the same for all devices."""
+"""The orders of an arm. They obey the rules that are the same for all devices."""
 
 import asyncio
 import logging
@@ -51,6 +51,32 @@ class MoveOrder:
     target: str
 
 
+class FailureKind(Enum):
+    """The groups of reasons why an order can fail."""
+
+    # The part is not in the place where the move starts.
+    NO_PART = auto()
+    # The arm did not get the part.
+    PICK_MISSED = auto()
+    # The part fell out of the hand.
+    PART_LOST = auto()
+    # After the move, the part is not in the place where it must be.
+    NOT_IN_PLACE = auto()
+    OUT_OF_REACH = auto()
+    # The hardware or the program has an error.
+    FAULT = auto()
+    # The program stopped before the move ended.
+    STOPPED = auto()
+
+
+@dataclass(frozen=True, slots=True)
+class MoveFailure:
+    """Why the arm could not do the order. The reason is a sentence for people."""
+
+    kind: FailureKind
+    reason: str
+
+
 @dataclass(frozen=True, slots=True)
 class MoveReport:
     """The state of an order at one time."""
@@ -60,7 +86,7 @@ class MoveReport:
     accepted_at: float
     phase: Phase = Phase.NONE
     picks: int = 0
-    failure: str = ""
+    failure: MoveFailure | None = None
     ended_at: float | None = None
 
     @property
@@ -74,13 +100,6 @@ class Busy:
     """The arm refuses the order, because it does a different one."""
 
     active_number: int
-
-
-@dataclass(frozen=True, slots=True)
-class MoveFailure:
-    """Why the arm could not do the order."""
-
-    reason: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,18 +207,20 @@ class Orders:
 
         fields = {"part": order.part, "order": order.number}
         _LOG.info("Moves the part from %s to %s.", order.origin, order.target, extra=fields)
-        failure: MoveFailure | None = MoveFailure("The arm program has an error.")
+        failure: MoveFailure | None = MoveFailure(
+            FailureKind.FAULT, "The arm program has an error."
+        )
         try:
             failure = await self._work(order, progress)
         except asyncio.CancelledError:
-            failure = MoveFailure("The arm program stopped.")
+            failure = MoveFailure(FailureKind.STOPPED, "The arm program stopped.")
         finally:
             self._active = None
             record.add(
                 replace(
                     record.last,
                     state=State.DONE if failure is None else State.FAILED,
-                    failure="" if failure is None else failure.reason,
+                    failure=failure,
                     ended_at=self._clock.now,
                 )
             )

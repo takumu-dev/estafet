@@ -20,6 +20,7 @@ COPY api api
 COPY common/python common/python
 COPY common/python-api common/python-api
 COPY arm-grpc arm-grpc
+COPY arm-text arm-text
 COPY cnc-opcua cnc-opcua
 COPY launcher launcher
 COPY vehicle vehicle
@@ -28,6 +29,10 @@ COPY world world
 FROM python-build AS arm-grpc-build
 RUN --mount=type=cache,target=/root/.cache/uv \
   UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-arm-grpc
+
+FROM python-build AS arm-text-build
+RUN --mount=type=cache,target=/root/.cache/uv \
+  UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-arm-text
 
 FROM python-build AS cnc-opcua-build
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -48,6 +53,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python-base AS arm-grpc
 COPY --from=arm-grpc-build /opt/estafet /opt/estafet
 ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_arm_grpc"]
+
+FROM python-base AS arm-text
+COPY --from=arm-text-build /opt/estafet /opt/estafet
+ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_arm_text"]
 
 FROM python-base AS cnc-opcua
 COPY --from=cnc-opcua-build /opt/estafet /opt/estafet

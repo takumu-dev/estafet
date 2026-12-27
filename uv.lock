@@ -11,6 +11,7 @@ resolution-markers = [
 members = [
     "estafet-api",
     "estafet-arm-grpc",
+    "estafet-arm-text",
     "estafet-cnc-opcua",
     "estafet-common",
     "estafet-launcher",
@@ -26,6 +27,7 @@ cpp = [
 dev = [
     { name = "estafet-api", editable = "common/python-api" },
     { name = "estafet-arm-grpc", editable = "arm-grpc" },
+    { name = "estafet-arm-text", editable = "arm-text" },
     { name = "estafet-cnc-opcua", editable = "cnc-opcua" },
     { name = "estafet-common", editable = "common/python" },
     { name = "estafet-launcher", editable = "launcher" },
@@ -372,6 +374,16 @@ requires-dist = [
     { name = "estafet-api", editable = "common/python-api" },
     { name = "estafet-common", extras = ["grpc"], editable = "common/python" },
 ]
+
+[[package]]
+name = "estafet-arm-text"
+source = { editable = "arm-text" }
+dependencies = [
+    { name = "estafet-common", extra = ["grpc"] },
+]
+
+[package.metadata]
+requires-dist = [{ name = "estafet-common", extras = ["grpc"], editable = "common/python" }]
 
 [[package]]
 name = "estafet-cnc-opcua"

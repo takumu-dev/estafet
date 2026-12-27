@@ -61,6 +61,23 @@ areas:
     docks:
       - { name: dock-1, position: [-0.35, 3.35] }
       - { name: dock-2, position: [0.35, 3.35] }
+  bay:
+    arm:
+      name: arm-3
+      vendor: Grumholt
+      model: "300"
+      plugin: arm-text
+      address: tcp://arm-3:4001
+      accepts: { max_width: 0.08, max_mass: 1.0 }
+      position: [0.0, 0.0]
+    places:
+      - { name: bay-left, type: bay, count: 5, position: [-0.08, -0.55], turn: 180 }
+      - { name: bay-back, type: bay, count: 5, position: [-0.6, 0.0], turn: 90 }
+      - { name: bay-right, type: bay, count: 5, position: [-0.08, 0.55] }
+    docks:
+      # In front of the arm, so that it does not turn around its back to load a vehicle.
+      - { name: dock-1, position: [0.65, -0.35], turn: 90 }
+      - { name: dock-2, position: [0.65, 0.35], turn: 90 }
 fleet_manager:
   name: fleet-1
   vendor: Trolvanti
@@ -68,5 +85,5 @@ fleet_manager:
   plugin: fleet
   address: http://fleet-1:8080
 vehicles:
-  - { name: vehicle-1, vendor: Trolvanti, model: V1, start: machining/dock-1 }
-  - { name: vehicle-2, vendor: Trolvanti, model: V1, start: inspection/dock-2 }
+  - { name: vehicle-1, vendor: Trolvanti, model: V1, start: bay/dock-1 }
+  - { name: vehicle-2, vendor: Trolvanti, model: V1, start: bay/dock-2 }
