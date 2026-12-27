@@ -4,7 +4,8 @@ syntax = "proto3";
 //
 // The world program has two versions. In the 3D world, a part moves only when the fingers of an arm or
 // the tray of a vehicle carry it. The calculated world has no arms and no vehicles: each part is in a
-// place, and the program of an arm or a vehicle says when the part is in a different one. The scheduler cannot reach these services.
+// place, and the program of an arm or a vehicle says when the part is in a different one. The
+// scheduler cannot reach these services.
 //
 // All lengths are in metres, all angles in radians, all forces in newtons, and all times in seconds
 // on the clock of the run. Positions are in the frame of the factory: x and y are the same as in the
