@@ -1,4 +1,5 @@
 using Estafet.Scheduler.Plugins.Testing;
+using Microsoft.Extensions.Time.Testing;
 using Rosidl.Messages.EstafetArm;
 
 namespace Estafet.Scheduler.Plugins.ArmRos2.Tests;
@@ -9,6 +10,7 @@ public sealed class RosArmTests : IAsyncLifetime
     private static readonly TimeSpan _start = TimeSpan.FromSeconds(TestArm.AcceptedAt);
     private static readonly TimeSpan _end = TimeSpan.FromSeconds(TestArm.EndedAt);
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
+    private static readonly MoveOrder _order = new(7, "B1", "waiting-1", "cnc-1");
     private readonly JumpingClock _clock = new();
     private readonly List<OrderReport> _reports = [];
     private TestArm? _program;
@@ -75,6 +77,39 @@ public sealed class RosArmTests : IAsyncLifetime
             await StartAsync().WaitAsync(_patience, Cancellation));
     }
 
+    /// <summary>The web page would otherwise show that the order ended at the start of the run.
+    /// </summary>
+    [Fact]
+    public async Task A_refused_order_has_no_times()
+    {
+        Program.RefuseOrders();
+
+        Assert.Equal(
+            OrderReport.Failed("The arm is busy with the order 3."),
+            await StartAsync().WaitAsync(_patience, Cancellation));
+    }
+
+    /// <summary>The order would otherwise wait without an end, and hold the clock.</summary>
+    [Fact]
+    public async Task An_arm_that_does_not_answer_is_asked_again()
+    {
+        FakeTimeProvider realTime = new();
+        await using RosArm arm = new("arm-1", Program.Address, realTime, _clock);
+        await LetTimePassUntilEndAsync(arm.WaitUntilReadyAsync(Cancellation), realTime);
+        Program.Answers.Reset();
+        Program.Show(OrderState.Done);
+        Task<OrderReport> order = arm.MoveAsync(_order, _ => { }, Cancellation);
+        // The arm has the goal now.
+        await Task.Delay(100, Cancellation);
+        realTime.Advance(TimeSpan.FromSeconds(6));
+        Program.Answers.Set();
+
+        await LetTimePassUntilEndAsync(order, realTime);
+
+        Assert.Equal(OrderState.Done, (await order).State);
+        Assert.Equal([7, 7], Program.OrderNumbers);
+    }
+
     [Fact]
     public async Task An_aborted_goal_is_a_failed_order()
     {
@@ -104,6 +139,13 @@ public sealed class RosArmTests : IAsyncLifetime
         Assert.Equal((0, 2), (_clock.Holds, _clock.TimesFree));
     }
 
+    private static Task LetTimePassUntilEndAsync(Task work, FakeTimeProvider realTime) =>
+        WaitUntilAsync(() =>
+        {
+            realTime.Advance(TimeSpan.FromMilliseconds(10));
+            return work.IsCompleted;
+        });
+
     private static async Task WaitUntilAsync(Func<bool> isTrue)
     {
         using CancellationTokenSource limit = new(_patience);
@@ -114,7 +156,7 @@ public sealed class RosArmTests : IAsyncLifetime
     }
 
     private Task<OrderReport> StartAsync() => Tested.MoveAsync(
-        new MoveOrder(7, "B1", "waiting-1", "cnc-1"),
+        _order,
         report =>
         {
             lock (_reports)

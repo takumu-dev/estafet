@@ -1,5 +1,6 @@
 using System.Net;
 using Estafet.Api.Arm.V1;
+using Estafet.Scheduler.Plugins.Testing;
 using Grpc.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -16,6 +17,7 @@ public sealed class GrpcArmTests : IAsyncLifetime
 {
     private static readonly MoveOrder _order = new(7, "B1", "waiting-1", "inspection-1");
     private readonly FakeArm _fake = new();
+    private readonly JumpingClock _clock = new();
     private readonly List<OrderReport> _reports = [];
     private WebApplication? _server;
     private GrpcArm? _arm;
@@ -35,7 +37,10 @@ public sealed class GrpcArmTests : IAsyncLifetime
         _ = _server.MapGrpcService<FakeArm>();
         await _server.StartAsync(Cancellation);
         _arm = new GrpcArm(
-            "arm-2", new Uri(_server.Urls.Single()), new ConnectionKeeper(TimeProvider.System));
+            "arm-2",
+            new Uri(_server.Urls.Single()),
+            new ConnectionKeeper(TimeProvider.System),
+            _clock);
     }
 
     public async ValueTask DisposeAsync()
@@ -124,6 +129,20 @@ public sealed class GrpcArmTests : IAsyncLifetime
 
         Assert.Equal(OrderState.Done, last.State);
         Assert.Equal([7, 7], _fake.Requests.Select(request => request.Order));
+    }
+
+    /// <summary>The clock of a fast run would otherwise go on between two connections.</summary>
+    [Fact]
+    public async Task The_clock_stands_still_until_the_arm_answers_again()
+    {
+        _fake.Connections.Enqueue([new MoveState { State = WireState.Running }]);
+        _fake.Connections.Enqueue(
+            [new MoveState { State = WireState.Running }, new MoveState { State = WireState.Done }]);
+
+        _ = await MoveAsync();
+
+        // It can move only after the first and the second answer.
+        Assert.Equal((0, 2), (_clock.Holds, _clock.TimesFree));
     }
 
     private Task<OrderReport> MoveAsync() =>

@@ -40,6 +40,9 @@ internal sealed class TestArm
         }
     }
 
+    /// <summary>The arm is in the network, but it does not answer until the end of the wait.</summary>
+    public ManualResetEventSlim Answers { get; } = new(initialState: true);
+
     /// <summary>The arm ends the next goal without a result.</summary>
     public bool Aborts { get; set; }
 
@@ -74,15 +77,22 @@ internal sealed class TestArm
 
     public override async ValueTask DisposeAsync()
     {
+        Answers.Set();
         _server?.Dispose();
         _node?.Dispose();
         if (_context is not null)
         {
             await _context.DisposeAsync();
         }
+
+        Answers.Dispose();
     }
 
-    public bool CanAccept(Guid id, MovePartActionGoal goal) => true;
+    public bool CanAccept(Guid id, MovePartActionGoal goal)
+    {
+        Answers.Wait();
+        return true;
+    }
 
     public void OnAccepted(IActionGoalController<MovePartActionFeedback> controller)
     {

@@ -11,13 +11,15 @@ internal sealed class GrpcArm : IArm
     private readonly GrpcChannel _channel;
     private readonly Arm.ArmClient _client;
     private readonly ConnectionKeeper _connections;
+    private readonly IRunClock _clock;
 
-    public GrpcArm(string name, Uri address, ConnectionKeeper connections)
+    public GrpcArm(string name, Uri address, ConnectionKeeper connections, IRunClock clock)
     {
         Name = name;
         _channel = GrpcConnection.Open(address);
         _client = new Arm.ArmClient(_channel);
         _connections = connections;
+        _clock = clock;
     }
 
     public string Name { get; }
@@ -31,12 +33,24 @@ internal sealed class GrpcArm : IArm
     public Task WaitUntilReadyAsync(CancellationToken cancellationToken) =>
         _connections.WaitUntilAnswerAsync(AnswersAsync, cancellationToken);
 
-    public Task<OrderReport> MoveAsync(
-        MoveOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
-        _connections.FollowAsync(
-            (receive, cancellation) => ConnectAsync(order, receive, cancellation),
+    public async Task<OrderReport> MoveAsync(
+        MoveOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken)
+    {
+        using AnswerHold hold = new(_clock);
+        return await _connections.FollowAsync(
+            async (receive, cancellation) =>
+            {
+                ConnectionEnd end = await ConnectAsync(order, hold, receive, cancellation);
+                if (end is ConnectionEnd.Lost)
+                {
+                    hold.Ask();
+                }
+
+                return end;
+            },
             onReport,
             cancellationToken);
+    }
 
     private async Task<bool> AnswersAsync(CancellationToken cancellationToken)
     {
@@ -58,7 +72,10 @@ internal sealed class GrpcArm : IArm
     }
 
     private async Task<ConnectionEnd> ConnectAsync(
-        MoveOrder order, Action<OrderReport> receive, CancellationToken cancellationToken)
+        MoveOrder order,
+        AnswerHold hold,
+        Action<OrderReport> receive,
+        CancellationToken cancellationToken)
     {
         MovePartRequest request = new()
         {
@@ -80,6 +97,7 @@ internal sealed class GrpcArm : IArm
                 }
 
                 receive(report);
+                hold.Answered();
             }
 
             return new ConnectionEnd.Lost("The arm closed the connection.");

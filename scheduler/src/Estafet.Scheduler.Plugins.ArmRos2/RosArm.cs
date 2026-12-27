@@ -61,14 +61,12 @@ internal sealed class RosArm(
     }
 
     private static OrderReport Translate(MovePartActionResult result) =>
-        result.Failure.Length == 0
-            ? new OrderReport(
-                OrderState.Done,
-                TimeSpan.FromSeconds(result.AcceptedAt),
-                TimeSpan.FromSeconds(result.EndedAt))
+        // The arm did not accept the order, so the times have no value.
+        result.AcceptedAt == 0
+            ? OrderReport.Failed(result.Failure)
             : new OrderReport(
-                OrderState.Failed,
+                result.Failure.Length == 0 ? OrderState.Done : OrderState.Failed,
                 TimeSpan.FromSeconds(result.AcceptedAt),
                 TimeSpan.FromSeconds(result.EndedAt),
-                Failure: result.Failure);
+                Failure: result.Failure.Length == 0 ? null : result.Failure);
 }

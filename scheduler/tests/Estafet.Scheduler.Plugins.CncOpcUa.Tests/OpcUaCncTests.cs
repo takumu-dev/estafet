@@ -19,6 +19,8 @@ public sealed class OpcUaCncTests : IAsyncLifetime
 
     private TestCnc Program => _program ?? throw new InvalidOperationException("Not started.");
 
+    private OpcUaCnc Tested => _cnc ?? throw new InvalidOperationException("Not started.");
+
     public async ValueTask InitializeAsync()
     {
         _program = await TestCnc.StartAsync();
@@ -147,7 +149,23 @@ public sealed class OpcUaCncTests : IAsyncLifetime
         Assert.Equal((0, 2), (_clock.Holds, _clock.TimesFree));
     }
 
-    private Task<OrderReport> StartAsync() => _cnc!.ProcessAsync(
+    /// <summary>With an interval of 0, some servers send nothing while no value changes. The end of a
+    /// job of 30 seconds was then 1 second late.</summary>
+    [Fact]
+    public async Task The_machine_shows_often_that_the_connection_is_good()
+    {
+        Task<OrderReport> order = StartAsync();
+        await WaitForReportsAsync(1);
+
+        (double interval, uint count) = Assert.Single(Program.Subscriptions);
+
+        Assert.True(interval > TestCnc.ShortestInterval, "The plugin asks for no interval.");
+        Assert.InRange(interval * count, 1, 5000);
+        Program.Show(OrderState.Done);
+        _ = await order.WaitAsync(_patience, Cancellation);
+    }
+
+    private Task<OrderReport> StartAsync() => Tested.ProcessAsync(
         new ProcessOrder(7, "B1", 1),
         report =>
         {

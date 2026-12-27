@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Opc.Ua;
 using Opc.Ua.ISA95.JobControl.V2;
+using Opc.Ua.Server;
 using Opc.Ua.Server.Fluent;
 using Opc.Ua.Server.Hosting;
 using DataTypeIds = Opc.Ua.DataTypeIds;
@@ -18,6 +19,9 @@ namespace Estafet.Scheduler.Plugins.CncOpcUa.Tests;
 /// api/cnc-opcua/examples/, and the tests of the CNC use the same files.</summary>
 internal sealed class TestCnc : TestDevice
 {
+    /// <summary>The server uses this interval when a client asks for 0, in milliseconds.</summary>
+    public const int ShortestInterval = 1;
+
     public const ulong NoError = 1;
     public const ulong Busy = (1UL << 4) | (1UL << 33);
     public const ulong NotNow = (1UL << 4) | (1UL << 36);
@@ -42,6 +46,7 @@ internal sealed class TestCnc : TestDevice
     private readonly IHost _host;
     private readonly TcpRelay _relay;
     private ISystemContext? _context;
+    private IServerInternal? _server;
     private OrderState _state = OrderState.Accepted;
 
     private TestCnc(int port)
@@ -60,12 +65,16 @@ internal sealed class TestCnc : TestDevice
             server.AnonymousAccess = AnonymousAccess.Unrestricted;
             server.IncludeSignAndEncryptPolicies = false;
             server.IncludeUnsecurePolicyNone = true;
+            server.ConfigureBuilder = builder => builder
+                .SetMinPublishingInterval(ShortestInterval)
+                .SetPublishingResolution(ShortestInterval);
             server.UserTokenPolicies.Add(
                 new OpcUaUserTokenPolicy { TokenType = UserTokenType.Anonymous });
         })
             .AddNodeManager(_jobControl, AddMachine)
-            .AddStartupTask((_, _, _) =>
+            .AddStartupTask((_, server, _) =>
             {
+                _server = (IServerInternal)server;
                 _isStarted.SetResult();
                 return ValueTask.CompletedTask;
             });
@@ -78,7 +87,7 @@ internal sealed class TestCnc : TestDevice
         string.Create(CultureInfo.InvariantCulture, $"opc.tcp://127.0.0.1:{_relay.Port}");
 
     public override IReadOnlyList<int> OrderNumbers =>
-        [.. Orders.Select(order => int.Parse(order.JobOrderID!, CultureInfo.InvariantCulture))];
+        [.. Orders.Select(order => int.Parse(order.JobOrderID ?? "", CultureInfo.InvariantCulture))];
 
     public IReadOnlyList<ISA95JobOrderDataType> Orders
     {
@@ -90,6 +99,14 @@ internal sealed class TestCnc : TestDevice
             }
         }
     }
+
+    /// <summary>For each client that follows the jobs: the publishing interval in milliseconds, and
+    /// the number of intervals until the server sends an empty message.</summary>
+    public IReadOnlyList<(double Interval, uint Count)> Subscriptions =>
+        [.. (_server ?? throw new InvalidOperationException("Not started."))
+            .SubscriptionManager.GetSubscriptions()
+            .Select(subscription => subscription.ReadDiagnostics(
+                values => (values.PublishingInterval, values.MaxKeepAliveCount)))];
 
     /// <summary>The ReturnStatus of the next calls.</summary>
     public ulong Status { get; set; } = NoError;

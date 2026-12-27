@@ -16,6 +16,9 @@ public sealed class ArmGrpcPlugin : IArmPlugin
             PluginSettings.Read<NoSettings>(device.Settings).AndThen<IArm>(_ =>
 #pragma warning disable CA2000 // The scheduler gets the arm, and disposes it.
                 new Checked<IArm>.Valid(new GrpcArm(
-                    device.Name, address, new ConnectionKeeper(services.RealTime)))));
+                    device.Name,
+                    address,
+                    new ConnectionKeeper(services.RealTime),
+                    services.Clock))));
 #pragma warning restore CA2000
 }

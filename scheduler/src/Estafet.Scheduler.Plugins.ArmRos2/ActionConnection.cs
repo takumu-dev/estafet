@@ -31,6 +31,8 @@ internal sealed class ActionConnection<TAction, TGoal, TResult, TFeedback> : IAs
 {
     // A program needs some time to find the others. For a repeat, the plugin asks again later.
     private static readonly TimeSpan _searchLimit = TimeSpan.FromSeconds(5);
+    // A server accepts a goal immediately, and its work comes later.
+    private static readonly TimeSpan _acceptLimit = TimeSpan.FromSeconds(5);
     private readonly string _name;
     private readonly TimeProvider _realTime;
     // Without a synchronization context, the code after an answer does not stop the loop of ROS 2.
@@ -72,6 +74,9 @@ internal sealed class ActionConnection<TAction, TGoal, TResult, TFeedback> : IAs
         }
 
         using var away = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using CancellationTokenSource accept = new(_acceptLimit, _realTime);
+        using var noAnswer =
+            CancellationTokenSource.CreateLinkedTokenSource(away.Token, accept.Token);
         using IDisposable watch = _node.Graph.Subscribe(new ServerWatch(_name, away));
         // The watch sees only a server that goes away after this moment.
         if (!HasServer)
@@ -82,7 +87,7 @@ internal sealed class ActionConnection<TAction, TGoal, TResult, TFeedback> : IAs
         try
         {
             using IActionGoalContext<TResult, TFeedback> sent =
-                await _client.SendGoalAsync(goal, away.Token);
+                await _client.SendGoalAsync(goal, noAnswer.Token);
             onAccepted();
             ActionResult<TResult> end = await sent.GetResultWithStatusAsync(away.Token);
             return end is { Status: ActionGoalStatus.Succeeded, Result: TResult result }
@@ -91,7 +96,9 @@ internal sealed class ActionConnection<TAction, TGoal, TResult, TFeedback> : IAs
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new GoalEnd<TResult>.Lost($"The server of the action {_name} went away.");
+            return new GoalEnd<TResult>.Lost(away.IsCancellationRequested
+                ? $"The server of the action {_name} went away."
+                : $"The server of the action {_name} did not answer.");
         }
         catch (RclException error)
         {
