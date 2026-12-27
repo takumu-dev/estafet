@@ -56,6 +56,12 @@ class FakeWorld(
         raise NotImplementedError
 
     @override
+    async def ShowMachineState(
+        self, _requests: object, _context: object
+    ) -> world_pb2.ShowMachineStateResponse:
+        raise NotImplementedError
+
+    @override
     async def PutPart(
         self,
         request: world_pb2.PutPartRequest,
