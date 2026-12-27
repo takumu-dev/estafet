@@ -249,11 +249,15 @@ TEST_CASE("the arm says what it does", "[action]") {
         return {};
     }};
     const auto result = arm.send(goal(7));
+    // The answer to the goal can come before the arm knows the client. The arm has one thread for
+    // its requests, so it knows the client when it answers the next request.
+    CHECK_FALSE(arm.cancel());
 
     free.set_value();
     get(result);
 
-    while (arm.phases().size() < 4) {
+    const auto limit = std::chrono::steady_clock::now() + patience;
+    while (arm.phases().size() < 4 && std::chrono::steady_clock::now() < limit) {
         std::this_thread::sleep_for(std::chrono::milliseconds{1});
     }
     CHECK(arm.phases() == std::vector<int>{1, 2, 3, 4});
