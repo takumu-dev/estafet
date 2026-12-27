@@ -6,10 +6,11 @@ each robot has its own API, and the scheduler controls the factory only through
 these APIs.
 
 The project is at its start, and there is no release yet. Until now, the factory
-has two areas, one with an inspection machine and one with a CNC machine. Each
-area has an arm, and two vehicles take the parts from one area to the other. A robot
-puts parts into a high storage rack beside the inspection machine and takes them out. The
-scheduler does the parts one after the other.
+has three areas: one with an inspection machine, one with a CNC machine, and the bay,
+where parts come into the factory and leave it. Each area has an arm, and two vehicles
+take the parts from one area to another. A robot puts parts into a high storage rack
+beside the inspection machine and takes them out. The scheduler does the parts one after
+the other.
 
 ## Start
 
@@ -47,6 +48,10 @@ signal light shows its state:
 A part can also start and end in the storage rack. The scenario `storage` shows this:
 the robot of the rack and the arm pass each part through two transfer places, one for
 each direction.
+
+The bay has 15 places on three racks around its arm. In the scenario `bay`, two parts
+come into the factory there. One of them goes to both machines and leaves the factory at
+the bay again, and the other one ends in the storage rack.
 
 The file in `factories/` has the position of each object. If you change a
 position, the object moves in the 3D world at the next start, and the vehicles get
@@ -94,6 +99,7 @@ flowchart LR
   page[Web page] -- GraphQL --> scheduler[Scheduler]
   scheduler -- ROS 2 --> arm1[Arm 1]
   scheduler -- gRPC --> arm2[Arm 2]
+  scheduler -- Text over TCP --> arm3[Arm 3]
   scheduler -- OPC UA --> cnc[CNC machine]
   scheduler -- REST --> inspection[Inspection machine]
   scheduler -- REST with events --> fleet[Fleet manager]
@@ -102,6 +108,7 @@ flowchart LR
   world[World program, with or without Gazebo] -- simulated clock --> scheduler
   arm1 -- world link --> world
   arm2 -- world link --> world
+  arm3 -- world link --> world
   cnc -- world link --> world
   inspection -- world link --> world
   storage -- world link --> world
@@ -145,6 +152,7 @@ change of the planner or of the other plugins.
 | `api/`          | The [definitions of all APIs](api/README.md)                                                                   |
 | `arm-grpc/`     | The program of an arm with a gRPC API, in Python                                                               |
 | `arm-ros2/`     | The program of an arm with a ROS 2 action, in C++                                                              |
+| `arm-text/`     | The program of an arm with text commands over TCP, in Python                                                   |
 | `cnc-opcua/`    | The program of a CNC machine with an OPC UA API, in Python                                                     |
 | `common/`       | Code that the programs of one language share                                                                   |
 | `docs/`         | Rules for [code](docs/coding-conventions.md), [versions](docs/versioning.md) and [releases](docs/releasing.md) |
