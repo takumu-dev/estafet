@@ -195,6 +195,19 @@ def _with_light_parts_only(files: Files) -> None:
     files.storage["robot"]["accepts"] = {"max_mass": 0.5}
 
 
+def _with_light_parts_only_at_the_start(files: Files) -> None:
+    _with_light_parts_only(files)
+    for route in files.scenario["routes"].values():
+        route["end"] = "waiting"
+
+
+def _from_an_area_to_a_weak_arm(files: Files) -> None:
+    files.scenario["programs"] = {"cnc": {1: 30}}
+    files.scenario["routes"]["B"] = {"start": "waiting", "steps": ["cnc/1"], "end": "storage"}
+    files.scenario["parts"] = {"B": 1}
+    files.factory["areas"][INSPECTION]["arm"]["accepts"]["max_mass"] = 0.5
+
+
 def _with_high_parts(files: Files) -> None:
     files.scenario["types"]["B"]["size"] = [0.05, 0.05, 0.16]
 
@@ -212,7 +225,7 @@ def _with_a_full_end(files: Files) -> None:
 
 
 def _with_a_different_plugin(files: Files) -> None:
-    files.storage["robot"]["plugin"] = "magic"
+    files.storage["robot"]["plugin"] = "arm-grpc"
 
 
 def _with_the_name_of_the_arm(files: Files) -> None:
@@ -257,6 +270,20 @@ def _in_an_area_without_vehicles(files: Files) -> None:
             ),
         ),
         (
+            _with_light_parts_only_at_the_start,
+            (
+                "The storage rack in the area inspection does not accept the part type B "
+                "(storage-robot-1: the mass 0.6 kg is more than 0.5 kg)."
+            ),
+        ),
+        (
+            _from_an_area_to_a_weak_arm,
+            (
+                "No arm in the area inspection accepts the part type B "
+                "(arm-2: the mass 0.6 kg is more than 0.5 kg)."
+            ),
+        ),
+        (
             _with_high_parts,
             (
                 "The storage rack in the area inspection does not accept the part type B "
@@ -275,7 +302,7 @@ def _in_an_area_without_vehicles(files: Files) -> None:
             _with_a_different_plugin,
             (
                 "storage-robot-1: The start command has no simulated storage robot for the plugin "
-                "magic."
+                "arm-grpc."
             ),
         ),
         (_with_the_name_of_the_arm, "The name arm-2 is not unique."),
@@ -384,6 +411,30 @@ def test_the_robot_has_a_joint_and_a_motor_for_each_axis(root: Path, files: File
     ]
     children = [*robot.iter("joint"), *robot.iter("link")]
     assert len({child.attrib["name"] for child in children}) == len(children)
+
+
+def test_each_axis_moves_in_the_direction_of_its_place(root: Path, files: Files) -> None:
+    assert files.start() == 0
+
+    joints = _models(root)["storage-robot-1"].iter("joint")
+    assert {joint.attrib["name"]: _numbers(joint.findtext("axis/xyz")) for joint in joints} == {
+        # Seen from the transfer places, the robot goes to the right.
+        "along": [0, -1, 0],
+        "height": [0, 0, 1],
+        "reach": [1, 0, 0],
+        "stage": [1, 0, 0],
+    }
+
+
+def test_each_motor_is_strong_enough_for_the_highest_speed(root: Path, files: Files) -> None:
+    assert files.start() == 0
+
+    # The highest speeds in the program of the robot. The stage goes half of the way of the fork.
+    speeds = {"along": 0.6, "height": 0.4, "reach": 0.4, "stage": 0.2}
+    for joint in _models(root)["storage-robot-1"].iter("joint"):
+        effort = float(joint.findtext("axis/limit/effort") or "nan")
+        damping = float(joint.findtext("axis/dynamics/damping") or "nan")
+        assert effort > damping * speeds[joint.attrib["name"]]
 
 
 def test_each_axis_can_go_to_all_places(root: Path, files: Files) -> None:
