@@ -6,6 +6,9 @@ license = "Apache-2.0"
 dynamic = ["version"]
 dependencies = ["msgspec==0.23.0"]
 
+[project.optional-dependencies]
+grpc = ["estafet-api"]
+
 [build-system]
 requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"

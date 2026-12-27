@@ -30,6 +30,10 @@ here in full.
 - **Few dependencies.** Before you add one, check its license, its maintenance
   and its real source. Permitted licenses: Apache 2.0, MIT, BSD, ISC, Zlib,
   BSL 1.0 and similar ones. Each version is fixed in a lock file or with a hash.
+  There is one exception: the CNC program uses `asyncua` with the LGPL 3, because
+  no other free library makes an OPC UA server in Python. The program uses it as a
+  separate package and does not change it. A published image with this package must
+  also contain the text of its license.
 
 ## Design
 
@@ -148,6 +152,7 @@ of a test counts.
 | Format   | clang-format, 100 characters                                        |
 | Analysis | clang-tidy with the large rule groups, and strict compiler warnings |
 | Build    | CMake presets, and the address and undefined behavior sanitizers    |
+| Tools    | A Docker image with the compiler, ROS 2 and the libraries           |
 | Tests    | Catch2                                                              |
 
 - Types are `PascalCase`. Functions, variables and constants are `snake_case`.

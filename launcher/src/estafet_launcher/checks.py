@@ -9,14 +9,15 @@ from estafet_common.run_file import Part, Place, RunFile
 
 from estafet_launcher.footprints import footprints, rows
 from estafet_launcher.input_files import AreaEntry, DeviceEntry, Factory, Scenario
+from estafet_launcher.machine_models import MACHINE_MODELS
 
 # The Compose file and the 3D world use these names for other things.
 _RESERVED_NAMES = {"floor", "scheduler", "window", "world", "world-clock", "world-link"}
 
 # The start command builds these programs. Each one simulates the devices for one plugin of the
 # scheduler, and has the name of this plugin.
-_SIMULATED_ARMS = {"arm-grpc"}
-_SIMULATED_MACHINES = {"inspection"}
+_SIMULATED_ARMS = {"arm-grpc", "arm-ros2"}
+_SIMULATED_MACHINES = {"cnc-opcua", "inspection"}
 
 
 def _names(run: RunFile) -> Iterator[str]:
@@ -42,6 +43,15 @@ def _plugins(run: RunFile) -> Iterator[str]:
                     f"{device.name}: The start command has no simulated {kind} for the plugin "
                     f"{device.plugin}."
                 )
+
+
+def _models(run: RunFile) -> Iterator[str]:
+    for machine in run.machines:
+        if machine.type not in MACHINE_MODELS:
+            yield (
+                f"{machine.name}: The 3D world has no model for the machine type {machine.type}, "
+                f"only for {', '.join(MACHINE_MODELS)}."
+            )
 
 
 def _layout(run: RunFile) -> Iterator[str]:
@@ -101,6 +111,7 @@ def find_problems(factory: Factory, scenario: Scenario, run: RunFile) -> list[st
     return [
         *_names(run),
         *_plugins(run),
+        *_models(run),
         *_layout(run),
         *_programs(scenario, run),
         *_routes(factory, scenario, run),

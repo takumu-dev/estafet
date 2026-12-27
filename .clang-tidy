@@ -53,6 +53,8 @@ CheckOptions:
   # Macros only where nothing else will do, in upper case.
   readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
   readability-identifier-naming.IgnoreMainLikeFunctions: true
+  # These files are a part of the standard library, and no program includes them.
+  misc-include-cleaner.IgnoreHeaders: '.*/bits/.*'
   # A plain struct, its fields all public, may still have member functions such as operators.
   misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic: true
 ...

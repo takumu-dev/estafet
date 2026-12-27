@@ -3,15 +3,13 @@
 import math
 from dataclasses import dataclass
 
-from estafet_common.run_file import Arm, Place, RunFile
+from estafet_common.run_file import Arm, Machine, Place, RunFile
+
+from estafet_launcher.machine_models import MACHINE_MODELS
 
 RACK_DEPTH = 0.24
 # The rack is a little longer than its row of places.
 _RACK_MARGIN = 0.15
-# The table of a machine. Its center is behind the place for the part.
-MACHINE_WIDTH = 0.5
-MACHINE_DEPTH = 0.55
-MACHINE_OFFSET = 0.075
 ARM_BASE_RADIUS = 0.09
 
 
@@ -86,13 +84,14 @@ class Footprint:
         )
 
 
-def _machine(place: Place) -> Footprint:
+def _machine(machine: Machine, place: Place) -> Footprint:
+    model = MACHINE_MODELS[machine.type]
     return Footprint(
-        name=place.name,
-        x=place.x + MACHINE_OFFSET * math.cos(place.turn),
-        y=place.y + MACHINE_OFFSET * math.sin(place.turn),
-        length=MACHINE_WIDTH,
-        depth=MACHINE_DEPTH,
+        name=machine.name,
+        x=place.x + model.offset * math.cos(place.turn),
+        y=place.y + model.offset * math.sin(place.turn),
+        length=model.width,
+        depth=model.depth,
         turn=place.turn - math.pi / 2,
     )
 
@@ -102,10 +101,18 @@ def _arm(arm: Arm) -> Footprint:
 
 
 def footprints(run: RunFile) -> list[Footprint]:
-    """Return the area of each object that stands on the floor."""
+    """Return the area of each object that stands on the floor.
+
+    A machine without a model has no area. The check of the factory finds it.
+    """
+    places = {place.name: place for place in run.places}
     return [
         *(_arm(arm) for arm in run.arms),
-        *(_machine(place) for place in run.places if place.type == "machine"),
+        *(
+            _machine(machine, places[machine.name])
+            for machine in run.machines
+            if machine.type in MACHINE_MODELS
+        ),
         *(
             Footprint(row.name, row.x, row.y, row.rack_length, RACK_DEPTH, row.turn)
             for row in rows(run)

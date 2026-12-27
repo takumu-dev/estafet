@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace Estafet.Scheduler.Plugins.Inspection;
 
@@ -13,17 +12,6 @@ internal sealed class RestInspectionMachine(
     IRunClock clock,
     TimeSpan askInterval) : IMachine
 {
-    private static readonly JsonSerializerOptions _json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        RespectNullableAnnotations = true,
-        RespectRequiredConstructorParameters = true,
-        Converters =
-        {
-            new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false),
-        },
-    };
-
     public string Name => name;
 
     public ValueTask DisposeAsync()
@@ -74,7 +62,7 @@ internal sealed class RestInspectionMachine(
             using HttpResponseMessage start = await http.PostAsJsonAsync(
                 new Uri("inspections", UriKind.Relative),
                 new NewInspection(order.Number, order.Part, order.Program),
-                _json,
+                JsonForm.Options,
                 cancellationToken);
             ConnectionEnd answer = await ReadAsync(start, cancellationToken);
             while (answer is ConnectionEnd.Ended({ IsFinal: false } report))
@@ -104,8 +92,8 @@ internal sealed class RestInspectionMachine(
             Inspection inspection = await ReadBodyAsync<Inspection>(response, cancellationToken);
             return new ConnectionEnd.Ended(new OrderReport(
                 inspection.State,
-                TimeSpan.FromSeconds(inspection.AcceptedAt),
-                inspection.EndedAt is double end ? TimeSpan.FromSeconds(end) : null,
+                inspection.AcceptedAt,
+                inspection.EndedAt,
                 Failure: inspection.Failure,
                 Result: inspection.Result));
         }
@@ -118,7 +106,7 @@ internal sealed class RestInspectionMachine(
 
     private static async Task<T> ReadBodyAsync<T>(
         HttpResponseMessage response, CancellationToken cancellationToken) =>
-        await response.Content.ReadFromJsonAsync<T>(_json, cancellationToken)
+        await response.Content.ReadFromJsonAsync<T>(JsonForm.Options, cancellationToken)
             ?? throw new JsonException("The answer is empty.");
 
     /// <summary>The time limit of the HTTP client also ends a request as cancelled.</summary>
@@ -130,8 +118,8 @@ internal sealed class RestInspectionMachine(
 
     private sealed record Inspection(
         OrderState State,
-        double AcceptedAt,
-        double? EndedAt = null,
+        TimeSpan AcceptedAt,
+        TimeSpan? EndedAt = null,
         PartResult? Result = null,
         string? Failure = null);
 

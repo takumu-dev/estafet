@@ -9,6 +9,7 @@ from pathlib import Path
 import grpc
 from estafet_api import arm_pb2_grpc
 from estafet_common import RunClock
+from estafet_common.clock_link import follow_clock, open_channel
 from estafet_common.program import READY_FILE, start_log, stop_event
 from estafet_common.run_file import RunFile, RunFileError, read_run_file
 
@@ -16,12 +17,7 @@ from estafet_arm_grpc.mover import Mover
 from estafet_arm_grpc.orders import Orders
 from estafet_arm_grpc.planned_mover import PlannedMover
 from estafet_arm_grpc.service import ArmService
-from estafet_arm_grpc.world_link import (
-    GrpcPlacesLink,
-    GrpcWorldLink,
-    follow_clock,
-    open_channel,
-)
+from estafet_arm_grpc.world_link import GrpcPlacesLink, GrpcWorldLink
 
 _LOG = logging.getLogger("arm")
 # How long a connection can stay open after the last order, in seconds of real time.

@@ -23,3 +23,23 @@ areas:
         turn: 270
     places:
       - { name: waiting, type: waiting, count: 6, position: [4.0, 0.55] }
+  machining:
+    arm:
+      name: arm-1
+      vendor: Brontavel
+      model: B6
+      plugin: arm-ros2
+      address: /arm_1
+      accepts: { max_width: 0.06, max_mass: 1.0 }
+      position: [0.0, 4.0]
+    machines:
+      - name: cnc-1
+        type: cnc
+        vendor: Frasmark
+        model: M5
+        plugin: cnc-opcua
+        address: opc.tcp://cnc-1:4840
+        position: [-0.7, 4.0]
+        turn: 90
+    places:
+      - { name: rack, type: waiting, count: 6, position: [0.0, 4.6] }

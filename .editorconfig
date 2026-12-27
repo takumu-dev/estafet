@@ -59,3 +59,7 @@ dotnet_diagnostic.CA5394.severity = none
 # The GraphQL library uses only public types. The descriptions of the schema document them.
 [scheduler/src/Estafet.Scheduler.Core/WebApi/{Messages,GraphQLRoots}.cs]
 dotnet_diagnostic.CS1591.severity = none
+
+# The library of ROS 2 makes this code, and it has no comments.
+[**/Ros2csGeneratedInterfaces/**.cs]
+dotnet_diagnostic.CS1591.severity = none

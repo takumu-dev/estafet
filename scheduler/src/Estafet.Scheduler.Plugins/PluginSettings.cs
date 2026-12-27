@@ -6,18 +6,10 @@ namespace Estafet.Scheduler.Plugins;
 /// <summary>Makes the settings of a plugin from the JSON object in the factory file.</summary>
 public static class PluginSettings
 {
-    private static readonly JsonSerializerOptions _options = new()
+    private static readonly JsonSerializerOptions _options = new(JsonForm.Options)
     {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        RespectNullableAnnotations = true,
-        RespectRequiredConstructorParameters = true,
         // A setting with an incorrect name would otherwise have no effect and no message.
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters =
-        {
-            new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, allowIntegerValues: false),
-            new SecondsConverter(),
-        },
     };
 
     /// <summary>
@@ -41,3 +33,7 @@ public static class PluginSettings
         }
     }
 }
+
+/// <summary>The settings of a plugin that has none. Each setting in the factory file is an error.
+/// </summary>
+public sealed record NoSettings;

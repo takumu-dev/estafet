@@ -20,6 +20,12 @@ TOOL_LENGTH = 0.20
 GRIP_HEIGHT = 0.055
 # A part in the hand must go over the parts in the other places.
 TRAVEL_HEIGHT = 0.25
+# How far a part can be from the center of its place. The arm goes to the real position of the part.
+PLACE_TOLERANCE = 0.05
+# The yaw joint can turn a little more than half a turn. Directly behind the arm, a small change of
+# the position would otherwise change the angle from half a turn to the opposite, and the arm would
+# go around its other side.
+_MORE_THAN_HALF_A_TURN = 0.1
 
 
 type Joints = tuple[float, float, float, float, float]
@@ -64,15 +70,21 @@ def joints_for(pose: HandPose) -> Joints | OutOfReach:
     )
     wrist = math.pi - shoulder - elbow
     yaw = math.atan2(pose.y, pose.x)
+    if yaw < _MORE_THAN_HALF_A_TURN - math.pi:
+        yaw += 2 * math.pi
     # The hand points down, so the roll joint turns it in the opposite direction.
     roll = math.remainder(yaw - pose.turn, math.pi)
     return (yaw, shoulder, elbow, wrist, roll)
 
 
 def reaches(x: float, y: float, surface: float) -> bool:
-    """Tell if the arm can take a part from a place, and go above the other parts with it."""
+    """Tell if the arm can take a part from a place, and go above the other parts with it.
+
+    The part can be at the side of the place that is far from the arm.
+    """
+    radius = math.hypot(x, y) + PLACE_TOLERANCE
     return not any(
-        isinstance(joints_for(HandPose(x, y, surface + height, 0.0)), OutOfReach)
+        isinstance(joints_for(HandPose(radius, 0.0, surface + height, 0.0)), OutOfReach)
         for height in (GRIP_HEIGHT, TRAVEL_HEIGHT)
     )
 

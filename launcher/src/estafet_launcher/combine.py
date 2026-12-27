@@ -14,6 +14,7 @@ from estafet_launcher.input_files import (
     FileProblems,
     MachineEntry,
     PlacesEntry,
+    RouteEntry,
     Scenario,
 )
 
@@ -109,7 +110,20 @@ def _step(text: str) -> Step:
     return Step(machine_type, int(number))
 
 
-def _parts(scenario: Scenario, places: list[Place]) -> list[Part] | FileProblems:
+def _areas_for(route: RouteEntry, factory: Factory) -> list[str]:
+    """Return the areas where a part can do its full route, or all areas if there is none.
+
+    Without vehicles, a part stays in the area where it starts.
+    """
+    needed = {_step(text).machine_type for text in route.steps}
+    return [
+        name
+        for name, area in factory.areas.items()
+        if needed <= {machine.type for machine in area.machines}
+    ] or list(factory.areas)
+
+
+def _parts(scenario: Scenario, factory: Factory, places: list[Place]) -> list[Part] | FileProblems:
     problems = [
         f"The part type {name} has no {what}."
         for name in scenario.parts
@@ -119,13 +133,21 @@ def _parts(scenario: Scenario, places: list[Place]) -> list[Part] | FileProblems
     if problems:
         return FileProblems(tuple(problems))
 
-    free = {"waiting": [place.name for place in places if place.type == "waiting"]}
+    free = [place for place in places if place.type != "machine"]
     parts = []
-    for type_name, count in sorted(scenario.parts.items()):
+    areas_for = {name: _areas_for(scenario.routes[name], factory) for name in scenario.parts}
+    # A part type with only one possible area comes first, so that no other type takes its places.
+    for type_name in sorted(scenario.parts, key=lambda name: (len(areas_for[name]), name)):
+        count, areas = scenario.parts[type_name], areas_for[type_name]
         kind, route = scenario.types[type_name], scenario.routes[type_name]
         for number in range(1, count + 1):
-            if not free[route.start]:
+            start = next(
+                (place for place in free if place.type == route.start and place.area in areas),
+                None,
+            )
+            if start is None:
                 return FileProblems((f"The factory has not enough {route.start} places.",))
+            free.remove(start)
             parts.append(
                 Part(
                     name=f"{type_name}{number}",
@@ -136,7 +158,7 @@ def _parts(scenario: Scenario, places: list[Place]) -> list[Part] | FileProblems
                     height=kind.size[2],
                     material=kind.material,
                     mass=kind.mass,
-                    start=free[route.start].pop(0),
+                    start=start.name,
                     steps=tuple(_step(text) for text in route.steps),
                     end_type=route.end,
                 )
@@ -147,7 +169,7 @@ def _parts(scenario: Scenario, places: list[Place]) -> list[Part] | FileProblems
 def combine(label: RunLabel, factory: Factory, scenario: Scenario) -> RunFile | FileProblems:
     """Return the data of the run, or the reasons why the two files do not fit together."""
     places = [place for name, area in factory.areas.items() for place in _places(name, area)]
-    parts = _parts(scenario, places)
+    parts = _parts(scenario, factory, places)
     if isinstance(parts, FileProblems):
         return parts
     run = RunFile(

@@ -1,0 +1,8 @@
+{
+  "EncodingMask": 544,
+  "JobOrderID": "7",
+  "JobOrderParameters": [
+    { "EncodingMask": 0, "ID": "Program", "Value": { "UaType": 7, "Value": 1 } }
+  ],
+  "MaterialRequirements": [{ "EncodingMask": 4, "MaterialLotID": "B1" }]
+}

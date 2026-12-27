@@ -20,12 +20,17 @@ COPY api api
 COPY common/python common/python
 COPY common/python-api common/python-api
 COPY arm-grpc arm-grpc
+COPY cnc-opcua cnc-opcua
 COPY launcher launcher
 COPY world world
 
 FROM python-build AS arm-grpc-build
 RUN --mount=type=cache,target=/root/.cache/uv \
   UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-arm-grpc
+
+FROM python-build AS cnc-opcua-build
+RUN --mount=type=cache,target=/root/.cache/uv \
+  UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-cnc-opcua
 
 FROM python-build AS launcher-build
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -38,6 +43,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python-base AS arm-grpc
 COPY --from=arm-grpc-build /opt/estafet /opt/estafet
 ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_arm_grpc"]
+
+FROM python-base AS cnc-opcua
+COPY --from=cnc-opcua-build /opt/estafet /opt/estafet
+ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_cnc_opcua"]
 
 FROM python-base AS launcher
 COPY --from=launcher-build /opt/estafet /opt/estafet
@@ -55,6 +64,47 @@ COPY world/entrypoint.sh /usr/local/bin/estafet-world
 # Gazebo writes its log files into the home folder, and it must not send data to other computers.
 ENV HOME=/tmp GZ_IP=127.0.0.1 GZ_PARTITION=estafet PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 ENTRYPOINT ["/usr/local/bin/estafet-world"]
+
+# C++ --------------------------------------------------------------------------------------------
+
+# The compiler, ROS 2 and the libraries. scripts/check-cpp.sh also uses this image.
+FROM ros:lyrical-ros-base@sha256:2c189bf7c3778598c7e3146caaad8a5bef6c68a35994656ba1374248e8bab65f AS cpp-tools
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends \
+    libgrpc++-dev libprotobuf-dev ninja-build nlohmann-json3-dev protobuf-compiler-grpc \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=uv /uv /usr/local/bin/uv
+
+# The libraries of the ROS 2 action. Each program with this action needs them.
+FROM cpp-tools AS arm-interfaces
+WORKDIR /source
+COPY scripts/build-arm-interfaces.sh scripts/build-arm-interfaces.sh
+COPY api/arm-ros2 api/arm-ros2
+RUN . /opt/ros/lyrical/setup.sh \
+  && scripts/build-arm-interfaces.sh /opt/estafet-interfaces
+
+FROM arm-interfaces AS arm-ros2-build
+COPY VERSION CMakeLists.txt CMakePresets.json ./
+COPY cmake cmake
+COPY api api
+COPY common/cpp common/cpp
+COPY arm-ros2 arm-ros2
+RUN . /opt/ros/lyrical/setup.sh \
+  && cmake --preset release -DBUILD_TESTING=OFF \
+    -DCMAKE_PREFIX_PATH=/opt/estafet-interfaces -DCMAKE_INSTALL_PREFIX=/opt/estafet \
+  && cmake --build --preset release --target arm-ros2/install
+
+FROM ros:lyrical-ros-core@sha256:db1376a2739e7a7b40434c38e57398842c10f7a4d88b3098ea5ac879d592b436 AS ros-base
+COPY --from=arm-interfaces /opt/estafet-interfaces/lib /opt/estafet-interfaces/lib
+# The file /ros_entrypoint.sh of the image adds the other folders of ROS 2.
+ENV LD_LIBRARY_PATH=/opt/estafet-interfaces/lib ROS_LOG_DIR=/tmp
+
+FROM ros-base AS arm-ros2
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends libgrpc++1.51t64 \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=arm-ros2-build /opt/estafet /opt/estafet
+ENTRYPOINT ["/ros_entrypoint.sh", "/opt/estafet/bin/estafet_arm_ros2"]
 
 # TypeScript -------------------------------------------------------------------------------------
 
@@ -94,9 +144,18 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
   dotnet publish scheduler/src/Estafet.Scheduler --configuration Release --output /opt/estafet \
   -p:RestoreLockedMode=true
 
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:71f8a18b46c3ef17d1b9b5eb1dcaa99a81c67e3f3c9a450e617d7e2781127a27 AS dotnet
+
+# The plugin for ROS 2 needs its libraries. scripts/check-csharp.sh also uses this image.
+FROM ros-base AS scheduler-base
+COPY --from=dotnet /usr/share/dotnet /usr/share/dotnet
+# The programs use no language of a country, so the large library for languages is not necessary. The
+# web page has the port that the image of .NET also uses.
+ENV PATH="/usr/share/dotnet:$PATH" DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 ASPNETCORE_HTTP_PORTS=8080
+
 # The scheduler also gives the web page to the browser.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:71f8a18b46c3ef17d1b9b5eb1dcaa99a81c67e3f3c9a450e617d7e2781127a27 AS scheduler
+FROM scheduler-base AS scheduler
 COPY --from=scheduler-build /opt/estafet /opt/estafet
 COPY --from=web-build /source/web/dist /opt/estafet/wwwroot
 WORKDIR /opt/estafet
-ENTRYPOINT ["dotnet", "Estafet.Scheduler.dll"]
+ENTRYPOINT ["/ros_entrypoint.sh", "dotnet", "Estafet.Scheduler.dll"]

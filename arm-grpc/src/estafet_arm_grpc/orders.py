@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from enum import Enum, auto
 
 from estafet_common import RunClock
+from estafet_common.clock_link import OrderReports
 
 _LOG = logging.getLogger("arm")
 
@@ -85,14 +86,6 @@ class MoveFailure:
 @dataclass(frozen=True, slots=True)
 class Stopping:
     """The arm refuses the order, because its program stops."""
-
-
-@dataclass(frozen=True, slots=True)
-class OrderReports:
-    """How many reports an order has."""
-
-    number: int
-    count: int
 
 
 class _Record:

@@ -5,9 +5,10 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
 import pytest
-from estafet_arm_grpc.orders import MoveFailure, MoveOrder, MoveReport, OrderReports, Orders, State
+from estafet_arm_grpc.orders import MoveFailure, MoveOrder, MoveReport, Orders, State
 from estafet_arm_grpc.planned_mover import PlannedMover
 from estafet_common import RunClock
+from estafet_common.clock_link import OrderReports
 
 PLANNED = 17.0
 

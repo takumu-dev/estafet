@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>estafet_arm_interfaces</name>
+  <!-- The VERSION file of the repository has the version of the product. -->
+  <version>0.0.0</version>
+  <description>The action of an arm that moves parts between the places in its reach.</description>
+  <maintainer email="takumu-dev@users.noreply.github.com">Takumu Software Development</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>rosidl_default_generators</buildtool_depend>
+  <depend>action_msgs</depend>
+  <exec_depend>rosidl_default_runtime</exec_depend>
+  <member_of_group>rosidl_interface_packages</member_of_group>
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

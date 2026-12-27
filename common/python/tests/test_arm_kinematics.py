@@ -1,4 +1,6 @@
+import json
 import math
+from pathlib import Path
 
 import pytest
 from estafet_common.arm_kinematics import (
@@ -25,6 +27,17 @@ def test_the_joints_put_the_hand_at_the_pose(x: float, y: float, z: float, turn:
     assert math.remainder(result.turn - turn, math.pi) == pytest.approx(0.0, abs=1e-9)
 
 
+def test_the_joints_are_the_same_as_in_the_examples_for_all_languages() -> None:
+    file = Path(__file__).parents[3] / "api" / "world" / "arm-poses.json"
+    for example in json.loads(file.read_text())["examples"]:
+        joints = joints_for(HandPose(**example["pose"]))
+
+        if example["joints"] is None:
+            assert isinstance(joints, OutOfReach)
+        else:
+            assert joints == pytest.approx(example["joints"])
+
+
 def test_the_hand_points_down() -> None:
     joints = joints_for(HandPose(0.5, 0.2, 0.6, 0.0))
     assert not isinstance(joints, OutOfReach)
@@ -49,6 +62,8 @@ def test_a_point_that_is_too_far_is_out_of_reach() -> None:
     ("x", "surface", "is_in_reach"),
     [
         (0.7, 0.45, True),
+        # The arm can reach the center of the place, but not a part at its far side.
+        (0.77, 0.45, False),
         # The arm can take the part, but not lift it above the other parts.
         (0.82, 0.45, False),
         # The arm can go above the place, but not down to the part.

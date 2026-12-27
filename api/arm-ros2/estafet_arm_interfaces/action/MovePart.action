@@ -1,0 +1,32 @@
+# Moves a part from one place to another. See ../../README.md for the rules.
+# All times are in seconds on the clock of the run.
+
+# The number of the order. It is unique, also in later runs, and positive.
+int32 order
+# The name of the part, for example "B1".
+string part
+# The place where the part is, for example "waiting-1".
+string from_place
+# The place where the part must go.
+string to_place
+---
+# Why the order failed. It is empty when the arm moved the part.
+string failure
+# When the arm accepted the order.
+float64 accepted_at
+# When the order ended.
+float64 ended_at
+---
+# The arm goes to the part and closes the fingers.
+uint8 PHASE_PICK = 1
+# The arm holds the part and carries it.
+uint8 PHASE_CARRY = 2
+# The arm puts the part down.
+uint8 PHASE_PLACE = 3
+# The arm goes back to its rest position.
+uint8 PHASE_RETURN = 4
+
+# What the arm does now.
+uint8 phase
+# How many times the arm closed the fingers to take the part. The maximum is 3.
+uint8 picks

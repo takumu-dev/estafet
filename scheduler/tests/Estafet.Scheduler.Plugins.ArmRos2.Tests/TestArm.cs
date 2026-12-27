@@ -1,0 +1,149 @@
+using Estafet.Scheduler.Plugins.Testing;
+using Rcl;
+using Rcl.Actions;
+using Rosidl.Messages.EstafetArm;
+
+namespace Estafet.Scheduler.Plugins.ArmRos2.Tests;
+
+/// <summary>An arm program with the action in api/arm-ros2, in the ROS 2 network of this computer.
+/// </summary>
+internal sealed class TestArm
+    : TestDevice, IActionGoalHandler<MovePartActionGoal, MovePartActionResult, MovePartActionFeedback>
+{
+    public const double AcceptedAt = 5;
+    public const double EndedAt = 18.5;
+
+    private readonly Lock _lock = new();
+    private readonly List<MovePartActionGoal> _goals = [];
+    private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private OrderState _state = OrderState.Running;
+    private bool _refusesOrders;
+    private RclContext? _context;
+    private IRclNode? _node;
+    private IActionServer? _server;
+
+    public TestArm() => Reconnect();
+
+    /// <summary>Tests can run at the same time, so each arm has its own name.</summary>
+    public override string Address { get; } = $"/arm_{Guid.NewGuid():N}";
+
+    public override IReadOnlyList<int> OrderNumbers => [.. Goals.Select(goal => goal.Order)];
+
+    public IReadOnlyList<MovePartActionGoal> Goals
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return [.. _goals];
+            }
+        }
+    }
+
+    /// <summary>The arm is in the network, but it does not answer until the end of the wait.</summary>
+    public ManualResetEventSlim Answers { get; } = new(initialState: true);
+
+    /// <summary>The arm ends the next goal without a result.</summary>
+    public bool Aborts { get; set; }
+
+    public override void Show(OrderState state)
+    {
+        lock (_lock)
+        {
+            _state = state;
+            _changed.SetResult();
+            _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+    }
+
+    public override void RefuseOrders() => _refusesOrders = true;
+
+    public override void Disconnect()
+    {
+        _server?.Dispose();
+        _node?.Dispose();
+        _context?.Dispose();
+        _context = null;
+    }
+
+    public override void Reconnect()
+    {
+        _context = new RclContext(useSynchronizationContext: false);
+        _node = _context.CreateNode("arm", Address);
+        _server = _node.CreateActionServer<
+            MovePartAction, MovePartActionGoal, MovePartActionResult, MovePartActionFeedback>(
+            "move_part", this);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        Answers.Set();
+        _server?.Dispose();
+        _node?.Dispose();
+        if (_context is not null)
+        {
+            await _context.DisposeAsync();
+        }
+
+        Answers.Dispose();
+    }
+
+    public bool CanAccept(Guid id, MovePartActionGoal goal)
+    {
+        Answers.Wait();
+        return true;
+    }
+
+    public void OnAccepted(IActionGoalController<MovePartActionFeedback> controller)
+    {
+        // The work starts with ExecuteAsync.
+    }
+
+    public void OnCompleted(IActionGoalController<MovePartActionFeedback> controller)
+    {
+        // The arm keeps nothing about the goal.
+    }
+
+    public async Task<MovePartActionResult> ExecuteAsync(
+        IActionGoalController<MovePartActionFeedback> controller,
+        MovePartActionGoal goal,
+        CancellationToken cancellationToken)
+    {
+        lock (_lock)
+        {
+            _goals.Add(goal);
+        }
+
+        if (_refusesOrders)
+        {
+            return new MovePartActionResult("The arm is busy with the order 3.", 0, 0);
+        }
+
+        if (Aborts)
+        {
+            throw new InvalidOperationException("The library aborts the goal after an exception.");
+        }
+
+        controller.Report(new MovePartActionFeedback(MovePartActionFeedback.PHASE_PICK, 1));
+        while (true)
+        {
+            Task changed;
+            lock (_lock)
+            {
+                if (_state is OrderState.Done or OrderState.Failed)
+                {
+                    return new MovePartActionResult(
+                        _state is OrderState.Done ? "" : "The arm lost the part B1.",
+                        AcceptedAt,
+                        EndedAt);
+                }
+
+                changed = _changed.Task;
+            }
+
+            // The token is not used: the server would say that the goal ended, but a program that
+            // stops suddenly says nothing.
+            await changed;
+        }
+    }
+}
