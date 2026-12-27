@@ -20,8 +20,9 @@ MODELS = ROOT / "models"
 FOLDER_OF_THE_WORLD = "file:///opt/estafet-models/"
 # How far small pieces, such as a handle, can be outside the simple shapes, in metres.
 MARGIN = 0.02
-# The simple shapes leave a gap at each joint of an arm, and simple moving parts have no motors.
-MARGIN_AT_JOINTS = 0.1
+# The simple shapes leave a gap along the arm at each joint, and they have no motors beside it.
+MARGIN_ALONG_JOINTS = 0.1
+MARGIN_BESIDE_JOINTS = 0.04
 LINKS_WITH_JOINTS = {"turret", "upper_arm", "forearm", "hand"} | {
     part.name for parts in MACHINE_MOVEMENTS.values() for part in parts
 }
@@ -88,10 +89,13 @@ def _corners(file: Path) -> Iterator[Point]:
     (length,) = struct.unpack_from("<I", data, 12)
     content: dict[str, Any] = json.loads(data[20 : 20 + length])
     for node in content["nodes"]:
+        assert not node.keys() & {"children", "matrix"}
+        scale = node.get("scale", (1, 1, 1))
         for primitive in content["meshes"][node["mesh"]]["primitives"]:
             box = content["accessors"][primitive["attributes"]["POSITION"]]
             for corner in _box(box["min"], box["max"]):
-                turned = _turn(corner, node.get("rotation", (0, 0, 0, 1)))
+                x, y, z = (length * factor for length, factor in zip(corner, scale, strict=True))
+                turned = _turn((x, y, z), node.get("rotation", (0, 0, 0, 1)))
                 yield _move(turned, node.get("translation", (0, 0, 0)))
 
 
@@ -236,7 +240,9 @@ def test_the_world_program_can_set_the_color_of_a_detailed_light(root: Path) -> 
 def test_the_world_uses_each_file_in_the_folder_of_a_model(root: Path) -> None:
     used = {file for model in _models(root).values() for file in _files(model).values()}
 
-    assert used == set(MODELS.glob("*/*.glb"))
+    # A folder can also have the model of an object that the standard factory does not have.
+    folders = {file.parent for file in used}
+    assert used == {file for folder in folders for file in folder.glob("*.glb")}
 
 
 def test_each_detailed_part_has_the_size_of_its_simple_shapes(root: Path) -> None:
@@ -248,8 +254,14 @@ def test_each_detailed_part_has_the_size_of_its_simple_shapes(root: Path) -> Non
     for name, link in detailed.items():
         if link.find("visual") is None or name[1] in PIECES_WITHOUT_LEGS:
             continue
-        margin = MARGIN_AT_JOINTS if name[1] in LINKS_WITH_JOINTS else MARGIN
-        for limits, expected in zip(_limits(link), _limits(simple[name]), strict=True):
+        margins = (
+            (MARGIN_BESIDE_JOINTS, MARGIN_BESIDE_JOINTS, MARGIN_ALONG_JOINTS)
+            if name[1] in LINKS_WITH_JOINTS
+            else (MARGIN, MARGIN, MARGIN)
+        )
+        for limits, expected, margin in zip(
+            _limits(link), _limits(simple[name]), margins, strict=True
+        ):
             assert limits == pytest.approx(expected, abs=margin), name
 
 
@@ -298,6 +310,8 @@ def test_a_blender_project_has_no_script_and_no_path_of_a_computer(project: Path
     assert text_block not in set(_blocks(project))
 
     for file in project.parent.iterdir():
+        # Blender keeps a previous version with a different ending, and it can have such a path.
+        assert file.suffix in {".blend", ".glb"}
         data = file.read_bytes()
         data = zstd.decompress(data) if file.suffix == ".blend" else data
         for folder in (b"/home/", b"/Users/", b"\\Users\\"):
