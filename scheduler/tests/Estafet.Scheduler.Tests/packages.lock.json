@@ -1098,6 +1098,7 @@
           "Estafet.Scheduler.Core": "[0.0.0, )",
           "Estafet.Scheduler.Plugins.ArmGrpc": "[0.0.0, )",
           "Estafet.Scheduler.Plugins.ArmRos2": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.ArmText": "[0.0.0, )",
           "Estafet.Scheduler.Plugins.CncOpcUa": "[0.0.0, )",
           "Estafet.Scheduler.Plugins.Fleet": "[0.0.0, )",
           "Estafet.Scheduler.Plugins.Inspection": "[0.0.0, )",
@@ -1144,6 +1145,12 @@
         "dependencies": {
           "Estafet.Scheduler.Plugins": "[0.0.0, )",
           "Rcl.NET": "[3.0.1, )"
+        }
+      },
+      "estafet.scheduler.plugins.armtext": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )"
         }
       },
       "estafet.scheduler.plugins.cncopcua": {

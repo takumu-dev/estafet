@@ -955,6 +955,12 @@
           "Rcl.NET": "[3.0.1, )"
         }
       },
+      "estafet.scheduler.plugins.armtext": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )"
+        }
+      },
       "estafet.scheduler.plugins.cncopcua": {
         "type": "Project",
         "dependencies": {
