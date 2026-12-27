@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-
+import { notValid, type NotValid, parseRunFile } from "@estafet/common/run-file";
 import { z } from "zod";
 
 import type { Rack } from "./storage.js";
@@ -41,33 +40,11 @@ export type RobotSettings =
     }
   | NotValid;
 
-interface NotValid {
-  readonly kind: "not_valid";
-  readonly message: string;
-}
-
-/** Reads the settings of one storage robot from a run file. */
-export function readSettingsFile(path: string, robot: string): RobotSettings {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (error) {
-    return notValid(`The run file cannot be read: ${String(error)}`);
-  }
-  return readSettings(text, robot);
-}
-
 /** Reads the settings of one storage robot from the text of a run file. */
 export function readSettings(text: string, robot: string): RobotSettings {
-  let content: unknown;
-  try {
-    content = JSON.parse(text);
-  } catch (error) {
-    return notValid(`The run file is not JSON: ${String(error)}`);
-  }
-  const file = runFile.safeParse(content);
-  if (!file.success) {
-    return notValid(z.prettifyError(file.error));
+  const file = parseRunFile(text, runFile);
+  if (file.kind === "not_valid") {
+    return file;
   }
   const { run, places, storage_robots: robots } = file.data;
   const found = robots.find(({ name }) => name === robot);
@@ -90,8 +67,4 @@ export function readSettings(text: string, robot: string): RobotSettings {
     });
   }
   return { kind: "settings", run, rack: { incoming, outgoing, cells }, positions, plannedMove };
-}
-
-function notValid(message: string): NotValid {
-  return { kind: "not_valid", message };
 }

@@ -6,9 +6,10 @@ import { parseArgs } from "node:util";
 import { createGrpcTransport } from "@connectrpc/connect-node";
 import { followClock, RunClock } from "@estafet/common/clock";
 import { loggerOptions, untilStopped } from "@estafet/common/rest";
+import { readSettingsFile } from "@estafet/common/run-file";
 
 import { Inspections } from "./inspections.js";
-import { readSettingsFile } from "./run-file.js";
+import { readSettings } from "./run-file.js";
 import { createServer } from "./server.js";
 import { WorldPartPlace, WorldStateDisplay } from "./world-link.js";
 
@@ -28,7 +29,7 @@ const { positionals, values: options } = parseArgs({
 });
 
 async function serve(machine: string): Promise<number> {
-  const settings = readSettingsFile(options["run-file"], machine);
+  const settings = readSettingsFile(options["run-file"], machine, readSettings);
   if (settings.kind === "not_valid") {
     console.error(settings.message);
     return 1;

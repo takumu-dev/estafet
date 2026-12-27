@@ -20,6 +20,10 @@
     "./rest": {
       "types": "./dist/rest/index.d.ts",
       "default": "./dist/rest/index.js"
+    },
+    "./run-file": {
+      "types": "./dist/run-file/index.d.ts",
+      "default": "./dist/run-file/index.js"
     }
   },
   "scripts": {
