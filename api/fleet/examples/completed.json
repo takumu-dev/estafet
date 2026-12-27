@@ -1,0 +1,11 @@
+{
+  "order": 7,
+  "part": "B1",
+  "start_area": "machining",
+  "end_area": "inspection",
+  "state": "completed",
+  "vehicle": "vehicle-2",
+  "dock": "inspection-dock-1",
+  "accepted_at": 5,
+  "ended_at": 80
+}

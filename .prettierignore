@@ -11,3 +11,6 @@ LICENSE
 
 # The scheduler writes this file.
 api/scheduler/schema.graphql
+
+# These files are copies of the official ones.
+api/vda5050/schemas/

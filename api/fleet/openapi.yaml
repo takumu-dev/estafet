@@ -1,0 +1,231 @@
+openapi: 3.1.1
+info:
+  title: Fleet manager
+  description: >-
+    The API of the program that selects the vehicles and calculates their paths. A transport takes
+    one part from a dock in one area to a dock in a different area. An arm puts the part onto the
+    vehicle at the start, and takes it from the vehicle at the end. The vehicle stands still at the
+    dock until the client says that the arm is done and not near the vehicle. All times are in
+    seconds on the clock of the run.
+  version: "1"
+paths:
+  /transports:
+    post:
+      operationId: startTransport
+      summary: Ask for a transport
+      description: >-
+        The fleet manager takes the transports in the sequence of their requests. A transport waits
+        when all vehicles are busy. A second request with the same order number does not start a
+        second transport. It returns the state of the first one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewTransport" }
+      responses:
+        "201":
+          description: The fleet manager accepted the transport.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transport" }
+        "200":
+          description: >-
+            The fleet manager knows the order number. The body is the state of the first transport.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transport" }
+        "400": { $ref: "#/components/responses/NotValid" }
+        "409":
+          description: >-
+            The fleet manager refuses the transport. The number stays free, so a later request can
+            use it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refusal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /transports/{order}:
+    parameters:
+      - $ref: "#/components/parameters/Order"
+    get:
+      operationId: getTransport
+      summary: Read the state of a transport
+      responses:
+        "200":
+          description: The last state of the transport.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transport" }
+        "400": { $ref: "#/components/responses/NotValid" }
+        "404": { $ref: "#/components/responses/UnknownOrder" }
+  /transports/{order}/loaded:
+    parameters:
+      - $ref: "#/components/parameters/Order"
+    post:
+      operationId: reportLoaded
+      summary: Say that the part is on the vehicle and that the arm is not near it
+      description: >-
+        The vehicle can then leave the dock. A second request changes nothing and returns the
+        present state.
+      responses:
+        "200":
+          description: The fleet manager knows that the part is on the vehicle.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transport" }
+        "400": { $ref: "#/components/responses/NotValid" }
+        "404": { $ref: "#/components/responses/UnknownOrder" }
+        "409": { $ref: "#/components/responses/WrongState" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /transports/{order}/unloaded:
+    parameters:
+      - $ref: "#/components/parameters/Order"
+    post:
+      operationId: reportUnloaded
+      summary: Say that the vehicle is empty and that the arm is not near it
+      description: >-
+        The transport is then completed, and the vehicle is free. A second request changes nothing
+        and returns the present state.
+      responses:
+        "200":
+          description: The fleet manager knows that the vehicle is empty.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transport" }
+        "400": { $ref: "#/components/responses/NotValid" }
+        "404": { $ref: "#/components/responses/UnknownOrder" }
+        "409": { $ref: "#/components/responses/WrongState" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /events:
+    get:
+      operationId: followEvents
+      summary: Get the changes of all transports
+      description: >-
+        A stream of server-sent events. It has only the changes after the connection, so a client
+        that connects again must read the state of its transports. The data of each event is the
+        transport after the change. The names of the events are:
+
+        - `expected_arrival`: there is a new expected time for the arrival at the next dock. With
+          the first event of this name, the fleet manager also says which vehicle comes to which
+          dock.
+
+        - `at_start`: the vehicle waits for the part at the start.
+
+        - `departed`: the vehicle drives to the end.
+
+        - `at_end`: the vehicle waits with the part at the end.
+
+        - `completed`: the vehicle is empty.
+
+        - `failed`: the transport is not possible.
+      responses:
+        "200":
+          description: The events, without an end.
+          content:
+            text/event-stream:
+              schema: { type: string }
+components:
+  parameters:
+    Order:
+      name: order
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/OrderNumber" }
+  responses:
+    NotValid:
+      description: The request is not valid.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Refusal" }
+    UnknownOrder:
+      description: The fleet manager does not know the order number.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Refusal" }
+    WrongState:
+      description: The vehicle does not wait for this work now.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Refusal" }
+    Unavailable:
+      description: The fleet manager stops, or it has an error.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Refusal" }
+  schemas:
+    OrderNumber:
+      description: The number of the order. It is unique, also in later runs.
+      type: integer
+      minimum: 1
+      maximum: 2147483647
+    NewTransport:
+      type: object
+      additionalProperties: false
+      required: [order, part, start_area, end_area]
+      properties:
+        order: { $ref: "#/components/schemas/OrderNumber" }
+        part:
+          description: The name of the part, for example "B1".
+          type: string
+          minLength: 1
+        start_area:
+          description: The area where the part is, for example "machining".
+          type: string
+          minLength: 1
+        end_area:
+          description: The area where the part must go. It is different from the start area.
+          type: string
+          minLength: 1
+    Transport:
+      type: object
+      additionalProperties: false
+      required: [order, part, start_area, end_area, state, accepted_at]
+      properties:
+        order: { $ref: "#/components/schemas/OrderNumber" }
+        part: { type: string }
+        start_area: { type: string }
+        end_area: { type: string }
+        state:
+          description: >-
+            `accepted` has no vehicle yet. After the message that the part is loaded, the state is
+            `loaded` until the path is free. After the message that the vehicle is empty, it is
+            `unloaded` until the vehicle confirms this.
+          enum:
+            - accepted
+            - to_start
+            - at_start
+            - loaded
+            - to_end
+            - at_end
+            - unloaded
+            - completed
+            - failed
+        vehicle:
+          description: The name of the vehicle, as soon as the transport has one.
+          type: string
+        dock:
+          description: >-
+            The dock where the vehicle is or where it goes now. An arm finds the tray of the vehicle
+            at the place with this name.
+          type: string
+        expected_arrival:
+          description: When the vehicle will be at the dock. Only a vehicle that drives has this time.
+          type: number
+        failure:
+          description: Why the transport failed. Only the state "failed" has this text.
+          type: string
+        accepted_at:
+          description: When the fleet manager accepted the transport.
+          type: number
+        ended_at:
+          description: When the transport became completed or failed.
+          type: number
+    Refusal:
+      type: object
+      additionalProperties: false
+      required: [reason, message]
+      properties:
+        reason:
+          enum: [unknown_area, same_area, wrong_state, unknown_order, not_valid, unavailable]
+        message:
+          description: One sentence for people.
+          type: string
