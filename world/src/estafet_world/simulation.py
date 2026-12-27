@@ -17,8 +17,17 @@ class PartPose:
     turn: float
 
 
+@dataclass(frozen=True, slots=True)
+class VehiclePose:
+    """The center of a vehicle on the floor, and its direction."""
+
+    x: float
+    y: float
+    turn: float
+
+
 class Simulation(Protocol):
-    """The simulated hardware. The names of arms and parts are those of the run file."""
+    """The simulated hardware. The names of its objects are those of the run file."""
 
     @property
     def clock(self) -> RunClock:
@@ -35,3 +44,9 @@ class Simulation(Protocol):
 
     def part_pose(self, part: str) -> PartPose:
         """Return the real position of a part."""
+
+    def command_vehicle(self, vehicle: str, speed: float, turn_speed: float) -> None:
+        """Set the speed of a vehicle, in metres and in radians per second."""
+
+    def vehicle_pose(self, vehicle: str) -> VehiclePose:
+        """Return the real position of a vehicle."""

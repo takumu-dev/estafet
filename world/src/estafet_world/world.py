@@ -8,7 +8,7 @@ from estafet_common.arm_kinematics import REST_JOINTS, Joints
 from estafet_common.run_file import Part, RunFile
 
 from estafet_world.refusals import ArmIsMoving, UnknownName
-from estafet_world.simulation import PartPose, Simulation
+from estafet_world.simulation import PartPose, Simulation, VehiclePose
 
 # How often a moving arm gets a new target, in seconds.
 _COMMAND_INTERVAL = 0.01
@@ -23,7 +23,7 @@ def _smooth(progress: float) -> float:
 
 
 class World:
-    """Moves the arms and reads the parts of one run."""
+    """Moves the arms and the vehicles, and reads the parts of one run."""
 
     def __init__(self, run: RunFile, simulation: Simulation) -> None:
         """Take the names from the run file."""
@@ -32,6 +32,7 @@ class World:
         self._moving: set[str] = set()
         self._parts = {part.name: part for part in run.parts}
         self._places = {place.name: place for place in run.places}
+        self._vehicles = {vehicle.name for vehicle in run.vehicles}
 
     @property
     def clock(self) -> RunClock:
@@ -76,6 +77,21 @@ class World:
             return UnknownName("arm", arm)
         self._simulation.command_fingers(arm, force)
         return None
+
+    def set_vehicle_speed(
+        self, vehicle: str, speed: float, turn_speed: float
+    ) -> UnknownName | None:
+        """Let a vehicle drive with this speed until the next call."""
+        if vehicle not in self._vehicles:
+            return UnknownName("vehicle", vehicle)
+        self._simulation.command_vehicle(vehicle, speed, turn_speed)
+        return None
+
+    def vehicle(self, name: str) -> VehiclePose | UnknownName:
+        """Return the real position of a vehicle."""
+        if name not in self._vehicles:
+            return UnknownName("vehicle", name)
+        return self._simulation.vehicle_pose(name)
 
     def part(self, name: str) -> tuple[Part, PartPose] | UnknownName:
         """Return a part and its real position."""

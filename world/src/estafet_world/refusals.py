@@ -6,9 +6,9 @@ from typing import Literal
 
 @dataclass(frozen=True, slots=True)
 class UnknownName:
-    """The run has no arm, machine, part or place with this name."""
+    """The run has no object with this name."""
 
-    kind: Literal["arm", "machine", "part", "place"]
+    kind: Literal["arm", "machine", "part", "place", "vehicle"]
     name: str
 
 

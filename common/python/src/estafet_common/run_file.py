@@ -208,6 +208,11 @@ class RunFile:
     # A factory without vehicles has none.
     fleet: Fleet | None
 
+    @property
+    def vehicles(self) -> tuple[Vehicle, ...]:
+        """All vehicles. A factory can have none."""
+        return self.fleet.vehicles if self.fleet else ()
+
     def to_json(self) -> str:
         """Return the text of the file."""
         return msgspec.json.format(msgspec.json.encode(self), indent=2).decode() + "\n"

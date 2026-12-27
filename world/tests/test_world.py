@@ -1,6 +1,7 @@
 import asyncio
 import itertools
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from pathlib import Path
 
 import grpc
@@ -11,11 +12,17 @@ from estafet_common.arm_kinematics import REST_JOINTS, Joints
 from estafet_common.problems_file import Problem
 from estafet_common.run_file import RunFile, read_run_file
 from estafet_world.processes import Processes
-from estafet_world.service import ArmHardwareService, ClockService, WorldLinkService
-from estafet_world.simulation import PartPose
+from estafet_world.service import (
+    ArmHardwareService,
+    ClockService,
+    VehicleHardwareService,
+    WorldLinkService,
+)
+from estafet_world.simulation import PartPose, VehiclePose
 from estafet_world.world import World
 
 EXAMPLE = Path(__file__).parents[2] / "api/run-file/example.json"
+WITH_VEHICLES = Path(__file__).parents[2] / "api/run-file/example-with-vehicles.json"
 TARGET: Joints = (1.0, 0.5, 1.5, 0.2, -1.0)
 
 
@@ -27,6 +34,7 @@ class FakeSimulation:
         self.commands: list[Joints] = [REST_JOINTS]
         self.force = 0.0
         self.pose = PartPose(3.925, 0.55, 0.45 + 0.04, 1.5)
+        self.speeds: list[tuple[float, float]] = []
 
     def command_joints(self, arm: str, joints: Joints) -> None:
         assert arm == "arm-2"
@@ -44,6 +52,14 @@ class FakeSimulation:
         assert part == "B1"
         return self.pose
 
+    def command_vehicle(self, vehicle: str, speed: float, turn_speed: float) -> None:
+        assert vehicle == "vehicle-2"
+        self.speeds.append((speed, turn_speed))
+
+    def vehicle_pose(self, vehicle: str) -> VehiclePose:
+        assert vehicle == "vehicle-2"
+        return VehiclePose(4.35, -0.65, 1.57)
+
     async def run(self, seconds: float) -> None:
         """Let the simulation continue in steps of 0.01 seconds."""
         for _ in range(round(seconds / 0.01)):
@@ -59,14 +75,17 @@ def simulation() -> FakeSimulation:
 
 @pytest.fixture
 async def channel(simulation: FakeSimulation) -> AsyncIterator[grpc.aio.Channel]:
-    run = read_run_file(EXAMPLE)
+    run, with_vehicles = read_run_file(EXAMPLE), read_run_file(WITH_VEHICLES)
     assert isinstance(run, RunFile)
+    assert isinstance(with_vehicles, RunFile)
+    run = replace(run, fleet=with_vehicles.fleet)
     server = grpc.aio.server()
     clock_pb2_grpc.add_ClockServicer_to_server(ClockService(simulation.clock, ["arm-2"]), server)
     world = World(run, simulation)
     processes = Processes(["inspection-1"], world, [Problem("B1", 1, 12.5, rejected=False)])
     world_pb2_grpc.add_WorldLinkServicer_to_server(WorldLinkService(world, processes), server)
     world_pb2_grpc.add_ArmHardwareServicer_to_server(ArmHardwareService(world), server)
+    world_pb2_grpc.add_VehicleHardwareServicer_to_server(VehicleHardwareService(world), server)
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
     async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
@@ -251,6 +270,98 @@ async def test_a_step_starts_only_when_the_part_stands_in_the_machine(
     response = await link.StartProcess(request)
 
     assert response.extra_seconds == 12.5
+
+
+@pytest.fixture
+def vehicles(channel: grpc.aio.Channel) -> world_pb2_grpc.VehicleHardwareAsyncStub:
+    return world_pb2_grpc.VehicleHardwareStub(channel)
+
+
+async def _wait_for_speed(simulation: FakeSimulation, speed: tuple[float, float]) -> None:
+    for _ in range(500):
+        if simulation.speeds and simulation.speeds[-1] == speed:
+            return
+        await asyncio.sleep(0.01)
+    pytest.fail(f"The vehicle has the speeds {simulation.speeds}, and not {speed}.")
+
+
+type _DriveCall = grpc.aio.StreamStreamCall[world_pb2.DriveRequest, world_pb2.DriveResponse]
+
+
+async def _end(call: _DriveCall) -> grpc.StatusCode:
+    """Read all positions, and return how the call ended."""
+    try:
+        async for _ in call:
+            pass
+    except grpc.aio.AioRpcError as error:
+        return error.code()
+    return await call.code()
+
+
+async def test_a_vehicle_drives_with_the_speed_and_sends_its_position(
+    simulation: FakeSimulation, vehicles: world_pb2_grpc.VehicleHardwareAsyncStub
+) -> None:
+    simulation.clock.advance_to(5.0)
+    call = vehicles.Drive()
+    await call.write(world_pb2.DriveRequest(vehicle="vehicle-2", speed=0.5, turn_speed=0.1))
+    poses = aiter(call)
+
+    first = await anext(poses)
+    await _wait_for_speed(simulation, (0.5, 0.1))
+    second = asyncio.ensure_future(anext(poses))
+    await _finish(simulation, second)
+
+    assert (first.time, first.x, first.y, first.turn) == pytest.approx((5.0, 4.35, -0.65, 1.57))
+    assert 5.02 <= second.result().time < 5.5
+    await call.write(world_pb2.DriveRequest(speed=-0.2))
+    await _wait_for_speed(simulation, (-0.2, 0.0))
+
+
+async def test_a_vehicle_stops_when_its_program_is_lost(
+    simulation: FakeSimulation, vehicles: world_pb2_grpc.VehicleHardwareAsyncStub
+) -> None:
+    call = vehicles.Drive()
+    await call.write(world_pb2.DriveRequest(vehicle="vehicle-2", speed=0.5))
+    await _wait_for_speed(simulation, (0.5, 0.0))
+
+    call.cancel()
+
+    await _wait_for_speed(simulation, (0.0, 0.0))
+
+
+async def test_a_vehicle_stops_after_the_last_command(
+    simulation: FakeSimulation, vehicles: world_pb2_grpc.VehicleHardwareAsyncStub
+) -> None:
+    call = vehicles.Drive()
+    await call.write(world_pb2.DriveRequest(vehicle="vehicle-2", speed=0.5))
+    await call.done_writing()
+
+    end = asyncio.ensure_future(_end(call))
+    assert await _finish(simulation, end) is grpc.StatusCode.OK
+    assert simulation.speeds[-1] == (0.0, 0.0)
+
+
+@pytest.mark.parametrize(
+    ("vehicle", "speed", "code"),
+    [
+        ("vehicle-9", 0.5, grpc.StatusCode.NOT_FOUND),
+        ("vehicle-2", float("nan"), grpc.StatusCode.INVALID_ARGUMENT),
+    ],
+)
+async def test_a_drive_that_is_not_valid_ends(
+    simulation: FakeSimulation,
+    vehicles: world_pb2_grpc.VehicleHardwareAsyncStub,
+    vehicle: str,
+    speed: float,
+    code: grpc.StatusCode,
+) -> None:
+    call = vehicles.Drive()
+    await call.write(world_pb2.DriveRequest(vehicle=vehicle, speed=speed))
+
+    end = asyncio.ensure_future(_end(call))
+
+    assert await _finish(simulation, end) is code
+    assert all(command == (0.0, 0.0) for command in simulation.speeds)
 
 
 async def test_the_clock_sends_the_time_now_and_then_each_tenth_of_a_second(

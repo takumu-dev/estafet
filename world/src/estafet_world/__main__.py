@@ -24,6 +24,7 @@ from estafet_world.service import (
     CalculatedMovesService,
     ClockService,
     SteppedClockService,
+    VehicleHardwareService,
     WorldLinkService,
 )
 from estafet_world.steps import SCHEDULER, SteppedClock
@@ -66,7 +67,10 @@ async def _serve(
 
 
 def _devices(run: RunFile) -> list[str]:
-    return [device.name for device in (*run.arms, *run.machines)]
+    names = [device.name for device in (*run.arms, *run.machines)]
+    if run.fleet is not None:
+        names += [run.fleet.manager.name, *(vehicle.name for vehicle in run.fleet.vehicles)]
+    return names
 
 
 def _programs(run: RunFile) -> list[str]:
@@ -93,12 +97,15 @@ async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Name
     try:
         gazebo = Gazebo(run, asyncio.get_running_loop())
         if not await gazebo.wait_until_complete(_LOAD_TIMEOUT):
-            _LOG.error("Gazebo did not load all arms and parts of the run.")
+            _LOG.error("Gazebo did not load all arms, vehicles and parts of the run.")
             return 1
 
         world = World(run, gazebo)
         link_server = _link_server(run, world, problems)
         world_pb2_grpc.add_ArmHardwareServicer_to_server(ArmHardwareService(world), link_server)
+        world_pb2_grpc.add_VehicleHardwareServicer_to_server(
+            VehicleHardwareService(world), link_server
+        )
         async with _serve(options, ClockService(gazebo.clock, _programs(run)), link_server):
             speed = asyncio.create_task(_report_speed(gazebo.clock))
             await asyncio.wait([stop, stopped], return_when=asyncio.FIRST_COMPLETED)
