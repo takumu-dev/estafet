@@ -29,7 +29,8 @@ export function formatTime(seconds: number): string {
 
 /** Gives the time between two times, for example "13.4 s". */
 export function formatDuration(from: number, to: number): string {
-  return `${(to - from).toFixed(1)} s`;
+  // A device can end a step before it gets the newest time.
+  return `${Math.max(0, to - from).toFixed(1)} s`;
 }
 
 /** Says what a step does, for example "Move from waiting-1 to inspection-1". */
