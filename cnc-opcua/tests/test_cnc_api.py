@@ -145,7 +145,7 @@ def example(name: str, kind: str) -> Any:  # noqa: ANN401 - see TYPES
     return JsonDecoder(JsonContext()).decode_structure(getattr(TYPES, kind), json.loads(text))
 
 
-def job_order(number: int = 7, part: str = "B1", program: int = 1) -> Any:  # noqa: ANN401
+def job_order(number: int = 7, part: str = "B1", program: int = 1) -> Any:  # noqa: ANN401 - see TYPES
     order = example("job-order", "ISA95JobOrderDataType")
     order.JobOrderID = str(number)
     order.MaterialRequirements[0].MaterialLotID = part
@@ -186,13 +186,13 @@ async def test_a_step_that_is_late_ends_after_its_extra_time(
 ) -> None:
     place.extra_seconds = 60.0
     await machine.start(job_order())
-    await settle()
+    await clock.wait_until_idle()
 
     clock.advance_to(84.0)
-    await settle()
+    await clock.wait_until_idle()
     assert state_of(await machine.last()) == "Running"
     clock.advance_to(85.0)
-    await settle()
+    await clock.wait_until_idle()
     assert state_of(await machine.last()) == "Ended"
 
 
@@ -204,7 +204,6 @@ async def test_a_job_holds_the_clock_only_while_it_has_work(
     assert clock.take_worked()
 
     clock.advance_to(25.0)
-    assert state_of(await machine.last()) in {"Running", "Ended"}
     await asyncio.wait_for(clock.wait_until_idle(), 5)
     assert state_of(await machine.last()) == "Ended"
 

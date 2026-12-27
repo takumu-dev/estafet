@@ -4,7 +4,7 @@ from collections import deque
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from importlib.resources import as_file, files
-from typing import Protocol, Self
+from typing import Self
 
 from asyncua import ua
 from asyncua.common.instantiate_util import instantiate
@@ -13,7 +13,7 @@ from asyncua.server.server import Server
 from asyncua.ua.status_codes import StatusCodes
 
 from estafet_cnc_opcua import messages
-from estafet_cnc_opcua.jobs import Job, JobOrder, Refusal, State
+from estafet_cnc_opcua.jobs import Job, Jobs, Refusal, State
 
 # The official definitions. Each file needs the types of the files before it.
 _NODESETS = (
@@ -76,16 +76,6 @@ class Identity:
     model: str
 
 
-class JobControl(Protocol):
-    """Does the calls of the API."""
-
-    async def start(self, order: JobOrder) -> Job | Refusal:
-        """Start a job. A known number does not start the work again."""
-
-    def all(self) -> tuple[Job, ...]:
-        """Return all jobs of the run."""
-
-
 class MachineServer:
     """Shows one machine and its jobs."""
 
@@ -95,7 +85,7 @@ class MachineServer:
         self._namespaces = namespaces
         self._name = name
         self._own = namespaces[_own_namespace(name)]
-        # The program reads all jobs of the run from JobControl. A client needs only the last ones.
+        # The program reads all jobs of the run from Jobs. A client needs only the last ones.
         self._last_jobs: deque[Job] = deque(maxlen=_SHOWN_JOBS)
 
     @classmethod
@@ -118,7 +108,7 @@ class MachineServer:
         await machine._add_job_management()
         return machine
 
-    async def start(self, jobs: JobControl) -> None:
+    async def start(self, jobs: Jobs) -> None:
         """Listen for clients, and give their calls to `jobs`."""
 
         async def store_and_start(
