@@ -69,7 +69,7 @@ export class WorldAxes implements Axes {
     try {
       const { positions } = await this.#client.moveAxes(
         { robot: this.#robot, target, duration: seconds },
-        { timeoutMs: (seconds * 1000) / SLOWEST_WORLD + this.#answerMs },
+        { timeoutMs: Math.ceil((seconds * 1000) / SLOWEST_WORLD) + this.#answerMs },
       );
       return positions ?? noPositions;
     } catch (error) {

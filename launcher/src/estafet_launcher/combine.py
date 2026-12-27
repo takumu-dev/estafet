@@ -13,6 +13,7 @@ from estafet_common.run_file import (
     Program,
     RunFile,
     Step,
+    StorageRobot,
 )
 from estafet_common.vehicle_shape import TRAY_HEIGHT
 
@@ -28,6 +29,15 @@ from estafet_launcher.input_files import (
     MachineEntry,
     PlacesEntry,
     Scenario,
+    StorageEntry,
+)
+from estafet_launcher.storage_rack import (
+    cells_of,
+    lane_center,
+    rack_refusal,
+    storage_places,
+    transfer_names,
+    turn_of,
 )
 from estafet_launcher.ways import start_areas
 
@@ -93,6 +103,8 @@ def _places(name: str, area: AreaEntry) -> list[Place]:
         )
         for dock in area.docks
     ]
+    if area.storage is not None:
+        places += storage_places(name, area.storage)
     return places
 
 
@@ -129,6 +141,49 @@ def _machine(area: str, entry: MachineEntry, scenario: Scenario) -> Machine:
         accepted_types=_accepted_types(entry, scenario),
         type=entry.type,
     )
+
+
+def _storage_robot(
+    area: str, storage: StorageEntry, planned_move: float, scenario: Scenario
+) -> StorageRobot:
+    entry = storage.robot
+    x, y = lane_center(storage)
+    incoming, outgoing = transfer_names(storage)
+    return StorageRobot(
+        name=entry.name,
+        area=area,
+        plugin=entry.plugin,
+        vendor=entry.vendor,
+        model=entry.model,
+        address=entry.address,
+        settings=entry.settings,
+        accepted_types=tuple(
+            name
+            for name in _accepted_types(entry, scenario)
+            if rack_refusal(scenario.types[name]) is None
+        ),
+        x=x,
+        y=y,
+        turn=turn_of(storage),
+        incoming=incoming,
+        outgoing=outgoing,
+        cells=cells_of(storage),
+        planned_move=planned_move,
+    )
+
+
+def _storage_robots(
+    factory: Factory, scenario: Scenario
+) -> tuple[StorageRobot, ...] | FileProblems:
+    racks = [(name, area.storage) for name, area in factory.areas.items() if area.storage]
+    planned_move = factory.planned_times.storage_move
+    if not racks:
+        return ()
+    if planned_move is None:
+        return FileProblems(
+            ("The factory has a storage rack, but no planned time for storage_move.",)
+        )
+    return tuple(_storage_robot(name, storage, planned_move, scenario) for name, storage in racks)
 
 
 def _step(text: str) -> Step:
@@ -199,7 +254,10 @@ def combine(label: RunLabel, factory: Factory, scenario: Scenario) -> RunFile | 
         for name, area in factory.areas.items()
         for machine in area.machines
     )
-    objects = footprints(arms, machines, places)
+    storage_robots = _storage_robots(factory, scenario)
+    if isinstance(storage_robots, FileProblems):
+        return storage_robots
+    objects = footprints(arms, machines, storage_robots, places)
     fleet = _fleet(factory, places, objects)
     if isinstance(fleet, FileProblems):
         return fleet
@@ -214,6 +272,7 @@ def combine(label: RunLabel, factory: Factory, scenario: Scenario) -> RunFile | 
         planned_arm_move=factory.planned_times.arm_move,
         arms=arms,
         machines=machines,
+        storage_robots=storage_robots,
         places=tuple(places),
         programs=tuple(
             Program(machine_type, int(number), duration)

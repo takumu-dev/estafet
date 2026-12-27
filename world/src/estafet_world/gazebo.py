@@ -10,6 +10,7 @@ from estafet_common import RunClock
 from estafet_common.arm_kinematics import JOINT_NAMES, Joints
 from estafet_common.machine_movements import MACHINE_MOVEMENTS
 from estafet_common.run_file import RunFile
+from estafet_common.storage_axes import AXIS_NAMES, STAGE_JOINT, START_POSITIONS, AxisPositions
 from gz.msgs.clock_pb2 import Clock
 from gz.msgs.double_pb2 import Double
 from gz.msgs.material_color_pb2 import MaterialColor
@@ -29,7 +30,7 @@ _CLOCK_INTERVAL = 0.0099
 class Gazebo:
     """Speaks with a Gazebo server on the same computer.
 
-    It implements `Simulation` and `MachineSimulation`.
+    It implements `Simulation`, `MachineSimulation` and `StorageSimulation`.
 
     Gazebo calls the functions `_on_...` from its own threads. They only replace a value, or give
     the work to the event loop.
@@ -44,7 +45,9 @@ class Gazebo:
         # The parts and the vehicles. All other objects stand on the floor.
         self._moving = frozenset([*(part.name for part in run.parts), *self._vehicles])
         self._arms = tuple(arm.name for arm in run.arms)
-        self._joints: dict[str, Joints] = {}
+        self._storage_robots = tuple(robot.name for robot in run.storage_robots)
+        # The joints of the arms and the storage robots, in the sequence of their names.
+        self._joints: dict[str, tuple[float, ...]] = {}
         self._poses: dict[str, PartPose] = {}
         self._node = Node()
         self._joint_publishers = {
@@ -57,6 +60,13 @@ class Gazebo:
                 for finger in _FINGERS
             ]
             for arm in self._arms
+        }
+        self._axis_publishers = {
+            robot: [
+                self._node.advertise(f"/{robot}/{joint}", Double)
+                for joint in (*AXIS_NAMES, STAGE_JOINT)
+            ]
+            for robot in self._storage_robots
         }
         self._vehicle_publishers = {
             vehicle: self._node.advertise(f"/{vehicle}/cmd_vel", Twist)
@@ -71,10 +81,13 @@ class Gazebo:
         self._light_publisher = self._node.advertise("/world/estafet/material_color", MaterialColor)
         self._node.subscribe(Clock, "/world/estafet/clock", self._on_clock)
         self._node.subscribe(Pose_V, "/world/estafet/dynamic_pose/info", self._on_poses)
-        for arm in self._arms:
-            self._node.subscribe(
-                Model, f"/{arm}/joint_states", functools.partial(self._on_joints, arm)
-            )
+        for robots, names in ((self._arms, JOINT_NAMES), (self._storage_robots, AXIS_NAMES)):
+            for robot in robots:
+                self._node.subscribe(
+                    Model,
+                    f"/{robot}/joint_states",
+                    functools.partial(self._on_joints, robot, names),
+                )
 
     @property
     def clock(self) -> RunClock:
@@ -84,8 +97,9 @@ class Gazebo:
     async def wait_until_complete(self, timeout_seconds: float) -> bool:
         """Wait until Gazebo reports each object that can move. Return False when it does not."""
         end = time.monotonic() + timeout_seconds
+        robots = {*self._arms, *self._storage_robots}
         while time.monotonic() < end:
-            if self._joints.keys() >= set(self._arms) and self._poses.keys() >= self._moving:
+            if self._joints.keys() >= robots and self._poses.keys() >= self._moving:
                 return True
             await asyncio.sleep(0.1)
         return False
@@ -97,7 +111,7 @@ class Gazebo:
 
     def joints(self, arm: str) -> Joints:
         """Return the real joint positions of an arm."""
-        return self._joints[arm]
+        return cast("Joints", self._joints[arm])
 
     def command_fingers(self, arm: str, force: float) -> None:
         """Set the force of each finger."""
@@ -107,6 +121,19 @@ class Gazebo:
     def part_pose(self, part: str) -> PartPose:
         """Return the real position of a part."""
         return self._poses[part]
+
+    def command_axes(self, robot: str, positions: AxisPositions) -> None:
+        """Set the target of each axis of a storage robot."""
+        # The joints have the position 0 at the start.
+        joints = [a - b for a, b in zip(positions, START_POSITIONS, strict=True)]
+        targets = (*joints, positions.reach / 2)
+        for publisher, position in zip(self._axis_publishers[robot], targets, strict=True):
+            publisher.publish(Double(data=position))
+
+    def axes(self, robot: str) -> AxisPositions:
+        """Return the real positions of the axes of a storage robot."""
+        joints = self._joints[robot]
+        return AxisPositions(*(a + b for a, b in zip(joints, START_POSITIONS, strict=True)))
 
     def command_vehicle(self, vehicle: str, speed: float, turn_speed: float) -> None:
         """Set the speed of a vehicle."""
@@ -151,6 +178,6 @@ class Gazebo:
                 poses[pose.name] = PartPose(p.x, p.y, p.z, turn)
         self._poses = poses
 
-    def _on_joints(self, arm: str, message: Model) -> None:
+    def _on_joints(self, robot: str, names: tuple[str, ...], message: Model) -> None:
         positions = {joint.name: joint.axis1.position for joint in message.joint}
-        self._joints[arm] = cast("Joints", tuple(positions[name] for name in JOINT_NAMES))
+        self._joints[robot] = tuple(positions[name] for name in names)

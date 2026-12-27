@@ -128,6 +128,7 @@ COPY api api
 COPY common/typescript common/typescript
 COPY fleet fleet
 COPY inspection inspection
+COPY storage-soap storage-soap
 COPY web web
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 
@@ -153,6 +154,16 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
 FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS inspection
 ENV NODE_ENV=production
 COPY --from=inspection-build /opt/estafet /opt/estafet
+ENTRYPOINT ["node", "/opt/estafet/dist/main.js"]
+
+FROM node-build AS storage-soap-build
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+  pnpm --filter @estafet/storage-soap... run build \
+  && pnpm --filter @estafet/storage-soap deploy --legacy --prod /opt/estafet
+
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS storage-soap
+ENV NODE_ENV=production
+COPY --from=storage-soap-build /opt/estafet /opt/estafet
 ENTRYPOINT ["node", "/opt/estafet/dist/main.js"]
 
 FROM node-build AS web-build

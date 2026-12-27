@@ -56,6 +56,15 @@ def _change(path: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new), encoding="utf-8")
 
 
+def _remove_storage(root: Path) -> None:
+    """Make a factory without a storage rack, so that its floor is free for a test."""
+    path = root / "factories/standard.yaml"
+    factory = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for area in factory["areas"].values():
+        area.pop("storage", None)
+    path.write_text(yaml.safe_dump(factory), encoding="utf-8")
+
+
 def _run(root: Path) -> RunFile:
     run = read_run_file(root / "run/run.json")
     assert isinstance(run, RunFile)
@@ -72,7 +81,9 @@ def _pose(model: ET.Element) -> list[float]:
     return [float(value) for value in (model.findtext("pose") or "").split()]
 
 
-@pytest.mark.parametrize("scenario", ["machining", "one-part", "three-shapes", "two-areas"])
+@pytest.mark.parametrize(
+    "scenario", ["machining", "one-part", "storage", "three-shapes", "two-areas"]
+)
 def test_the_run_file_obeys_its_schema(root: Path, scenario: str) -> None:
     assert _launch(root, scenario) == 0
 
@@ -117,6 +128,7 @@ def test_each_device_has_the_simulated_program_of_its_plugin(root: Path) -> None
     assert images["arm-2"] == "estafet-arm-grpc"
     assert images["cnc-1"] == "estafet-cnc-opcua"
     assert images["inspection-1"] == "estafet-inspection"
+    assert images["storage-robot-1"] == "estafet-storage-soap"
     assert images["fleet-1"] == "estafet-fleet"
     assert images["vehicle-1"] == images["vehicle-2"] == "estafet-vehicle"
 
@@ -158,6 +170,7 @@ def test_a_part_with_only_one_possible_area_gets_its_places_first(root: Path) ->
     )
     _change(scenario, "programs:\n  {", "programs: {")
     _change(scenario, "steps: [cnc/2]", "steps: [inspection/1]")
+    _remove_storage(root)
 
     assert _launch(root, "machining") == 0
 
@@ -295,6 +308,8 @@ def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(roo
 def test_the_window_looks_at_the_arm_that_gets_the_first_part(
     root: Path, scenario: str, arm_name: str
 ) -> None:
+    _remove_storage(root)
+
     assert _launch(root, scenario) == 0
     layout = (root / "run/window.config").read_text(encoding="utf-8")
     window = ET.fromstring(f"<gui>{layout}</gui>")  # noqa: S314 - the launcher wrote this file
@@ -329,8 +344,9 @@ def test_only_the_device_programs_and_the_world_are_on_the_network_of_the_world_
 
     services = _compose(root)["services"]
     on_link = {name for name, service in services.items() if "link" in service.get("networks", [])}
+    devices = {"arm-1", "arm-2", "cnc-1", "inspection-1", "storage-robot-1"}
     vehicles = {"vehicle-1", "vehicle-2"}
-    assert on_link == {"world", "arm-1", "arm-2", "cnc-1", "inspection-1", *vehicles}
+    assert on_link == {"world", *devices, *vehicles}
     assert services["scheduler"]["networks"] == ["devices"]
     assert services["world"]["networks"] == {
         "devices": {"aliases": ["world-clock"]},
@@ -375,7 +391,7 @@ def test_the_scheduler_stops_before_the_devices_and_the_devices_before_the_world
     assert _launch(root) == 0
 
     services = _compose(root)["services"]
-    devices = {"arm-1", "arm-2", "cnc-1", "inspection-1"}
+    devices = {"arm-1", "arm-2", "cnc-1", "inspection-1", "storage-robot-1"}
     vehicles = {"vehicle-1", "vehicle-2"}
     after = {name: service.get("depends_on", {}).keys() for name, service in services.items()}
     assert after["scheduler"] == {"world", "vehicle-broker", "fleet-1", *devices, *vehicles}
@@ -566,6 +582,7 @@ def test_one_machine_that_accepts_the_part_is_sufficient(root: Path) -> None:
     places:
 """
     _change(root / "factories/standard.yaml", "        turn: 270\n    places:\n", second)
+    _remove_storage(root)
 
     assert _launch(root) == 0
 
@@ -593,6 +610,7 @@ def test_two_objects_that_touch_stop_the_start(
     new = position if "turn" in position else f"{position}\n        turn: 270"
     if new != old:
         _change(root / "factories/standard.yaml", old, new)
+    _remove_storage(root)
 
     assert _launch(root) == int(touches)
 
@@ -715,11 +733,12 @@ def test_a_fast_run_has_the_same_data_and_no_3d_world(root: Path) -> None:
     assert _run(root) == slow
     assert not (root / "run/world.sdf").exists()
     services = _compose(root)["services"]
-    devices = {"arm-1", "arm-2", "cnc-1", "inspection-1", "fleet-1", "vehicle-1", "vehicle-2"}
+    movers = {"arm-1", "arm-2", "storage-robot-1", "vehicle-1", "vehicle-2"}
+    devices = {"cnc-1", "inspection-1", "fleet-1", *movers}
     assert services.keys() == {"world", *devices, "vehicle-broker", "scheduler"}
     assert services["world"]["image"].startswith("estafet-world-fast:")
     assert "devices" not in services["world"]
-    for mover in ("arm-1", "arm-2", "vehicle-1", "vehicle-2"):
+    for mover in movers:
         assert services[mover]["command"] == [mover, "--planned-moves"]
 
 

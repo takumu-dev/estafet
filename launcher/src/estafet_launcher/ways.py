@@ -3,7 +3,17 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from estafet_launcher.input_files import DeviceEntry, Factory, RouteEntry, Scenario, TypeEntry
+from estafet_common.run_file import StoreType
+
+from estafet_launcher.input_files import (
+    AreaEntry,
+    DeviceEntry,
+    Factory,
+    RouteEntry,
+    Scenario,
+    TypeEntry,
+)
+from estafet_launcher.storage_rack import rack_refusal
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,20 +27,26 @@ def _machine_type(step: str) -> str:
     return step.split("/", maxsplit=1)[0]
 
 
+def _has_places(area: AreaEntry, kind: StoreType) -> bool:
+    return area.storage is not None if kind == "storage" else bool(area.places)
+
+
 def start_areas(route: RouteEntry, factory: Factory) -> list[str]:
     """Return the areas where the parts of a type can start.
 
-    The areas with all machines of the route are the best ones, because no vehicle is necessary.
-    Without such an area, a part starts at its first machine. The list has all areas when there is
-    no such machine: the check of the way then gives the reason.
+    Only an area with a place of the correct type is possible. The areas with all machines of the
+    route are the best ones, because no vehicle is necessary. Without such an area, a part starts at
+    its first machine. The list has all possible areas when there is no such machine: the check of
+    the way then gives the reason.
     """
+    possible = [name for name, area in factory.areas.items() if _has_places(area, route.start)]
     needed = [_machine_type(step) for step in route.steps]
     machines = {
-        name: {machine.type for machine in area.machines} for name, area in factory.areas.items()
+        name: {machine.type for machine in factory.areas[name].machines} for name in possible
     }
     complete = [name for name, types in machines.items() if types.issuperset(needed)]
     first = [name for name, types in machines.items() if needed and needed[0] in types]
-    return complete or first or list(factory.areas)
+    return complete or first or possible
 
 
 def _refusals(kind: TypeEntry, devices: Sequence[DeviceEntry]) -> str | None:
@@ -56,11 +72,39 @@ class _Search:
             return None
         return f"No arm in the area {area} accepts the part type {self._type_name} ({reason})."
 
+    def rack_problem(self, area: str) -> str | None:
+        """Return why the storage robot of an area cannot take the part, or None if it can."""
+        storage = self._factory.areas[area].storage
+        if storage is None:
+            return f"The area {area} has no storage rack."
+        reason = storage.robot.accepts.refusal(self._kind) or rack_refusal(self._kind)
+        if reason is None:
+            return None
+        return (
+            f"The storage rack in the area {area} does not accept the part type "
+            f"{self._type_name} ({storage.robot.name}: {reason})."
+        )
+
+    def last_area(self, area: str) -> str | NoWay:
+        """Return the area with the rack where the part ends. It stays in its area when possible."""
+        reachable = [name for name in self._reachable(area) if self._factory.areas[name].storage]
+        if not reachable:
+            where = "The factory" if self._factory.vehicles else f"The area {area}"
+            return NoWay((f"{where} has no storage rack for the part type {self._type_name}.",))
+        problems = [self.rack_problem(name) or self.arm_problem(name) for name in reachable]
+        if None in problems:
+            return reachable[problems.index(None)]
+        return NoWay(tuple(problem for problem in problems if problem is not None))
+
+    def _reachable(self, area: str) -> list[str]:
+        """Return the areas where the part can go, with its own area first."""
+        # Without vehicles, a part cannot leave its area.
+        others = [name for name in self._factory.areas if name != area]
+        return [area, *others] if self._factory.vehicles else [area]
+
     def next_area(self, area: str, machine_type: str) -> str | NoWay:
         """Return the area of the next step. The part stays in its area when this is possible."""
-        # Without vehicles, a part cannot leave its area.
-        reachable = list(self._factory.areas) if self._factory.vehicles else [area]
-        reachable.sort(key=lambda name: name != area)
+        reachable = self._reachable(area)
         where = "The factory" if self._factory.vehicles else f"The area {area}"
         machines = {
             name: [
@@ -95,14 +139,23 @@ class _Search:
 
 def way(type_name: str, start: str, factory: Factory, scenario: Scenario) -> list[str] | NoWay:
     """Return the area at the start and the area of each step, or all reasons against this way."""
+    route = scenario.routes[type_name]
     search = _Search(type_name, factory, scenario.types[type_name])
     # The same reason can come from the start and from a step.
     problems = dict.fromkeys(filter(None, [search.arm_problem(start)]))
+    if route.start == "storage" and (reason := search.rack_problem(start)):
+        problems[reason] = None
     areas = [start]
-    for step in scenario.routes[type_name].steps:
+    for step in route.steps:
         area = search.next_area(areas[-1], _machine_type(step))
         if isinstance(area, NoWay):
             problems |= dict.fromkeys(area.problems)
         else:
             areas.append(area)
+    if route.end == "storage":
+        end = search.last_area(areas[-1])
+        if isinstance(end, NoWay):
+            problems |= dict.fromkeys(end.problems)
+        else:
+            areas.append(end)
     return NoWay(tuple(problems)) if problems else areas

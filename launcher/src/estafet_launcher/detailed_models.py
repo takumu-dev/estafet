@@ -23,17 +23,23 @@ class DetailedModel:
     parts: frozenset[str]
 
     def look(
-        self, part: str, simple: Shapes, color: str | None = None, origin: str = ORIGIN
+        self,
+        part: str,
+        simple: Shapes,
+        color: str | None = None,
+        origin: str = ORIGIN,
+        name: str | None = None,
     ) -> Shapes:
         """Return the shapes of a part with its detailed look. Without one, they do not change.
 
         With a color, the full part has this color. If not, it has the colors of its file. All files
         of a model can have the same origin, so `origin` is the pose of this point in the part.
+        A part that is there more than one time needs a different `name` each time.
         """
         if part not in self.parts:
             return simple
         file = mesh(f"file://{_FOLDER_OF_THE_WORLD}/{self.folder}/{part}.glb")
-        return Shapes(touched=simple.touched, seen=visual(part, file, color, origin).seen)
+        return Shapes(touched=simple.touched, seen=visual(name or part, file, color, origin).seen)
 
 
 @dataclass(frozen=True, slots=True)

@@ -2,7 +2,7 @@
 
 import math
 
-from estafet_common.run_file import RunFile
+from estafet_common.run_file import Arm, Place, RunFile, StorageRobot
 
 _WINDOW = (
     "<window><width>1280</width><height>800</height><title>Estafet</title>"
@@ -19,16 +19,28 @@ _HIDDEN = (
 )
 
 
+def _view_of_machines(arm: Arm, machines: list[Place]) -> str:
+    # The machines stand beside the arm. From the other side, the camera sees their open front.
+    side = 1 if sum(machine.x - arm.x for machine in machines) < 0 else -1
+    turn = math.pi / 2 + side * 0.69
+    return f"{arm.x + side * 0.95:g} {arm.y - 1.35:g} 1.75 0 0.48 {turn:.2f}"
+
+
+def _view_of_rack(arm: Arm, rack: StorageRobot) -> str:
+    # The front of the rack points to the arm, so the camera stands on the side of the arm.
+    side = 1 if rack.x < arm.x else -1
+    turn = math.pi / 2 + side * 0.56
+    return f"{arm.x + side * 0.65:g} {arm.y - 1.75:g} 1.95 0 0.5 {turn:.2f}"
+
+
 def window_layout(run: RunFile) -> str:
     """Return the layout, with a camera that looks at the area where the first part starts."""
     places = {place.name: place for place in run.places}
     area = places[run.parts[0].start].area if run.parts else run.arms[0].area
     arm = next(arm for arm in run.arms if arm.area == area)
-    # The machines stand beside the arm. From the other side, the camera sees their open front.
+    rack = next((robot for robot in run.storage_robots if robot.area == area), None)
     machines = [places[machine.name] for machine in run.machines if machine.area == area]
-    side = 1 if sum(machine.x - arm.x for machine in machines) < 0 else -1
-    turn = math.pi / 2 + side * 0.69
-    camera = f"{arm.x + side * 0.95:g} {arm.y - 1.35:g} 1.75 0 0.48 {turn:.2f}"
+    camera = _view_of_machines(arm, machines) if rack is None else _view_of_rack(arm, rack)
     return (
         _WINDOW + "<plugin filename='MinimalScene' name='3D View'><gz-gui><title>3D View</title>"
         "<property type='bool' key='showTitleBar'>false</property>"

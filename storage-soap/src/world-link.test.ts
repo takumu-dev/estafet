@@ -62,6 +62,23 @@ test("the axes of this robot move to the target and give their real positions", 
   expect(requests).toEqual(["storage-robot-1", ["storage-robot-1", 0.1, 0.5, -0.2, 1.5]]);
 });
 
+test("the time limit of a movement is a whole number of milliseconds", async () => {
+  const limits: (string | null)[] = [];
+  const transport = createRouterTransport(({ service }) => {
+    service(StorageHardware, {
+      moveAxes: (_, { requestHeader }) => {
+        limits.push(requestHeader.get("connect-timeout-ms"));
+        return { positions: position };
+      },
+    });
+  });
+
+  await new WorldAxes(transport, "storage-robot-1").move(position, 1.23456789);
+
+  // The gRPC protocol permits no decimal point here.
+  expect(limits).toEqual(["13704"]);
+});
+
 test("a world program that does not answer gives the reason", async () => {
   const transport = createRouterTransport(({ service }) => {
     service(WorldLink, { getPlace: () => new Promise(() => undefined) });

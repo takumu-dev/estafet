@@ -10,18 +10,20 @@ import grpc
 from estafet_api import clock_pb2, clock_pb2_grpc, world_pb2, world_pb2_grpc
 from estafet_common import RunClock
 from estafet_common.arm_kinematics import JOINT_NAMES, Joints
+from estafet_common.storage_axes import AxisPositions
 
 from estafet_world.calculated import CalculatedWorld
 from estafet_world.machines import Machines, MachineState
 from estafet_world.processes import Places, Processes
 from estafet_world.refusals import (
-    ArmIsMoving,
     MachineIsEmpty,
     PlaceIsFull,
     Refusal,
+    RobotIsMoving,
     UnknownName,
 )
 from estafet_world.steps import Confirmation, OrderReports, SteppedClock
+from estafet_world.storage_hardware import StorageHardware
 from estafet_world.world import World
 
 # How often the clock service sends the time, in seconds.
@@ -128,13 +130,23 @@ async def _refuse[Request, Response](
     match reason:
         case UnknownName(kind, name):
             await context.abort(grpc.StatusCode.NOT_FOUND, f"The run has no {kind} {name!r}.")
-        case ArmIsMoving(arm):
-            text = f"The arm {arm} moves."
+        case RobotIsMoving(kind, name):
+            text = f"The {kind} {name} moves."
         case PlaceIsFull(place, part):
             text = f"The part {part} is in the place {place}."
         case MachineIsEmpty(machine):
             text = f"The machine {machine} has no part."
     await context.abort(grpc.StatusCode.FAILED_PRECONDITION, text)
+
+
+async def _check_duration[Request, Response](
+    duration: float, context: grpc.aio.ServicerContext[Request, Response]
+) -> None:
+    if not _MIN_DURATION <= duration < math.inf:
+        await context.abort(
+            grpc.StatusCode.INVALID_ARGUMENT,
+            f"A movement takes a minimum of {_MIN_DURATION} seconds.",
+        )
 
 
 async def _read_state(
@@ -264,15 +276,11 @@ class ArmHardwareService(world_pb2_grpc.ArmHardwareServicer):
             await context.abort(
                 grpc.StatusCode.INVALID_ARGUMENT, f"An arm needs {len(JOINT_NAMES)} positions."
             )
-        if not _MIN_DURATION <= request.duration < math.inf:
-            await context.abort(
-                grpc.StatusCode.INVALID_ARGUMENT,
-                f"A movement takes a minimum of {_MIN_DURATION} seconds.",
-            )
+        await _check_duration(request.duration, context)
         result = await self._world.move_joints(
             request.arm, cast("Joints", values), request.duration
         )
-        if isinstance(result, UnknownName | ArmIsMoving):
+        if isinstance(result, UnknownName | RobotIsMoving):
             await _refuse(context, result)
         return world_pb2.MoveJointsResponse(positions=result)
 
@@ -304,6 +312,48 @@ class ArmHardwareService(world_pb2_grpc.ArmHardwareServicer):
         return world_pb2.GetPartResponse(
             x=pose.x, y=pose.y, z=pose.z, turn=pose.turn, height=part.height
         )
+
+
+def _axes_message(positions: AxisPositions) -> world_pb2.AxisPositions:
+    return world_pb2.AxisPositions(
+        along=positions.along, height=positions.height, reach=positions.reach
+    )
+
+
+class StorageHardwareService(world_pb2_grpc.StorageHardwareServicer):
+    """The storage robots of the 3D world."""
+
+    def __init__(self, hardware: StorageHardware) -> None:
+        """Use the storage robots of the run."""
+        self._hardware = hardware
+
+    async def GetAxes(
+        self,
+        request: world_pb2.GetAxesRequest,
+        context: grpc.aio.ServicerContext[world_pb2.GetAxesRequest, world_pb2.GetAxesResponse],
+    ) -> world_pb2.GetAxesResponse:
+        """Return the real positions of the axes."""
+        result = self._hardware.positions(request.robot)
+        if isinstance(result, UnknownName):
+            await _refuse(context, result)
+        return world_pb2.GetAxesResponse(positions=_axes_message(result))
+
+    async def MoveAxes(
+        self,
+        request: world_pb2.MoveAxesRequest,
+        context: grpc.aio.ServicerContext[world_pb2.MoveAxesRequest, world_pb2.MoveAxesResponse],
+    ) -> world_pb2.MoveAxesResponse:
+        """Move the axes of a storage robot."""
+        target = AxisPositions(request.target.along, request.target.height, request.target.reach)
+        if not request.HasField("target") or not all(map(math.isfinite, target)):
+            await context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT, "A storage robot needs a position for each axis."
+            )
+        await _check_duration(request.duration, context)
+        result = await self._hardware.move(request.robot, target, request.duration)
+        if isinstance(result, UnknownName | RobotIsMoving):
+            await _refuse(context, result)
+        return world_pb2.MoveAxesResponse(positions=_axes_message(result))
 
 
 type _DriveContext = grpc.aio.ServicerContext[world_pb2.DriveRequest, world_pb2.DriveResponse]

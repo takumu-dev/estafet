@@ -1,7 +1,7 @@
 # The standard factory. api/factory-file/factory.schema.json explains each field.
 version: 1
 name: standard
-planned_times: { arm_move: 17, vehicle_trip: { fixed: 5, per_meter: 2.6 } }
+planned_times: { arm_move: 17, storage_move: 9, vehicle_trip: { fixed: 5, per_meter: 2.6 } }
 areas:
   inspection:
     arm:
@@ -26,6 +26,18 @@ areas:
     docks:
       - { name: dock-1, position: [3.65, -0.65] }
       - { name: dock-2, position: [4.35, -0.65] }
+    storage:
+      name: storage
+      rows: 4
+      columns: 5
+      position: [3.35, 0.0]
+      turn: 90
+      robot:
+        name: storage-robot-1
+        vendor: Stavrack
+        model: H20
+        plugin: storage-soap
+        address: http://storage-robot-1:8080
   machining:
     arm:
       name: arm-1
