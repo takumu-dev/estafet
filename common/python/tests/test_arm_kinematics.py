@@ -10,6 +10,7 @@ from estafet_common.arm_kinematics import (
     hand_pose,
     joints_for,
     reaches,
+    side_between,
 )
 
 
@@ -70,6 +71,24 @@ def test_the_side_has_no_effect_for_other_points() -> None:
     pose = HandPose(-0.35, -0.65, 0.6, 0.0)
 
     assert joints_for(pose, Side.LEFT) == joints_for(pose, Side.RIGHT)
+
+
+@pytest.mark.parametrize(
+    ("origin", "target", "side"),
+    [
+        ((-0.7, 0.0), (0.0, 0.55), Side.LEFT),
+        ((-0.7, 0.0), (-0.35, -0.65), Side.RIGHT),
+        ((0.35, -0.65), (-0.7, 0.0), Side.RIGHT),
+        # Only the target is directly behind the arm, and the origin is a little to the left.
+        ((-0.6, 0.065), (-0.7, -0.069), Side.LEFT),
+        ((-0.7, 0.01), (-0.7, -0.01), Side.LEFT),
+        ((0.7, 0.0), (0.0, -0.55), Side.LEFT),
+    ],
+)
+def test_the_side_gives_the_shorter_turn(
+    origin: tuple[float, float], target: tuple[float, float], side: Side
+) -> None:
+    assert side_between(origin, target) is side
 
 
 def test_a_point_that_is_too_far_is_out_of_reach() -> None:

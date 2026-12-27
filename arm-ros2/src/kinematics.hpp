@@ -42,6 +42,10 @@ struct OutOfReach {
 [[nodiscard]] std::expected<Joints, OutOfReach> joints_for(const HandPose& pose,
                                                            Side side = Side::left);
 
+/// Returns the side with the shorter turn between two points. The side is important only when one
+/// of the points is directly behind the arm.
+[[nodiscard]] Side side_between(const HandPose& origin, const HandPose& target);
+
 /// Returns where the hand is with these joint positions.
 [[nodiscard]] HandPose hand_pose(const Joints& joints);
 

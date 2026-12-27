@@ -47,6 +47,18 @@ TEST_CASE("the side has no effect for other points") {
     CHECK(joints_for(dock, Side::left) == joints_for(dock, Side::right));
 }
 
+TEST_CASE("the side gives the shorter turn between two points") {
+    const HandPose behind{.x = -0.7, .y = 0.0};
+
+    CHECK(side_between(behind, {.x = 0.0, .y = 0.55}) == Side::left);
+    CHECK(side_between(behind, {.x = -0.35, .y = -0.65}) == Side::right);
+    CHECK(side_between({.x = 0.35, .y = -0.65}, behind) == Side::right);
+    // Only the target is directly behind the arm, and the origin is a little to the left.
+    CHECK(side_between({.x = -0.6, .y = 0.065}, {.x = -0.7, .y = -0.069}) == Side::left);
+    CHECK(side_between(behind, behind) == Side::left);
+    CHECK(side_between({.x = 0.7, .y = 0.0}, {.x = 0.0, .y = -0.55}) == Side::left);
+}
+
 TEST_CASE("the hand is where the joints put it") {
     const HandPose pose{.x = -0.6, .y = 0.3, .z = 0.505, .turn = 0.4};
 

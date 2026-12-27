@@ -33,17 +33,17 @@ async def test_the_part_goes_to_the_target_and_the_arm_goes_back_to_its_rest_pos
     assert seen == [(Phase.PICK, 1), (Phase.CARRY, 1), (Phase.PLACE, 1), (Phase.RETURN, 1)]
 
 
-@pytest.mark.parametrize("dock", ["dock-1", "dock-2"])
+@pytest.mark.parametrize("target", ["dock-1", "dock-2", "waiting-1"])
 async def test_the_arm_does_not_go_around_its_front_from_a_place_behind_it(
-    mover: Mover, hardware: FakeHardware, dock: str
+    mover: Mover, hardware: FakeHardware, target: str
 ) -> None:
     hardware.part_pose = replace(hardware.part_pose, x=3.3, y=0.0)
     start = hardware.clock.now
 
-    failure, _ = await _move(mover, MoveOrder(1, "B1", "behind", dock))
+    failure, _ = await _move(mover, MoveOrder(1, "B1", "behind", target))
 
     assert failure is None
-    # With the long way, dock-2 needs more than 18 seconds and dock-1 more than 21 seconds.
+    # The long way to each of these places needs more than 18 seconds.
     assert hardware.clock.now - start < 17.0
 
 

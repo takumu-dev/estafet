@@ -27,6 +27,8 @@ PLACE_TOLERANCE = 0.05
 # the position would otherwise change the angle from half a turn to the opposite, and the arm would
 # go around its other side.
 _MORE_THAN_HALF_A_TURN = 0.1
+# Two turns are the same when they differ only because of rounded numbers.
+_ROUNDING = 1e-6
 
 
 type Joints = tuple[float, float, float, float, float]
@@ -77,15 +79,26 @@ def joints_for(pose: HandPose, side: Side = Side.LEFT) -> Joints | OutOfReach:
         UPPER_ARM_LENGTH + FOREARM_LENGTH * math.cos(elbow),
     )
     wrist = math.pi - shoulder - elbow
-    yaw = _yaw_for(pose, side)
+    yaw = _yaw_for(pose.x, pose.y, side)
     # The hand points down, so the roll joint turns it in the opposite direction.
     roll = math.remainder(yaw - pose.turn, math.pi)
     return (yaw, shoulder, elbow, wrist, roll)
 
 
-def _yaw_for(pose: HandPose, side: Side) -> float:
+def side_between(origin: tuple[float, float], target: tuple[float, float]) -> Side:
+    """Return the side with the shorter turn between two points.
+
+    The side is important only when one of the points is directly behind the arm.
+    """
+    left, right = (
+        abs(_yaw_for(*origin, side) - _yaw_for(*target, side)) for side in (Side.LEFT, Side.RIGHT)
+    )
+    return Side.RIGHT if right < left - _ROUNDING else Side.LEFT
+
+
+def _yaw_for(x: float, y: float, side: Side) -> float:
     start_of_behind = math.pi - _MORE_THAN_HALF_A_TURN
-    direction = math.atan2(pose.y, pose.x)
+    direction = math.atan2(y, x)
     if side is Side.LEFT and direction < -start_of_behind:
         return direction + 2 * math.pi
     if side is Side.RIGHT and direction > start_of_behind:

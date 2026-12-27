@@ -192,9 +192,11 @@ Mover::Mover(ArmBase arm, Places places, WorldLink& link)
     : arm_{std::move(arm)}, places_{std::move(places)}, link_{&link}, target_{rest_joints()} {}
 
 Side Mover::side_of(const MoveOrder& order) const {
-    const double origin = places_.at(order.origin).y - arm_.y;
-    const double target = places_.at(order.target).y - arm_.y;
-    return origin + target < 0.0 ? Side::right : Side::left;
+    const auto from_arm = [this](const std::string& name) {
+        const Place& place = places_.at(name);
+        return HandPose{.x = place.x - arm_.x, .y = place.y - arm_.y};
+    };
+    return side_between(from_arm(order.origin), from_arm(order.target));
 }
 
 Result<void> Mover::move(const MoveOrder& order, const Orders::Progress& progress, ClockHold& hold,

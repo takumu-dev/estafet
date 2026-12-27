@@ -17,6 +17,7 @@ from estafet_common.arm_kinematics import (
     Side,
     hand_pose,
     joints_for,
+    side_between,
 )
 from estafet_common.run_file import Arm, Place
 
@@ -84,7 +85,7 @@ class Mover:
     async def move(self, order: MoveOrder, progress: Progress) -> MoveFailure | None:
         """Do one order. The places in the order must exist."""
         origin, target = self._places[order.origin], self._places[order.target]
-        self._side = self._side_of(origin, target)
+        self._side = side_between(self._from_arm(origin), self._from_arm(target))
         picks = await self._pick(order.part, origin, progress)
         failure = (
             picks
@@ -97,14 +98,8 @@ class Mover:
         way_back = await self._go(REST_JOINTS, _TRAVEL_SPEED)
         return failure or way_back
 
-    def _side_of(self, origin: Place, target: Place) -> Side:
-        """Return the side of the arm where the two places are.
-
-        For a place behind the arm, the arm turns to this side, and then it does not go around its
-        front with the part.
-        """
-        sideways = (origin.y - self._arm.y) + (target.y - self._arm.y)
-        return Side.RIGHT if sideways < 0 else Side.LEFT
+    def _from_arm(self, place: Place) -> tuple[float, float]:
+        return place.x - self._arm.x, place.y - self._arm.y
 
     async def _pick(self, part: str, origin: Place, progress: Progress) -> int | MoveFailure:
         """Try to take a part. Return how many picks were necessary."""

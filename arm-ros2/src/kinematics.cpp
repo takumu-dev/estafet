@@ -16,6 +16,8 @@ constexpr double tool_length = 0.20;
 // the position would otherwise change the angle from half a turn to the opposite, and the arm would
 // go around its other side.
 constexpr double more_than_half_a_turn = 0.1;
+// Two turns are the same when they differ only because of rounded numbers.
+constexpr double rounding = 1e-6;
 
 double yaw_for(const HandPose& pose, Side side) {
     constexpr double start_of_behind = std::numbers::pi - more_than_half_a_turn;
@@ -51,6 +53,13 @@ std::expected<Joints, OutOfReach> joints_for(const HandPose& pose, Side side) {
     // The hand points down, so the roll joint turns it in the opposite direction.
     const double roll = std::remainder(yaw - pose.turn, std::numbers::pi);
     return Joints{yaw, shoulder, elbow, wrist, roll};
+}
+
+Side side_between(const HandPose& origin, const HandPose& target) {
+    const auto turn = [&](Side side) {
+        return std::abs(yaw_for(origin, side) - yaw_for(target, side));
+    };
+    return turn(Side::right) < turn(Side::left) - rounding ? Side::right : Side::left;
 }
 
 HandPose hand_pose(const Joints& joints) {
