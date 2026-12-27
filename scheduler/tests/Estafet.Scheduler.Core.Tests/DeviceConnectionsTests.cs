@@ -14,6 +14,7 @@ public sealed class DeviceConnectionsTests
     private readonly JumpingClock _clock = new();
     private readonly FakeArmPlugin _arms = new();
     private readonly FakeMachinePlugin _machines = new();
+    private readonly FakeStoragePlugin _storages = new();
     private readonly FakeFleetPlugin _fleets = new();
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -34,6 +35,24 @@ public sealed class DeviceConnectionsTests
 
         Assert.Same(Assert.Single(_fleets.Devices), devices.FleetManagers["fleet-1"]);
         Assert.Contains(devices.FleetManagers["fleet-1"], devices.All);
+    }
+
+    [Fact]
+    public async Task A_storage_robot_is_a_device_with_its_own_kind_of_plugin()
+    {
+        RunFile run = Example.RunWithStorage(Example.Run(), 1, 2, "inspection");
+
+        await using DeviceSet devices = await ConnectAsync(run);
+
+        Assert.Same(
+            Assert.Single(_storages.Devices), devices.StorageRobots["robot-inspection"]);
+        Assert.Contains(devices.StorageRobots["robot-inspection"], devices.All);
+        Assert.Equal(
+            "robot-inspection: There is no plugin test-arm for a storage robot, only test-storage.",
+            await FailAsync(run with
+            {
+                StorageRobots = [run.StorageRobots[0] with { Plugin = "test-arm" }],
+            }));
     }
 
     [Fact]
@@ -158,7 +177,8 @@ public sealed class DeviceConnectionsTests
 
     private Task<Checked<DeviceSet>> TryAsync(RunFile run, params IDevicePlugin[] more) =>
         new DeviceConnections(
-            [_arms, _machines, _fleets, .. more], new PluginServices(_clock, TimeProvider.System))
+            [_arms, _machines, _storages, _fleets, .. more],
+            new PluginServices(_clock, TimeProvider.System))
             .ConnectAsync(run);
 
     private async Task<DeviceSet> ConnectAsync(RunFile run, params IDevicePlugin[] more) =>

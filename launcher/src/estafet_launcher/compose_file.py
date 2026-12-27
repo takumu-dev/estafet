@@ -156,6 +156,9 @@ def compose_file(run: RunFile, *, fast: bool) -> str:
     moves = ["--planned-moves"] if fast else []
     devices = {arm.name: _device(arm.plugin, arm.name, *moves) for arm in run.arms}
     devices |= {machine.name: _device(machine.plugin, machine.name) for machine in run.machines}
+    devices |= {
+        robot.name: _device(robot.plugin, robot.name, *moves) for robot in run.storage_robots
+    }
     devices |= _fleet(run.fleet, *moves)
     services = {**world, **devices, "scheduler": _scheduler(list(devices))}
     # Docker connects an internal network only to the containers on it.

@@ -28,7 +28,7 @@ type Device {
 type Part {
   name: String!
   type: String!
-  "The place of the part, or the arm or vehicle that moves it."
+  "The place of the part, or the robot or vehicle that moves it."
   place: String!
 }
 
@@ -160,6 +160,8 @@ enum StepState {
 enum StepTask {
   MOVE
   PROCESS
+  STORE
+  RETRIEVE
   BRING_VEHICLE
   DRIVE
   RELEASE_VEHICLE

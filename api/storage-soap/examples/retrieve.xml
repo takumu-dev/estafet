@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <Retrieve xmlns="urn:estafet:storage:1">
+      <order>7</order>
+      <part>B1</part>
+      <row>2</row>
+      <column>3</column>
+    </Retrieve>
+  </soap:Body>
+</soap:Envelope>

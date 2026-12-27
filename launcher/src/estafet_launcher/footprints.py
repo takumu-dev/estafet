@@ -1,13 +1,22 @@
 """The size of each object on the floor. The 3D world and the check of the factory use it."""
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 from estafet_common import vehicle_shape
-from estafet_common.run_file import Arm, Machine, Place
+from estafet_common.run_file import Arm, Machine, Place, StorageRobot
 
 from estafet_launcher.machine_models import MACHINE_MODELS
+from estafet_launcher.storage_rack import (
+    CELL_DEPTH,
+    LANE_DEPTH,
+    REACH,
+    TABLE_DEPTH,
+    TABLE_LENGTH,
+    lane_length,
+    size_of,
+)
 
 RACK_DEPTH = 0.24
 # The rack is a little longer than its row of places.
@@ -45,10 +54,10 @@ class Row:
 
 
 def rows(places: Iterable[Place]) -> list[Row]:
-    """Return all rows of places. The place in a machine or on a vehicle is not in a row."""
+    """Return all rows of waiting places. The other places are parts of a different object."""
     found: dict[str, list[Place]] = {}
     for place in places:
-        if place.type not in ("machine", "dock"):
+        if place.type == "waiting":
             found.setdefault(place.name.rsplit("-", 1)[0], []).append(place)
     return [Row(name, tuple(row)) for name, row in found.items()]
 
@@ -123,8 +132,26 @@ def _arm(arm: Arm) -> Footprint:
     return Footprint(arm.name, arm.x, arm.y, 2 * ARM_BASE_RADIUS, 2 * ARM_BASE_RADIUS, 0.0)
 
 
+def _storage(robot: StorageRobot) -> Iterator[Footprint]:
+    """Return the area of the cells with the lane, and the area of the transfer places."""
+    cos, sin = math.cos(robot.turn), math.sin(robot.turn)
+    _, columns = size_of(robot)
+    front, back = -LANE_DEPTH / 2, REACH + CELL_DEPTH / 2
+    for name, middle, depth, length in (
+        (f"{robot.name}-rack", (front + back) / 2, back - front, lane_length(columns)),
+        (f"{robot.name}-table", -REACH, TABLE_DEPTH, TABLE_LENGTH),
+    ):
+        # The depth is along the direction of the robot.
+        yield Footprint(
+            name, robot.x + middle * cos, robot.y + middle * sin, depth, length, robot.turn
+        )
+
+
 def footprints(
-    arms: Iterable[Arm], machines: Iterable[Machine], places: Sequence[Place]
+    arms: Iterable[Arm],
+    machines: Iterable[Machine],
+    storage_robots: Iterable[StorageRobot],
+    places: Sequence[Place],
 ) -> list[Footprint]:
     """Return the area of each object that stands on the floor.
 
@@ -138,6 +165,7 @@ def footprints(
             for machine in machines
             if machine.type in MACHINE_MODELS
         ),
+        *(area for robot in storage_robots for area in _storage(robot)),
         *(
             Footprint(row.name, row.x, row.y, row.rack_length, RACK_DEPTH, row.turn)
             for row in rows(places)

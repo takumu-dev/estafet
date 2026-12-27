@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from itertools import combinations
 
 from estafet_common.arm_kinematics import reaches
-from estafet_common.run_file import RunFile
+from estafet_common.run_file import PlaceType, RunFile
 
 from estafet_launcher.footprints import footprints, rows
 from estafet_launcher.input_files import Factory, Scenario
@@ -27,12 +27,15 @@ _RESERVED_NAMES = {
 # scheduler, and has the name of this plugin.
 _SIMULATED_ARMS = {"arm-grpc", "arm-ros2"}
 _SIMULATED_MACHINES = {"cnc-opcua", "inspection"}
+_SIMULATED_STORAGE_ROBOTS = {"storage-soap"}
 _SIMULATED_FLEET_MANAGERS = {"fleet"}
 
 
 def _names(run: RunFile) -> Iterator[str]:
     names = Counter(
         [arm.name for arm in run.arms]
+        # A rack and the table with its transfer places are also objects in the 3D world.
+        + [f"{robot.name}{end}" for robot in run.storage_robots for end in ("", "-rack", "-table")]
         + [place.name for place in run.places]
         + [part.name for part in run.parts]
         # Each row of places is one object in the 3D world.
@@ -48,6 +51,7 @@ def _plugins(run: RunFile) -> Iterator[str]:
     for kind, devices, known in (
         ("arm", run.arms, _SIMULATED_ARMS),
         ("machine", run.machines, _SIMULATED_MACHINES),
+        ("storage robot", run.storage_robots, _SIMULATED_STORAGE_ROBOTS),
         ("fleet manager", [run.fleet.manager] if run.fleet else [], _SIMULATED_FLEET_MANAGERS),
     ):
         for device in devices:
@@ -68,11 +72,14 @@ def _models(run: RunFile) -> Iterator[str]:
 
 
 def _layout(run: RunFile) -> Iterator[str]:
-    for one, other in combinations(footprints(run.arms, run.machines, run.places), 2):
+    objects = footprints(run.arms, run.machines, run.storage_robots, run.places)
+    for one, other in combinations(objects, 2):
         if one.touches(other):
             yield f"The objects {one.name} and {other.name} touch each other."
+    # Only the storage robot goes to the cells.
+    places = [place for place in run.places if place.type != "storage"]
     for arm in run.arms:
-        for place in run.places:
+        for place in places:
             if place.area == arm.area and not reaches(place.x - arm.x, place.y - arm.y, place.z):
                 yield f"The place {place.name} is out of the reach of {arm.name}."
 
@@ -87,23 +94,27 @@ def _programs(scenario: Scenario, run: RunFile) -> Iterator[str]:
 def _ways(factory: Factory, scenario: Scenario, run: RunFile) -> Iterator[str]:
     """Check the full way of each part, through all areas."""
     area_of = {place.name: place.area for place in run.places}
-    # How many waiting places each area needs at one time: for the parts that start there, and for
-    # those that come from a different area.
-    needed = Counter(area_of[part.start] for part in run.parts)
+    # How many places of each type each area needs at one time: for the parts that start there, and
+    # for those that come from a place of a different type or area.
+    needed = Counter[tuple[str, PlaceType]]()
     # All parts of one type that start in one area have the same way.
     parts = Counter((part.type, area_of[part.start]) for part in run.parts)
     for (type_name, start), count in parts.items():
         areas = way(type_name, start, factory, scenario)
         if isinstance(areas, NoWay):
             yield from areas.problems
-        elif areas[-1] != start:
-            needed[areas[-1]] += count
-    places = Counter(place.area for place in run.places if place.type == "waiting")
-    for area, count in needed.items():
-        if count > places[area]:
+            continue
+        route = scenario.routes[type_name]
+        # A part that ends where it starts needs only one place.
+        for area, kind in {(start, route.start), (areas[-1], route.end)}:
+            needed[area, kind] += count
+    places = Counter((place.area, place.type) for place in run.places)
+    for (area, place_type), count in needed.items():
+        available = places[area, place_type]
+        if count > available:
             yield (
-                f"The area {area} has {places[area]} waiting places, but the parts that start and "
-                f"end there need {count}."
+                f"The area {area} has {available} {place_type} places, but the parts that start "
+                f"and end there need {count}."
             )
 
 

@@ -14,13 +14,19 @@ internal sealed record RunFile(
     TimeSpan PlannedArmMove,
     IReadOnlyList<Arm> Arms,
     IReadOnlyList<Machine> Machines,
+    IReadOnlyList<StorageRobot> StorageRobots,
     IReadOnlyList<Place> Places,
     IReadOnlyList<ProcessProgram> Programs,
     IReadOnlyList<Part> Parts,
     Fleet? Fleet = null)
 {
     public IEnumerable<Device> Devices =>
-        [.. Arms, .. Machines, .. Fleet is null ? Array.Empty<Device>() : [Fleet.Manager]];
+    [
+        .. Arms,
+        .. Machines,
+        .. StorageRobots,
+        .. Fleet is null ? Array.Empty<Device>() : [Fleet.Manager],
+    ];
 }
 
 /// <summary>What all devices have. Only the plugin reads the address and the settings.</summary>
@@ -55,8 +61,28 @@ internal sealed record Machine(
     IReadOnlyList<string> AcceptedTypes)
     : Device(Name, Plugin, Vendor, Model, Address, Settings);
 
-/// <summary>A place for one part.</summary>
-internal sealed record Place(string Name, string Area, PlaceType Type);
+/// <summary>A robot that is attached to a rack. It moves parts of the accepted types between the
+/// cells and two transfer places: one for incoming parts, and one for outgoing parts.</summary>
+internal sealed record StorageRobot(
+    string Name,
+    string Area,
+    string Plugin,
+    string Vendor,
+    string Model,
+    string Address,
+    JsonElement Settings,
+    IReadOnlyList<string> AcceptedTypes,
+    string Incoming,
+    string Outgoing,
+    IReadOnlyList<Cell> Cells,
+    TimeSpan PlannedMove)
+    : Device(Name, Plugin, Vendor, Model, Address, Settings);
+
+/// <summary>A cell of a rack. The place with this name has its position.</summary>
+internal sealed record Cell(string Place, int Row, int Column);
+
+/// <summary>A place for one part. The position is in metres.</summary>
+internal sealed record Place(string Name, string Area, PlaceType Type, double X, double Y, double Z);
 
 internal enum PlaceType
 {
@@ -65,6 +91,12 @@ internal enum PlaceType
 
     /// <summary>The tray of the vehicle that stands at a dock.</summary>
     Dock,
+
+    /// <summary>A cell of a rack. Only the storage robot can reach it.</summary>
+    Storage,
+
+    /// <summary>A place where an arm and a storage robot pass a part to each other.</summary>
+    Transfer,
 }
 
 /// <summary>A process program of a machine type.</summary>

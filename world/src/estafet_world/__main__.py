@@ -26,10 +26,12 @@ from estafet_world.service import (
     CalculatedMovesService,
     ClockService,
     SteppedClockService,
+    StorageHardwareService,
     VehicleHardwareService,
     WorldLinkService,
 )
 from estafet_world.steps import SCHEDULER, SteppedClock
+from estafet_world.storage_hardware import StorageHardware
 from estafet_world.world import World
 
 _LOG = logging.getLogger("world")
@@ -69,7 +71,7 @@ async def _serve(
 
 
 def _devices(run: RunFile) -> list[str]:
-    names = [device.name for device in (*run.arms, *run.machines)]
+    names = [device.name for device in (*run.arms, *run.machines, *run.storage_robots)]
     if run.fleet is not None:
         names += [run.fleet.manager.name, *(vehicle.name for vehicle in run.fleet.vehicles)]
     return names
@@ -110,7 +112,7 @@ async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Name
     try:
         gazebo = Gazebo(run, asyncio.get_running_loop())
         if not await gazebo.wait_until_complete(_LOAD_TIMEOUT):
-            _LOG.error("Gazebo did not load all arms, vehicles and parts of the run.")
+            _LOG.error("Gazebo did not load all robots, vehicles and parts of the run.")
             return 1
 
         world = World(run, gazebo)
@@ -119,6 +121,9 @@ async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Name
         world_pb2_grpc.add_ArmHardwareServicer_to_server(ArmHardwareService(world), link_server)
         world_pb2_grpc.add_VehicleHardwareServicer_to_server(
             VehicleHardwareService(world), link_server
+        )
+        world_pb2_grpc.add_StorageHardwareServicer_to_server(
+            StorageHardwareService(StorageHardware(run.storage_robots, gazebo)), link_server
         )
         async with _serve(options, ClockService(gazebo.clock, _programs(run)), link_server):
             speed = asyncio.create_task(_report_speed(gazebo.clock))

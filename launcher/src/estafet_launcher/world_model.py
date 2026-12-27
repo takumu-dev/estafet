@@ -36,6 +36,7 @@ from estafet_launcher.shapes import (
     system,
     visual,
 )
+from estafet_launcher.storage_model import storage_model
 from estafet_launcher.vehicle_model import vehicle_model
 
 # With 1 ms, the simulation is too near to real time on a laptop.
@@ -305,6 +306,10 @@ def world_model(run: RunFile, detailed: DetailedModels) -> str:
             for machine in run.machines
         )
         + "".join(_arm(arm, detailed.of(arm.vendor, arm.model)) for arm in run.arms)
+        + "".join(
+            storage_model(robot, detailed.of(robot.vendor, robot.model))
+            for robot in run.storage_robots
+        )
         + "".join(
             vehicle_model(
                 vehicle.name, places[vehicle.start], detailed.of(vehicle.vendor, vehicle.model)

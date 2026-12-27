@@ -2,10 +2,10 @@ syntax = "proto3";
 
 // The world program connects the device programs to the simulated hardware.
 //
-// The world program has two versions. In the 3D world, a part moves only when the fingers of an arm or
-// the tray of a vehicle carry it. The calculated world has no arms and no vehicles: each part is in a
-// place, and the program of an arm or a vehicle says when the part is in a different one. The
-// scheduler cannot reach these services.
+// The world program has two versions. In the 3D world, a part moves only when the fingers of an arm,
+// the tray of a vehicle or the fork of a storage robot carry it. The calculated world has no robots:
+// each part is in a place, and the program of an arm, a vehicle or a storage robot says when the part
+// is in a different one. The scheduler cannot reach these services.
 //
 // All lengths are in metres, all angles in radians, all forces in newtons, and all times in seconds
 // on the clock of the run. Positions are in the frame of the factory: x and y are the same as in the
@@ -52,6 +52,17 @@ service VehicleHardware {
   // speed until the next one. The answers have the real position, approximately 50 times in a second.
   // The vehicle stops when the call ends, also when the connection is lost.
   rpc Drive(stream DriveRequest) returns (stream DriveResponse);
+}
+
+// The hardware of the storage robots. Only the 3D world has it.
+service StorageHardware {
+  // Reads the real positions of the three axes of a storage robot. At the start, the fork is in the
+  // middle of the rack and of the lane.
+  rpc GetAxes(GetAxesRequest) returns (GetAxesResponse);
+
+  // Moves the three axes of a storage robot smoothly to a target, and answers when the movement ends.
+  // A robot does one movement at a time: a second call gets FAILED_PRECONDITION.
+  rpc MoveAxes(MoveAxesRequest) returns (MoveAxesResponse);
 }
 
 // The movements of parts without hardware. Only the calculated world has them.
@@ -117,6 +128,40 @@ message DriveResponse {
   double y = 3;
   // The direction of the vehicle. 0 is along x, and it becomes larger to the left.
   double turn = 4;
+}
+
+// The position of the fork of a storage robot. The run file has the position and the direction of the
+// robot.
+message AxisPositions {
+  // Along the columns, from the middle of the rack. Seen from the transfer places, it becomes larger to
+  // the right.
+  double along = 1;
+  // The height of the upper side of the fork above the floor.
+  double height = 2;
+  // From the middle of the lane. A positive position is at the side of the cells, and a negative one is
+  // at the side of the transfer places.
+  double reach = 3;
+}
+
+message GetAxesRequest {
+  // The name of the storage robot in the factory file. An unknown name gets NOT_FOUND.
+  string robot = 1;
+}
+
+message GetAxesResponse {
+  AxisPositions positions = 1;
+}
+
+message MoveAxesRequest {
+  string robot = 1;
+  AxisPositions target = 2;
+  // How long the movement takes. The minimum is 0.1 seconds.
+  double duration = 3;
+}
+
+message MoveAxesResponse {
+  // The real positions at the end of the movement.
+  AxisPositions positions = 1;
 }
 
 message GetPlaceRequest {

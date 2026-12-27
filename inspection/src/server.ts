@@ -51,7 +51,7 @@ export function createServer(
     if (result.kind === "started") {
       request.log.info({ order, part }, "The inspection started.");
     }
-    return reply.status(result.kind === "started" ? 201 : 200).send(toMessage(result.inspection));
+    return reply.status(result.kind === "started" ? 201 : 200).send(toMessage(result.order));
   });
 
   server.get<{ Params: { order: string } }>("/inspections/:order", async (request, reply) => {

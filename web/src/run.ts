@@ -76,7 +76,15 @@ export const runEventsQuery = /* GraphQL */ `
 
 export const runStates = ["WAITING", "RUNNING", "DONE", "FAILED", "STOPPED"] as const;
 export const stepStates = ["PLANNED", "RUNNING", "DONE", "FAILED"] as const;
-export const stepTasks = ["MOVE", "PROCESS", "BRING_VEHICLE", "DRIVE", "RELEASE_VEHICLE"] as const;
+export const stepTasks = [
+  "MOVE",
+  "PROCESS",
+  "STORE",
+  "RETRIEVE",
+  "BRING_VEHICLE",
+  "DRIVE",
+  "RELEASE_VEHICLE",
+] as const;
 export const deviceStates = ["CONNECTING", "READY", "BUSY"] as const;
 
 const stepSchema = z.object({

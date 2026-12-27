@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetOrderResponse xmlns="urn:estafet:storage:1">
+      <order>7</order>
+      <task>store</task>
+      <part>B1</part>
+      <row>2</row>
+      <column>3</column>
+      <state>done</state>
+      <acceptedAt>5</acceptedAt>
+      <endedAt>25</endedAt>
+    </GetOrderResponse>
+  </soap:Body>
+</soap:Envelope>

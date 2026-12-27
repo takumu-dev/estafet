@@ -156,9 +156,23 @@ internal sealed class Executor(
                 abort),
             ProcessStep process => devices.Machines[process.Device].ProcessAsync(
                 new ProcessOrder(number, process.Part, process.Program), onReport, abort),
+            StorageStep storage => SendStorageAsync(number, storage, onReport, abort),
             TransportStep transport => SendTransportAsync(number, transport, onReport, abort),
             _ => throw new NotSupportedException($"No device can do the step {step}."),
         };
+
+    private Task<OrderReport> SendStorageAsync(
+        int number, StorageStep step, Action<OrderReport> onReport, CancellationToken abort)
+    {
+        IStorageRobot robot = devices.StorageRobots[step.Device];
+        StorageOrder order = new(number, step.Part, step.Row, step.Column);
+        return step.Task switch
+        {
+            StorageTask.Store => robot.StoreAsync(order, onReport, abort),
+            StorageTask.Retrieve => robot.RetrieveAsync(order, onReport, abort),
+            _ => throw new NotSupportedException($"No device can do the task {step.Task}."),
+        };
+    }
 
     private Task<OrderReport> SendTransportAsync(
         int number, TransportStep step, Action<OrderReport> onReport, CancellationToken abort)

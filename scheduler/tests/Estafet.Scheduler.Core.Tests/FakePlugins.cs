@@ -63,6 +63,14 @@ internal sealed class FakeMachinePlugin(
         Connect<IMachine>(device, services, fake => fake);
 }
 
+internal sealed class FakeStoragePlugin(
+    string name = "test-storage", string vendor = "Acme", string model = "Rack 1")
+    : FakePlugin(name, vendor, model), IStorageRobotPlugin
+{
+    public Checked<IStorageRobot> Connect(DeviceEntry device, PluginServices services) =>
+        Connect<IStorageRobot>(device, services, fake => fake);
+}
+
 internal sealed class FakeFleetPlugin(
     string name = "test-fleet", string vendor = "Acme", string model = "Fleet 1")
     : FakePlugin(name, vendor, model), IFleetManagerPlugin

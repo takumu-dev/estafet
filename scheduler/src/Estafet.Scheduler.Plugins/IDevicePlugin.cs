@@ -4,8 +4,8 @@ namespace Estafet.Scheduler.Plugins;
 
 /// <summary>
 /// The support for one device API. A plugin is a public class with a constructor that has no
-/// parameters. It implements <see cref="IArmPlugin"/>, <see cref="IMachinePlugin"/> or
-/// <see cref="IFleetManagerPlugin"/>.
+/// parameters. It implements <see cref="IArmPlugin"/>, <see cref="IMachinePlugin"/>,
+/// <see cref="IStorageRobotPlugin"/> or <see cref="IFleetManagerPlugin"/>.
 /// </summary>
 public interface IDevicePlugin
 {
@@ -43,6 +43,20 @@ public interface IMachinePlugin : IDevicePlugin
     /// <param name="services">What the scheduler gives to each plugin.</param>
     /// <returns>The machine, or one sentence that says what is wrong in the factory file.</returns>
     Checked<IMachine> Connect(DeviceEntry device, PluginServices services);
+}
+
+/// <summary>The support for the API of a storage robot.</summary>
+public interface IStorageRobotPlugin : IDevicePlugin
+{
+    /// <summary>
+    /// Checks the address and the settings of a storage robot, and makes the connection object for it.
+    /// This function does not wait for the robot: <see cref="IDevice.WaitUntilReadyAsync"/> does this.
+    /// </summary>
+    /// <param name="device">The data of the storage robot in the factory file.</param>
+    /// <param name="services">What the scheduler gives to each plugin.</param>
+    /// <returns>The storage robot, or one sentence that says what is wrong in the factory file.
+    /// </returns>
+    Checked<IStorageRobot> Connect(DeviceEntry device, PluginServices services);
 }
 
 /// <summary>The support for the API of a fleet manager.</summary>

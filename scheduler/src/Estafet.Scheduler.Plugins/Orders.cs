@@ -13,6 +13,14 @@ public sealed record MoveOrder(int Number, string Part, string From, string To);
 /// <param name="Program">The number of the process program.</param>
 public sealed record ProcessOrder(int Number, string Part, int Program);
 
+/// <summary>Move a part between a cell of a rack and a transfer place in front of it.</summary>
+/// <param name="Number">A positive number that is unique, also in later runs.</param>
+/// <param name="Part">The name of the part.</param>
+/// <param name="Row">The row of the cell. The lowest row is 1.</param>
+/// <param name="Column">The column of the cell. Seen from the transfer places, the left column is 1.
+/// </param>
+public sealed record StorageOrder(int Number, string Part, int Row, int Column);
+
 /// <summary>
 /// Take a part from one area to a different one. A transport has three steps with the same number: a
 /// vehicle comes, it drives with the part, and it is free again.

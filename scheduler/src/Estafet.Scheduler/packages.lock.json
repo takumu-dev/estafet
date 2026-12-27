@@ -977,6 +977,12 @@
           "Estafet.Scheduler.RestConnections": "[0.0.0, )"
         }
       },
+      "estafet.scheduler.plugins.storagesoap": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )"
+        }
+      },
       "estafet.scheduler.restconnections": {
         "type": "Project",
         "dependencies": {

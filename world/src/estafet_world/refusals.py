@@ -8,15 +8,16 @@ from typing import Literal
 class UnknownName:
     """The run has no object with this name."""
 
-    kind: Literal["arm", "machine", "part", "place", "vehicle"]
+    kind: Literal["arm", "machine", "part", "place", "storage robot", "vehicle"]
     name: str
 
 
 @dataclass(frozen=True, slots=True)
-class ArmIsMoving:
-    """The arm does one movement at a time."""
+class RobotIsMoving:
+    """An arm or a storage robot does one movement at a time."""
 
-    arm: str
+    kind: Literal["arm", "storage robot"]
+    name: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,4 +35,4 @@ class MachineIsEmpty:
     machine: str
 
 
-type Refusal = UnknownName | ArmIsMoving | PlaceIsFull | MachineIsEmpty
+type Refusal = UnknownName | RobotIsMoving | PlaceIsFull | MachineIsEmpty

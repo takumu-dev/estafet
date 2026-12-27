@@ -9,7 +9,7 @@ from typing import Any, Literal, cast, override
 
 import msgspec
 import yaml
-from estafet_common.run_file import Material, Shape, VehicleTrip, WaitingType
+from estafet_common.run_file import EndPlaceType, Material, Shape, VehicleTrip
 from jsonschema import Draft202012Validator
 
 
@@ -25,6 +25,7 @@ class PlannedTimes:
     """How long the scheduler expects a robot movement to take, in seconds."""
 
     arm_move: float
+    storage_move: float | None = None
     vehicle_trip: VehicleTrip | None = None
 
 
@@ -66,7 +67,6 @@ class DeviceEntry:
     """What all devices have in the factory file. The scheduler checks the plugin data."""
 
     name: str
-    position: tuple[float, float]
     plugin: str
     vendor: str
     model: str
@@ -79,11 +79,14 @@ class DeviceEntry:
 class ArmEntry(DeviceEntry):
     """An arm in the factory file."""
 
+    position: tuple[float, float]
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class MachineEntry(DeviceEntry):
     """A machine in the factory file. The angle is in degrees."""
 
+    position: tuple[float, float]
     type: str
     turn: float = 0.0
 
@@ -93,7 +96,7 @@ class PlacesEntry:
     """A row of places in the factory file. The angle is in degrees."""
 
     name: str
-    type: WaitingType
+    type: Literal["waiting"]
     count: int
     position: tuple[float, float]
     turn: float = 0.0
@@ -116,6 +119,27 @@ class AreaEntry:
     machines: tuple[MachineEntry, ...] = ()
     places: tuple[PlacesEntry, ...] = ()
     docks: tuple[DockEntry, ...] = ()
+    storage: StorageEntry | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StorageRobotEntry(DeviceEntry):
+    """The robot of a storage rack in the factory file."""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class StorageEntry:
+    """A storage rack in the factory file. The position is the middle of its transfer places.
+
+    The angle is in degrees.
+    """
+
+    name: str
+    rows: int
+    columns: int
+    position: tuple[float, float]
+    robot: StorageRobotEntry
+    turn: float = 0.0
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -156,9 +180,9 @@ class Factory:
 class RouteEntry:
     """The way of a part type through the factory."""
 
-    start: WaitingType
+    start: EndPlaceType
     steps: tuple[str, ...]
-    end: WaitingType
+    end: EndPlaceType
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

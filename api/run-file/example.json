@@ -34,6 +34,7 @@
       "accepted_types": ["B"]
     }
   ],
+  "storage_robots": [],
   "places": [
     {
       "name": "waiting-1",

@@ -47,6 +47,39 @@ public interface IMachine : IDevice
 }
 
 /// <summary>
+/// A robot that is attached to a rack, and moves parts between its cells and two transfer places. An
+/// arm brings the parts to one transfer place, and takes them from the other one. The scheduler
+/// selects the cell.
+/// </summary>
+public interface IStorageRobot : IDevice
+{
+    /// <summary>
+    /// Moves a part from the transfer place for incoming parts into a cell, and waits for the end of
+    /// the order. A lost connection does not end the order: the plugin connects again, and the device
+    /// does an order with the same number only one time.
+    /// </summary>
+    /// <param name="order">The order.</param>
+    /// <param name="onReport">Gets each new state of the order, also the last one.</param>
+    /// <param name="cancellationToken">Ends the wait with an
+    /// <see cref="OperationCanceledException"/>. The device can continue with the order.</param>
+    /// <returns>The last state. It is done or failed.</returns>
+    Task<OrderReport> StoreAsync(
+        StorageOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Moves a part from a cell to the transfer place for outgoing parts, and waits for the end of the
+    /// order. A lost connection has the same effect as in <see cref="StoreAsync"/>.
+    /// </summary>
+    /// <param name="order">The order.</param>
+    /// <param name="onReport">Gets each new state of the order, also the last one.</param>
+    /// <param name="cancellationToken">Ends the wait with an
+    /// <see cref="OperationCanceledException"/>. The device can continue with the order.</param>
+    /// <returns>The last state. It is done or failed.</returns>
+    Task<OrderReport> RetrieveAsync(
+        StorageOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// A program that moves parts between areas with its vehicles. It selects the vehicle, the docks and
 /// the way. The scheduler calls the three functions one after the other with the same order. A lost
 /// connection does not end a step: the plugin connects again, and the program does each step of an

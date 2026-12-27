@@ -7,19 +7,13 @@ from estafet_common import RunClock
 from estafet_common.arm_kinematics import REST_JOINTS, Joints
 from estafet_common.run_file import Part, RunFile
 
-from estafet_world.refusals import ArmIsMoving, UnknownName
+from estafet_world.motion import move_smoothly
+from estafet_world.refusals import RobotIsMoving, UnknownName
 from estafet_world.simulation import PartPose, Simulation, VehiclePose
 
-# How often a moving arm gets a new target, in seconds.
-_COMMAND_INTERVAL = 0.01
 # A part is in a place when its center is not farther away than this, in metres.
 _PLACE_TOLERANCE = 0.05
 _HEIGHT_TOLERANCE = 0.02
-
-
-def _smooth(progress: float) -> float:
-    """Return a part of the way that starts and ends with no speed and no acceleration."""
-    return progress**3 * (10 - 15 * progress + 6 * progress**2)
 
 
 class World:
@@ -41,35 +35,23 @@ class World:
 
     async def move_joints(
         self, arm: str, target: Joints, duration: float
-    ) -> Joints | UnknownName | ArmIsMoving:
+    ) -> Joints | UnknownName | RobotIsMoving:
         """Move an arm smoothly, and return its real joint positions at the end."""
         if arm not in self._targets:
             return UnknownName("arm", arm)
         if arm in self._moving:
-            return ArmIsMoving(arm)
+            return RobotIsMoving("arm", arm)
+
+        def command(values: tuple[float, ...]) -> None:
+            self._targets[arm] = cast("Joints", values)
+            self._simulation.command_joints(arm, self._targets[arm])
+
         self._moving.add(arm)
         try:
-            await self._follow(arm, target, duration)
+            await move_smoothly(self.clock, self._targets[arm], target, duration, command)
         finally:
             self._moving.discard(arm)
         return self._simulation.joints(arm)
-
-    async def _follow(self, arm: str, target: Joints, duration: float) -> None:
-        # The way starts at the last target and not at the real position, so that the command has no
-        # jump.
-        origin = self._targets[arm]
-        start = self.clock.now
-        progress = 0.0
-        while progress < 1.0:
-            await self.clock.sleep(_COMMAND_INTERVAL)
-            progress = min(1.0, (self.clock.now - start) / duration)
-            share = _smooth(progress)
-            joints = cast(
-                "Joints",
-                tuple(a + (b - a) * share for a, b in zip(origin, target, strict=True)),
-            )
-            self._simulation.command_joints(arm, joints)
-            self._targets[arm] = joints
 
     def set_finger_force(self, arm: str, force: float) -> UnknownName | None:
         """Close the fingers with a positive force, or open them with a negative force."""

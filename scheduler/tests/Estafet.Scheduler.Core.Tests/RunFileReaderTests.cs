@@ -51,6 +51,24 @@ public sealed class RunFileReaderTests
     }
 
     [Fact]
+    public void The_example_with_a_storage_robot_can_be_read()
+    {
+        RunFile run = Assert.IsType<Checked<RunFile>.Valid>(
+            RunFileReader.Read(Example.RunFileWithStoragePath)).Value;
+
+        StorageRobot robot = Assert.Single(run.StorageRobots);
+        Assert.Equal(
+            ("storage-robot-1", "Stavrack", "H20", "storage-in", "storage-out"),
+            (robot.Name, robot.Vendor, robot.Model, robot.Incoming, robot.Outgoing));
+        Assert.Equal(TimeSpan.FromSeconds(14), robot.PlannedMove);
+        Assert.Equal(new Cell("storage-2-3", 2, 3), robot.Cells[^1]);
+        Assert.Contains(robot, run.Devices);
+        Assert.Contains(
+            new Place("storage-2-3", "inspection", PlaceType.Storage, 2.91, 0.16, 0.52), run.Places);
+        Assert.Equal(PlaceType.Storage, run.Parts[0].EndType);
+    }
+
+    [Fact]
     public void A_run_file_without_vehicles_has_no_fleet() => Assert.Null(
         Assert.IsType<Checked<RunFile>.Valid>(RunFileReader.Read(Example.RunFilePath)).Value.Fleet);
 

@@ -6,9 +6,11 @@ namespace Estafet.Scheduler.Devices;
 internal sealed record DeviceSet(
     IReadOnlyDictionary<string, IArm> Arms,
     IReadOnlyDictionary<string, IMachine> Machines,
+    IReadOnlyDictionary<string, IStorageRobot> StorageRobots,
     IReadOnlyDictionary<string, IFleetManager> FleetManagers) : IAsyncDisposable
 {
-    public IEnumerable<IDevice> All => [.. Arms.Values, .. Machines.Values, .. FleetManagers.Values];
+    public IEnumerable<IDevice> All =>
+        [.. Arms.Values, .. Machines.Values, .. StorageRobots.Values, .. FleetManagers.Values];
 
     public async ValueTask DisposeAsync()
     {

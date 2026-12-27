@@ -15,6 +15,7 @@
     "planned_arm_move",
     "arms",
     "machines",
+    "storage_robots",
     "places",
     "programs",
     "parts",
@@ -128,8 +129,13 @@
         }
       }
     },
+    "storage_robots": {
+      "description": "The robots that are attached to a rack with cells. The list is empty when the factory has none.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/storage_robot" }
+    },
     "places": {
-      "description": "All places for one part. The place in a machine has the name of the machine. The place at a dock is the tray of the vehicle that stands there.",
+      "description": "All places for one part. The place in a machine has the name of the machine. The place at a dock is the tray of the vehicle that stands there. A place with the type storage is a cell of a rack, and an arm and a storage robot pass a part to each other at a transfer place.",
       "type": "array",
       "items": {
         "type": "object",
@@ -138,7 +144,7 @@
         "properties": {
           "name": { "type": "string" },
           "area": { "type": "string" },
-          "type": { "enum": ["waiting", "machine", "dock"] },
+          "type": { "enum": ["waiting", "machine", "dock", "storage", "transfer"] },
           "x": { "type": "number" },
           "y": { "type": "number" },
           "z": { "description": "The height of the surface.", "type": "number" },
@@ -204,7 +210,7 @@
           },
           "end_type": {
             "description": "The type of the place where the part must be at the end.",
-            "enum": ["waiting"]
+            "enum": ["waiting", "storage"]
           }
         }
       }
@@ -238,6 +244,84 @@
     }
   },
   "$defs": {
+    "storage_robot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "area",
+        "plugin",
+        "vendor",
+        "model",
+        "address",
+        "settings",
+        "accepted_types",
+        "x",
+        "y",
+        "turn",
+        "incoming",
+        "outgoing",
+        "cells",
+        "planned_move"
+      ],
+      "properties": {
+        "name": { "type": "string" },
+        "area": { "type": "string" },
+        "plugin": { "type": "string" },
+        "vendor": { "type": "string" },
+        "model": { "type": "string" },
+        "address": {
+          "description": "Only the plugin of the scheduler reads this text.",
+          "type": "string"
+        },
+        "settings": {
+          "description": "The settings of the plugin. The object is empty when the factory file has none.",
+          "type": "object"
+        },
+        "accepted_types": {
+          "description": "The part types that the robot can move.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "x": {
+          "description": "The middle of the lane between the transfer places and the cells. The robot moves in this lane.",
+          "type": "number"
+        },
+        "y": { "type": "number" },
+        "turn": {
+          "description": "The direction from the transfer places to the cells.",
+          "type": "number"
+        },
+        "incoming": {
+          "description": "The transfer place for parts that go into the rack.",
+          "type": "string"
+        },
+        "outgoing": {
+          "description": "The transfer place for parts that come out of the rack.",
+          "type": "string"
+        },
+        "cells": {
+          "description": "The place with this name has the position of the cell. The lowest row is 1. Seen from the transfer places, the left column is 1.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["place", "row", "column"],
+            "properties": {
+              "place": { "type": "string" },
+              "row": { "type": "integer", "minimum": 1 },
+              "column": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "planned_move": {
+          "description": "How long the scheduler expects one move between a cell and a transfer place to take.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
     "fleet": {
       "type": "object",
       "additionalProperties": false,

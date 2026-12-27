@@ -14,6 +14,7 @@
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.CncOpcUa/Estafet.Scheduler.Plugins.CncOpcUa.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Fleet/Estafet.Scheduler.Plugins.Fleet.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Inspection/Estafet.Scheduler.Plugins.Inspection.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins.StorageSoap/Estafet.Scheduler.Plugins.StorageSoap.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.RestConnections/Estafet.Scheduler.RestConnections.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Tests/Estafet.Scheduler.Tests.csproj" />
@@ -25,5 +26,6 @@
     <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.CncOpcUa.Tests/Estafet.Scheduler.Plugins.CncOpcUa.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Fleet.Tests/Estafet.Scheduler.Plugins.Fleet.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Inspection.Tests/Estafet.Scheduler.Plugins.Inspection.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.StorageSoap.Tests/Estafet.Scheduler.Plugins.StorageSoap.Tests.csproj" />
   </Folder>
 </Solution>

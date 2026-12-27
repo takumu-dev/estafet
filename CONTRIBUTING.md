@@ -51,17 +51,19 @@ The scheduler has one plugin for each device API. Good examples are the
 plugins for [gRPC](scheduler/src/Estafet.Scheduler.Plugins.ArmGrpc),
 [ROS 2](scheduler/src/Estafet.Scheduler.Plugins.ArmRos2),
 [OPC UA](scheduler/src/Estafet.Scheduler.Plugins.CncOpcUa),
-[REST](scheduler/src/Estafet.Scheduler.Plugins.Inspection) and
-[REST with events](scheduler/src/Estafet.Scheduler.Plugins.Fleet).
+[REST](scheduler/src/Estafet.Scheduler.Plugins.Inspection),
+[REST with events](scheduler/src/Estafet.Scheduler.Plugins.Fleet) and
+[SOAP](scheduler/src/Estafet.Scheduler.Plugins.StorageSoap).
 
 1. Make a project that uses only `Estafet.Scheduler.Plugins`, and for a gRPC or REST
    API also `Estafet.Scheduler.GrpcConnections` or
    `Estafet.Scheduler.RestConnections`. Its public class
-   implements `IArmPlugin`, `IMachinePlugin` or `IFleetManagerPlugin`. The class has the name of the
-   plugin, and the list of the products (vendor and model) that it supports.
+   implements `IArmPlugin`, `IMachinePlugin`, `IStorageRobotPlugin` or
+   `IFleetManagerPlugin`. The class has the name of the plugin, and the list of the
+   products (vendor and model) that it supports.
 2. Make a test project with a class that inherits `ArmPluginRules`,
-   `MachinePluginRules` or `FleetManagerPluginRules` from `Estafet.Scheduler.Plugins.Testing`. The class only
-   starts a small server that behaves as the device. The rules then test, for
+   `MachinePluginRules`, `StorageRobotPluginRules` or `FleetManagerPluginRules` from
+   `Estafet.Scheduler.Plugins.Testing`. The class only starts a small server that behaves as the device. The rules then test, for
    example, a lost connection.
    If the plugin asks the device again and again, take a hold of the clock
    (`IRunClock.Hold`) for the questions, and wait with this hold. The clock of a
@@ -119,13 +121,14 @@ The vendor and the model in the factory file select the folder. For example, the
 project for [Blender](https://www.blender.org) 5.2 or later, and one exported file for
 each part that moves alone:
 
-| Object                                    | Exported files                                                                                                          |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Machine                                   | `body.glb`, `light.glb` (the world program sets its color), and one file for each part in `MACHINE_MOVEMENTS`           |
-| Arm                                       | `base.glb`, `turret.glb`, `upper_arm.glb`, `forearm.glb`, `hand.glb`, `palm.glb`, `left_finger.glb`, `right_finger.glb` |
-| Vehicle                                   | `body.glb`, `left_wheel.glb`, `right_wheel.glb`                                                                         |
-| Rack: `rack/`                             | `place.glb` for each place, `left_end.glb`, `right_end.glb`                                                             |
-| Part, for example `block-steel-50x50x80/` | `body.glb`. The shape, the material and the size in millimetres are those in the scenario file                          |
+| Object                                    | Exported files                                                                                                                                                                                                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Machine                                   | `body.glb`, `light.glb` (the world program sets its color), and one file for each part in `MACHINE_MOVEMENTS`                                                                                                                                                                        |
+| Arm                                       | `base.glb`, `turret.glb`, `upper_arm.glb`, `forearm.glb`, `hand.glb`, `palm.glb`, `left_finger.glb`, `right_finger.glb`                                                                                                                                                              |
+| Vehicle                                   | `body.glb`, `left_wheel.glb`, `right_wheel.glb`                                                                                                                                                                                                                                      |
+| Storage rack with its robot               | The rack: `cell.glb` for each cell, `end.glb`, `foot.glb`, `tie.glb`, `sign.glb`, `transfer.glb`, `floor_rail.glb`, `floor_rail_end.glb`, `top_rail.glb`, `top_rail_end.glb`. The robot: `chassis.glb`, `mast.glb` for each row, `head.glb`, `carriage.glb`, `stage.glb`, `fork.glb` |
+| Rack: `rack/`                             | `place.glb` for each place, `left_end.glb`, `right_end.glb`                                                                                                                                                                                                                          |
+| Part, for example `block-steel-50x50x80/` | `body.glb`. The shape, the material and the size in millimetres are those in the scenario file                                                                                                                                                                                       |
 
 You need Blender only to change a model, and not to start the factory.
 
@@ -133,7 +136,9 @@ You need Blender only to change a model, and not to start the factory.
    collection `physics_shapes` shows the simple shapes as lines, and Blender does not
    export it. One unit is one metre. The origin is on the floor: below the place for the
    part in a machine and a rack, below the center of a vehicle, and below an arm that
-   points straight up. Only a part has its origin in its center.
+   points straight up. A part has its origin in its center. In a storage rack, a cell
+   has its origin where the part stands, and the carriage and the fork have it at the
+   upper side of the fork.
 2. Change the model. Keep its outside at the simple shapes, because other objects stop
    only there. The surface where the part stands must stay at a height of 0.45 m.
 3. Save the project, and select _File > Export All Collections_. Each collection keeps

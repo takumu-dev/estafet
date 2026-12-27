@@ -40,6 +40,10 @@ export function describeStep({ planned, vehicle }: Step): string {
       return `Move from ${planned.from ?? "the vehicle"} to ${planned.to ?? "the vehicle"}`;
     case "PROCESS":
       return `Do program ${String(planned.program)}`;
+    case "STORE":
+      return `Store from ${String(planned.from)} in ${String(planned.to)}`;
+    case "RETRIEVE":
+      return `Retrieve from ${String(planned.from)} to ${String(planned.to)}`;
     case "BRING_VEHICLE":
       return `Bring ${vehicle ?? "a vehicle"} to ${String(planned.startArea)}`;
     case "DRIVE":

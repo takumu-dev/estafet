@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-
+import { notValid, type NotValid, parseRunFile } from "@estafet/common/run-file";
 import { z } from "zod";
 
 import type { FleetSettings } from "./fleet.js";
@@ -37,34 +36,17 @@ export type RunSettings =
       /** The vendor of each vehicle. */
       readonly vendors: ReadonlyMap<string, string>;
     }
-  | { readonly kind: "not_valid"; readonly message: string };
-
-/** Reads the settings of the fleet manager from a run file. */
-export function readSettingsFile(path: string, name: string): RunSettings {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (error) {
-    return { kind: "not_valid", message: `The run file cannot be read: ${String(error)}` };
-  }
-  return readSettings(text, name);
-}
+  | NotValid;
 
 /** Reads the settings of the fleet manager from the text of a run file. */
 export function readSettings(text: string, name: string): RunSettings {
-  let content: unknown;
-  try {
-    content = JSON.parse(text);
-  } catch (error) {
-    return { kind: "not_valid", message: `The run file is not JSON: ${String(error)}` };
-  }
-  const file = runFile.safeParse(content);
-  if (!file.success) {
-    return { kind: "not_valid", message: z.prettifyError(file.error) };
+  const file = parseRunFile(text, runFile);
+  if (file.kind === "not_valid") {
+    return file;
   }
   const { run, places, obstacles, fleet } = file.data;
   if (fleet.manager.name !== name) {
-    return { kind: "not_valid", message: `The run has no fleet manager ${name}.` };
+    return notValid(`The run has no fleet manager ${name}.`);
   }
 
   const placeOf = new Map(places.map((place) => [place.name, place]));
@@ -72,7 +54,7 @@ export function readSettings(text: string, name: string): RunSettings {
   for (const { name: dock, approach_x: x, approach_y: y } of fleet.docks) {
     const place = placeOf.get(dock);
     if (place === undefined) {
-      return { kind: "not_valid", message: `The run has no place for the dock ${dock}.` };
+      return notValid(`The run has no place for the dock ${dock}.`);
     }
     const { area, turn } = place;
     const position = { x: place.x, y: place.y };
@@ -82,7 +64,7 @@ export function readSettings(text: string, name: string): RunSettings {
   for (const vehicle of fleet.vehicles) {
     const dock = docks.get(vehicle.start);
     if (dock === undefined) {
-      return { kind: "not_valid", message: `The run has no dock ${vehicle.start}.` };
+      return notValid(`The run has no dock ${vehicle.start}.`);
     }
     vehicles.set(vehicle.name, dock);
   }
@@ -93,7 +75,7 @@ export function readSettings(text: string, name: string): RunSettings {
     const end = allDocks.find((to) => to.area !== from.area && roads.find(from, to) === undefined);
     if (end !== undefined) {
       const message = `The vehicles have no way from the dock ${from.name} to the dock ${end.name}.`;
-      return { kind: "not_valid", message };
+      return notValid(message);
     }
   }
   return {

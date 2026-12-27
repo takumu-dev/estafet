@@ -154,6 +154,12 @@ def _links(models: dict[str, ET.Element]) -> dict[tuple[str, str], ET.Element]:
         ),
         (("arm-1",), "brontavel-b6", ARM_PARTS),
         (("arm-2",), "ostrimek-t6", ARM_PARTS),
+        (
+            ("storage-robot-1-rack",),
+            "stavrack-h20",
+            {"cell", "end", "foot", "tie", "sign", "transfer"}
+            | {"floor_rail", "floor_rail_end", "top_rail", "top_rail_end"},
+        ),
         (("vehicle-1",), "trolvanti-v1", {"body", "left_wheel", "right_wheel"}),
         (("rack",), "rack", {"place", "left_end", "right_end"}),
         (("A1",), "plate-aluminum-120x50x25", {"body"}),
@@ -169,6 +175,14 @@ def test_each_object_has_its_detailed_model(
     files = {part: file for name in names for part, file in _files(models[name]).items()}
     assert files == {part: MODELS / folder / f"{part}.glb" for part in parts}
     assert all(file.is_file() for file in files.values())
+
+
+def test_the_mast_of_the_storage_robot_has_one_piece_for_each_row(root: Path) -> None:
+    files = _files(_models(root)["storage-robot-1"])
+
+    masts = {f"mast_{row}": "mast" for row in range(4)}
+    others = {part: part for part in ("chassis", "head", "carriage", "stage", "fork")}
+    assert {part: file.stem for part, file in files.items()} == masts | others
 
 
 def test_a_device_without_a_detailed_model_has_its_simple_shapes(root: Path) -> None:

@@ -40,7 +40,7 @@ public sealed class SequencePlannerTests
         run = run with
         {
             Machines = [machine with { AcceptedTypes = ["A"] }, machine with { Name = "inspection-2" }],
-            Places = [.. run.Places, new Place("inspection-2", "inspection", PlaceType.Machine)],
+            Places = [.. run.Places, Example.Place("inspection-2", "inspection", PlaceType.Machine)],
         };
 
         ProcessStep step = Assert.Single(Plan(run).Steps.OfType<ProcessStep>());
@@ -71,6 +71,10 @@ public sealed class SequencePlannerTests
             PlanRules.Check(run, Plan(run).Steps);
             RunFile twoAreas = Example.RunInTwoAreas(parts, random.Next(1, 3));
             PlanRules.Check(twoAreas, Plan(twoAreas).Steps);
+            RunFile withStorage = Example.RunWithStorage(run, 2, parts, "inspection");
+            PlanRules.Check(withStorage, Plan(withStorage).Steps);
+            RunFile withTwoRacks = Example.RunWithStorage(twoAreas, 1, parts, "machining", "inspection");
+            PlanRules.Check(withTwoRacks, Plan(withTwoRacks).Steps);
         }
     }
 
@@ -98,6 +102,130 @@ public sealed class SequencePlannerTests
     }
 
     [Fact]
+    public void A_part_goes_out_of_its_cell_and_back_into_the_nearest_free_one()
+    {
+        // The transfer places are in front of the columns 1 and 3, at the height of the row 1.
+        RunFile run = Example.RunWithStorage(Example.Run(), 2, 4, "inspection");
+        run = run with { Parts = [run.Parts[0] with { Start = "inspection-2-4" }] };
+
+        Assert.Equal(
+            [
+                new StorageStep(
+                    1, "B1", "robot-inspection", Seconds(0), Seconds(12), "inspection-2-4",
+                    "inspection-out", StorageTask.Retrieve, Row: 2, Column: 4),
+                new MoveStep(
+                    2, "B1", "arm-2", Seconds(12), Seconds(29), "inspection-out", "inspection-1"),
+                new ProcessStep(3, "B1", "inspection-1", Seconds(29), Seconds(49), 1),
+                new MoveStep(
+                    4, "B1", "arm-2", Seconds(49), Seconds(66), "inspection-1", "inspection-in"),
+                new StorageStep(
+                    5, "B1", "robot-inspection", Seconds(66), Seconds(78), "inspection-in",
+                    "inspection-1-2", StorageTask.Store, Row: 1, Column: 2),
+            ],
+            Plan(run).Steps);
+    }
+
+    [Fact]
+    public void The_nearest_cell_is_at_the_height_of_the_transfer_places()
+    {
+        RunFile run = Example.RunWithStorage(Example.Run(), 3, 3, "inspection");
+        run = run with
+        {
+            Places =
+            [
+                .. run.Places.Select(place =>
+                    place.Type is PlaceType.Transfer ? place with { Z = 0.8 } : place),
+            ],
+        };
+
+        StorageStep store = Plan(run).Steps.OfType<StorageStep>().Last();
+
+        Assert.Equal((2, 2), (store.Row, store.Column));
+    }
+
+    [Fact]
+    public void A_part_cannot_go_to_a_rack_in_a_different_area_without_a_vehicle()
+    {
+        RunFile run = Example.RunWithStorage(
+            Example.RunInTwoAreas() with { Fleet = null }, 1, 2, "machining");
+
+        Assert.Equal(
+            "There is no free place for the part B1.",
+            ReasonOfNoPlan(run with
+            {
+                Parts =
+                [
+                    run.Parts[0] with
+                    {
+                        Start = "waiting-1", Steps = [new RouteStep("inspection", 1)],
+                    },
+                ],
+            }));
+    }
+
+    [Fact]
+    public void A_full_cell_is_not_free()
+    {
+        RunFile run = Example.RunWithStorage(Example.Run(parts: 2), 1, 3, "inspection");
+        run = run with
+        {
+            Parts = [run.Parts[0], run.Parts[1] with { Start = "inspection-1-2", EndType = PlaceType.Waiting }],
+        };
+
+        // The first part leaves the column 1, which is then as near as the column 3.
+        StorageStep store = Plan(run).Steps.OfType<StorageStep>()
+            .First(step => step.Task is StorageTask.Store);
+
+        Assert.Equal((1, 1), (store.Row, store.Column));
+    }
+
+    [Fact]
+    public void A_vehicle_takes_a_part_to_an_area_with_a_rack()
+    {
+        RunFile run = Example.RunInTwoAreas();
+        run = Example.RunWithStorage(run, 1, 2, "machining") with
+        {
+            Parts = [run.Parts[0] with { EndType = PlaceType.Storage }],
+        };
+
+        StorageStep store = Assert.Single(Plan(run).Steps.OfType<StorageStep>());
+
+        Assert.Equal("robot-machining", store.Device);
+        Assert.Equal(2, Plan(run).Steps.Count(step => step is TransportStep { Task: TransportTask.Drive }));
+    }
+
+    [Fact]
+    public void A_part_that_ends_in_a_waiting_place_stays_in_the_area_of_its_last_step()
+    {
+        RunFile run = Example.RunInTwoAreas();
+
+        Assert.Equal(
+            "There is no free place for the part B1.",
+            ReasonOfNoPlan(run with
+            {
+                Places = [.. run.Places.Where(place => place.Name != "waiting-1")],
+            }));
+    }
+
+    [Fact]
+    public void A_run_without_a_storage_robot_for_the_part_has_no_plan()
+    {
+        RunFile run = Example.RunWithStorage(Example.Run(), 1, 2, "inspection");
+        StorageRobot robot = run.StorageRobots[0] with { AcceptedTypes = ["A"] };
+
+        Assert.Equal(
+            "No storage robot can take the part B1 from the place inspection-1-1.",
+            ReasonOfNoPlan(run with { StorageRobots = [robot] }));
+        Assert.Equal(
+            "There is no free place for the part B1.",
+            ReasonOfNoPlan(run with
+            {
+                StorageRobots = [robot],
+                Parts = [run.Parts[0] with { Start = "waiting-1" }],
+            }));
+    }
+
+    [Fact]
     public void A_vehicle_that_comes_from_the_other_area_needs_the_time_of_a_trip()
     {
         PlanningResult.Found plan = Plan(Example.RunInTwoAreas(parts: 2, vehicles: 1));
@@ -116,7 +244,7 @@ public sealed class SequencePlannerTests
         run = run with
         {
             Machines = [.. run.Machines, run.Machines[0] with { Name = "eye-2", Area = "machining" }],
-            Places = [.. run.Places, new Place("eye-2", "machining", PlaceType.Machine)],
+            Places = [.. run.Places, Example.Place("eye-2", "machining", PlaceType.Machine)],
         };
 
         Assert.DoesNotContain(Plan(run).Steps, step => step is TransportStep);

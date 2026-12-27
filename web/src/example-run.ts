@@ -85,6 +85,41 @@ export const exampleRunWithVehicles: Run = {
   ],
 };
 
+/** The part goes from its cell through the machine and back into the rack. */
+export const exampleRunWithStorage: Run = {
+  ...exampleRun,
+  steps: [
+    exampleStep(
+      {
+        number: 1,
+        device: "storage-robot-1",
+        task: "RETRIEVE",
+        from: "storage-1-2",
+        to: "storage-out",
+      },
+      2,
+      11,
+      { state: "DONE", startedAt: 2, endedAt: 10 },
+    ),
+    exampleStep(
+      {
+        number: 2,
+        device: "storage-robot-1",
+        task: "STORE",
+        from: "storage-in",
+        to: "storage-2-3",
+      },
+      65,
+      74,
+      {},
+    ),
+  ],
+  devices: [
+    { name: "storage-robot-1", vendor: "Stavrack", model: "H20", state: "READY" },
+    ...exampleRun.devices,
+  ],
+};
+
 function exampleTransport(
   task: Pick<Step["planned"], "number" | "task">,
   start: number,

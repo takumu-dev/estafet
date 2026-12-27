@@ -6,8 +6,9 @@ from typing import Literal
 
 import msgspec
 
-type WaitingType = Literal["waiting"]
-type PlaceType = Literal["waiting", "machine", "dock"]
+# Where a part can start and end its way.
+type EndPlaceType = Literal["waiting", "storage"]
+type PlaceType = Literal["waiting", "machine", "dock", "storage", "transfer"]
 type Shape = Literal["plate", "block", "tube"]
 type Material = Literal["aluminum", "steel", "plastic"]
 
@@ -46,10 +47,39 @@ class Machine(Device):
 
 
 @dataclass(frozen=True, slots=True)
+class Cell:
+    """A cell of a storage rack. The lowest row is 1, and the left column is 1."""
+
+    place: str
+    row: int
+    column: int
+
+
+@dataclass(frozen=True, slots=True)
+class StorageRobot(Device):
+    """A storage robot with its rack. x and y are the middle of the lane where it drives.
+
+    It moves the parts between the cells and two transfer places, where it meets the arm.
+    """
+
+    x: float
+    y: float
+    # The direction from the transfer places to the cells, in radians.
+    turn: float
+    # The transfer places for the parts that go into the rack, and for those that come out.
+    incoming: str
+    outgoing: str
+    cells: tuple[Cell, ...]
+    # The time of one move between a cell and a transfer place, in seconds.
+    planned_move: float
+
+
+@dataclass(frozen=True, slots=True)
 class Place:
     """A place for one part. z is the height of the surface, and turn is in radians.
 
-    The place at a dock is the tray of the vehicle that stands there.
+    The place at a dock is the tray of the vehicle that stands there. A storage place is a cell, and
+    an arm and a storage robot share a transfer place.
     """
 
     name: str
@@ -92,7 +122,7 @@ class Part:
     mass: float
     start: str
     steps: tuple[Step, ...]
-    end_type: WaitingType
+    end_type: EndPlaceType
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,6 +230,8 @@ class RunFile:
     planned_arm_move: float
     arms: tuple[Arm, ...]
     machines: tuple[Machine, ...]
+    # A factory without a storage rack has none.
+    storage_robots: tuple[StorageRobot, ...]
     places: tuple[Place, ...]
     programs: tuple[Program, ...]
     parts: tuple[Part, ...]

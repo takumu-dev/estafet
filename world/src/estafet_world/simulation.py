@@ -6,6 +6,7 @@ from typing import Protocol
 
 from estafet_common import RunClock
 from estafet_common.arm_kinematics import Joints
+from estafet_common.storage_axes import AxisPositions
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,3 +74,17 @@ class MachineSimulation(Protocol):
 
     def command_light(self, machine: str, color: LightColor) -> None:
         """Set the color of the signal light of a machine."""
+
+
+class StorageSimulation(Protocol):
+    """The simulated storage robots. Their names are those of the run file."""
+
+    @property
+    def clock(self) -> RunClock:
+        """The clock of the run. The simulator moves it."""
+
+    def command_axes(self, robot: str, positions: AxisPositions) -> None:
+        """Set the target of each axis of a storage robot."""
+
+    def axes(self, robot: str) -> AxisPositions:
+        """Return the real positions of the axes of a storage robot."""

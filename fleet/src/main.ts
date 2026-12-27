@@ -6,12 +6,13 @@ import { parseArgs } from "node:util";
 import { createGrpcTransport } from "@connectrpc/connect-node";
 import { followClock, Mailbox, RunClock } from "@estafet/common/clock";
 import { loggerOptions, untilStopped } from "@estafet/common/rest";
+import { readSettingsFile } from "@estafet/common/run-file";
 import { connect } from "mqtt";
 
 import { EventStream } from "./event-stream.js";
 import { Fleet } from "./fleet.js";
 import { MqttVehicleLink } from "./mqtt-link.js";
-import { readSettingsFile } from "./run-file.js";
+import { readSettings } from "./run-file.js";
 import { createServer, toMessage } from "./server.js";
 
 /** How long the active transports can continue after the stop, in milliseconds of real time. */
@@ -30,7 +31,7 @@ const { positionals, values: options } = parseArgs({
 });
 
 async function serve(name: string): Promise<number> {
-  const settings = readSettingsFile(options["run-file"], name);
+  const settings = readSettingsFile(options["run-file"], name, readSettings);
   if (settings.kind === "not_valid") {
     console.error(settings.message);
     return 1;

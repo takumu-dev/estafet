@@ -1100,7 +1100,8 @@
           "Estafet.Scheduler.Plugins.ArmRos2": "[0.0.0, )",
           "Estafet.Scheduler.Plugins.CncOpcUa": "[0.0.0, )",
           "Estafet.Scheduler.Plugins.Fleet": "[0.0.0, )",
-          "Estafet.Scheduler.Plugins.Inspection": "[0.0.0, )"
+          "Estafet.Scheduler.Plugins.Inspection": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.StorageSoap": "[0.0.0, )"
         }
       },
       "estafet.scheduler.clocks.simulated": {
@@ -1165,6 +1166,12 @@
         "dependencies": {
           "Estafet.Scheduler.Plugins": "[0.0.0, )",
           "Estafet.Scheduler.RestConnections": "[0.0.0, )"
+        }
+      },
+      "estafet.scheduler.plugins.storagesoap": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )"
         }
       },
       "estafet.scheduler.plugins.testing": {

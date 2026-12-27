@@ -17,6 +17,9 @@ internal static class Example
     public static string RunFileWithVehiclesPath =>
         Path.Combine(AppContext.BaseDirectory, "example-with-vehicles.json");
 
+    public static string RunFileWithStoragePath =>
+        Path.Combine(AppContext.BaseDirectory, "example-with-storage.json");
+
     /// <summary>The first number is 1, and no file keeps the numbers.</summary>
     public static OrderNumbers OrderNumbers() => Assert.IsType<Checked<OrderNumbers>.Valid>(
         Execution.OrderNumbers.Open("", new FakeTimeProvider())).Value;
@@ -49,11 +52,12 @@ internal static class Example
                 NoSettings,
                 ["B"]),
         ],
+        StorageRobots: [],
         Places:
         [
             .. Enumerable.Range(1, places).Select(
-                number => new Place($"waiting-{number}", "inspection", PlaceType.Waiting)),
-            new Place("inspection-1", "inspection", PlaceType.Machine),
+                number => Place($"waiting-{number}", "inspection", PlaceType.Waiting)),
+            Place("inspection-1", "inspection", PlaceType.Machine),
         ],
         Programs:
         [
@@ -72,6 +76,47 @@ internal static class Example
                 ],
                 PlaceType.Waiting)),
         ]);
+
+    /// <summary>A place whose position has no effect.</summary>
+    public static Place Place(string name, string area, PlaceType type) =>
+        new(name, area, type, 0, 0, 0);
+
+    /// <summary>The example with a rack that has cells in each area with a storage robot. All parts
+    /// start in the lowest cells of the first area, and end in a cell.</summary>
+    public static RunFile RunWithStorage(RunFile run, int rows, int columns, params string[] areas) =>
+        run with
+        {
+            StorageRobots = [.. areas.Select(area => new StorageRobot(
+                $"robot-{area}", area, "test-storage", "Acme", "Rack 1", $"http://{area}", NoSettings,
+                ["B"], $"{area}-in", $"{area}-out", Cells(area, rows, columns),
+                TimeSpan.FromSeconds(12)))],
+            Places =
+            [
+                .. run.Places,
+                .. areas.SelectMany(area => (Place[])
+                [
+                    new Place($"{area}-in", area, PlaceType.Transfer, 0, 1, 0.4),
+                    new Place($"{area}-out", area, PlaceType.Transfer, 0, 3, 0.4),
+                    .. Cells(area, rows, columns).Select(cell => new Place(
+                        cell.Place, area, PlaceType.Storage, 1, cell.Column, 0.4 * cell.Row)),
+                ]),
+            ],
+            Parts =
+            [
+                .. run.Parts.Select((part, index) => part with
+                {
+                    Start = Cells(areas[0], rows, columns)[index].Place,
+                    EndType = PlaceType.Storage,
+                }),
+            ],
+        };
+
+    private static Cell[] Cells(string area, int rows, int columns) =>
+    [
+        .. from row in Enumerable.Range(1, rows)
+           from column in Enumerable.Range(1, columns)
+           select new Cell($"{area}-{row}-{column}", row, column),
+    ];
 
     /// <summary>Two areas with two vehicles. Each part goes to the CNC, and then to the inspection
     /// machine in the other area.</summary>
@@ -96,13 +141,13 @@ internal static class Example
             Places =
             [
                 .. run.Places,
-                new Place("inspection-dock-1", "inspection", PlaceType.Dock),
-                new Place("inspection-dock-2", "inspection", PlaceType.Dock),
+                Place("inspection-dock-1", "inspection", PlaceType.Dock),
+                Place("inspection-dock-2", "inspection", PlaceType.Dock),
                 .. Enumerable.Range(1, parts).Select(
-                    number => new Place($"rack-{number}", "machining", PlaceType.Waiting)),
-                new Place("cnc-1", "machining", PlaceType.Machine),
-                new Place("machining-dock-1", "machining", PlaceType.Dock),
-                new Place("machining-dock-2", "machining", PlaceType.Dock),
+                    number => Place($"rack-{number}", "machining", PlaceType.Waiting)),
+                Place("cnc-1", "machining", PlaceType.Machine),
+                Place("machining-dock-1", "machining", PlaceType.Dock),
+                Place("machining-dock-2", "machining", PlaceType.Dock),
             ],
             Programs = [.. run.Programs, new ProcessProgram("cnc", 1, TimeSpan.FromSeconds(30))],
             Parts =

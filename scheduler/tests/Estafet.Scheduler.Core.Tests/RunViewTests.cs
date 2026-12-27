@@ -67,6 +67,29 @@ public sealed class RunViewTests
                 view.Read().Vehicles[0].State));
     }
 
+    [Fact]
+    public void The_page_shows_that_the_storage_robot_moves_the_part_into_the_cell()
+    {
+        RunView view = new(
+            Example.RunWithStorage(Example.Run(), 1, 2, "inspection"), new JumpingClock());
+        StorageStep store = new(
+            1, "B1", "robot-inspection", default, default, "inspection-in", "inspection-1-2",
+            StorageTask.Store, Row: 1, Column: 2);
+        view.Observe(new PlanMade(default, new Plan(1, "Test", default, [store])));
+        view.Observe(new RunStarted(default));
+
+        view.Observe(new StepStarted(default, 1, store));
+        Assert.Equal("robot-inspection", view.Read().Parts[0].Place);
+        view.Observe(new StepEnded(default, 1, store, new OrderReport(OrderState.Done)));
+
+        RunMessage run = view.Read();
+        Assert.Equal("inspection-1-2", run.Parts[0].Place);
+        Assert.Equal(
+            (StepTask.Store, "inspection-in", "inspection-1-2"),
+            (run.Steps[0].Planned.Task, run.Steps[0].Planned.From, run.Steps[0].Planned.To));
+        Assert.Contains(run.Devices, device => device is { Name: "robot-inspection", Vendor: "Acme" });
+    }
+
     private static readonly OrderReport _atStart =
         new(OrderState.Done, Vehicle: "vehicle-1", Place: "machining-dock-1");
 

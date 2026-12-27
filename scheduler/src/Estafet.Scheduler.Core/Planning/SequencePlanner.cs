@@ -69,14 +69,40 @@ internal static class SequencePlanner
                 return null;
             }
 
-            Place? target = run.Places.FirstOrDefault(
-                target => target.Type == part.EndType
-                    && target.Area == place.Area
-                    && !_usedPlaces.Contains(target.Name));
-            return target is null
-                ? $"There is no free place for the part {part.Name}."
-                : Bring(part, place, target);
+            return EndFor(part, place.Area) is Place target
+                ? Bring(part, place, target)
+                : $"There is no free place for the part {part.Name}.";
         }
+
+        /// <summary>
+        /// Selects the free place where a part ends. Only a part that ends in a rack can go to a
+        /// different area for this, and it stays in its area when this is possible. In a rack, it is
+        /// the cell with the shortest way from the two transfer places.
+        /// </summary>
+        private Place? EndFor(Part part, string area) =>
+            run.Places
+                .Where(place => place.Type == part.EndType
+                    && !_usedPlaces.Contains(place.Name)
+                    && (place.Type is PlaceType.Storage
+                        ? RobotFor(part, place) is not null && CanGoTo(part, area, place.Area)
+                        : place.Area == area))
+                .OrderBy(place => place.Area != area)
+                .ThenBy(place => RobotFor(part, place) is StorageRobot robot
+                    ? WayLength(robot, place)
+                    : 0)
+                .FirstOrDefault();
+
+        /// <summary>The length of the way into the cell and out of it again. Two cells at the same
+        /// distance have the same length, also when the numbers are not exact.</summary>
+        private double WayLength(StorageRobot robot, Place cell)
+        {
+            double length = Distance(_places[robot.Incoming], cell)
+                + Distance(cell, _places[robot.Outgoing]);
+            return Math.Round(length, 3);
+        }
+
+        private static double Distance(Place from, Place to) => Math.Sqrt(
+            Math.Pow(to.X - from.X, 2) + Math.Pow(to.Y - from.Y, 2) + Math.Pow(to.Z - from.Z, 2));
 
         /// <summary>
         /// Selects the machine for a step. A part stays in its area when this is possible. If not, the
@@ -86,10 +112,17 @@ internal static class SequencePlanner
             run.Machines
                 .Where(machine => machine.Type == step.MachineType
                     && machine.AcceptedTypes.Contains(part.Type)
-                    && (machine.Area == area
-                        || (run.Fleet is not null && ArmFor(part, machine.Area) is not null)))
+                    && CanGoTo(part, area, machine.Area))
                 .OrderBy(machine => machine.Area != area)
                 .FirstOrDefault();
+
+        private bool CanGoTo(Part part, string fromArea, string toArea) =>
+            fromArea == toArea || (run.Fleet is not null && ArmFor(part, toArea) is not null);
+
+        /// <summary>Returns the storage robot that can move a part into a cell and out of it.</summary>
+        private StorageRobot? RobotFor(Part part, Place cell) => run.StorageRobots.FirstOrDefault(
+            robot => robot.AcceptedTypes.Contains(part.Type)
+                && robot.Cells.Any(other => other.Place == cell.Name));
 
         private Arm? ArmFor(Part part, string area) => run.Arms.FirstOrDefault(
             arm => arm.Area == area && arm.AcceptedTypes.Contains(part.Type));
@@ -102,12 +135,42 @@ internal static class SequencePlanner
                 return null;
             }
 
-            string? problem = from.Area == to.Area
-                ? Move(part, from.Area, from.Name, to.Name)
-                : Transport(part, from, to);
             _ = _usedPlaces.Remove(from.Name);
             _ = _usedPlaces.Add(to.Name);
+            // An arm does not reach a cell, so a storage robot does the first or the last movement.
+            Place start = from;
+            if (from.Type is PlaceType.Storage)
+            {
+                if (RobotFor(part, from) is not StorageRobot robot)
+                {
+                    return $"No storage robot can take the part {part.Name} "
+                        + $"from the place {from.Name}.";
+                }
+
+                start = _places[robot.Outgoing];
+                UseRack(part, robot, StorageTask.Retrieve, from, start);
+            }
+
+            StorageRobot? endRobot = to.Type is PlaceType.Storage ? RobotFor(part, to) : null;
+            Place end = endRobot is null ? to : _places[endRobot.Incoming];
+            string? problem = start.Area == end.Area
+                ? Move(part, start.Area, start.Name, end.Name)
+                : Transport(part, start, end);
+            if (endRobot is not null)
+            {
+                UseRack(part, endRobot, StorageTask.Store, end, to);
+            }
+
             return problem;
+        }
+
+        private void UseRack(
+            Part part, StorageRobot robot, StorageTask task, Place from, Place to)
+        {
+            Cell cell = robot.Cells.Single(cell => cell.Place == from.Name || cell.Place == to.Name);
+            Add(robot.PlannedMove, (number, start, end) => new StorageStep(
+                number, part.Name, robot.Name, start, end, from.Name, to.Name, task, cell.Row,
+                cell.Column));
         }
 
         private string? Transport(Part part, Place from, Place to)

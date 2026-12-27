@@ -1,5 +1,4 @@
-import { readFileSync } from "node:fs";
-
+import { notValid, type NotValid, parseRunFile } from "@estafet/common/run-file";
 import { z } from "zod";
 
 /** The data that this program needs from the run file. See api/run-file/run.schema.json. */
@@ -18,35 +17,18 @@ export type RunSettings =
       /** The time of each program in seconds. */
       readonly durations: ReadonlyMap<number, number>;
     }
-  | { readonly kind: "not_valid"; readonly message: string };
-
-/** Reads the settings of one inspection machine from a run file. */
-export function readSettingsFile(path: string, machine: string): RunSettings {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (error) {
-    return { kind: "not_valid", message: `The run file cannot be read: ${String(error)}` };
-  }
-  return readSettings(text, machine);
-}
+  | NotValid;
 
 /** Reads the settings of one inspection machine from the text of a run file. */
 export function readSettings(text: string, machine: string): RunSettings {
-  let content: unknown;
-  try {
-    content = JSON.parse(text);
-  } catch (error) {
-    return { kind: "not_valid", message: `The run file is not JSON: ${String(error)}` };
-  }
-  const file = runFile.safeParse(content);
-  if (!file.success) {
-    return { kind: "not_valid", message: z.prettifyError(file.error) };
+  const file = parseRunFile(text, runFile);
+  if (file.kind === "not_valid") {
+    return file;
   }
   const { run, machines, programs } = file.data;
   const type = machines.find(({ name }) => name === machine)?.type;
   if (type === undefined) {
-    return { kind: "not_valid", message: `The run has no machine ${machine}.` };
+    return notValid(`The run has no machine ${machine}.`);
   }
   const durations = new Map(
     programs

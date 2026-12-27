@@ -15,6 +15,7 @@ public sealed class BuiltInPluginsTests
     [Theory]
     [InlineData("example.json", "arm-2, inspection-1")]
     [InlineData("example-with-vehicles.json", "arm-2, inspection-1, cnc-1, fleet-1")]
+    [InlineData("example-with-storage.json", "arm-2, inspection-1, storage-robot-1")]
     public async Task The_plugins_support_the_devices_in_the_examples(string file, string names)
     {
         RunFile run = Assert.IsType<Checked<RunFile>.Valid>(
