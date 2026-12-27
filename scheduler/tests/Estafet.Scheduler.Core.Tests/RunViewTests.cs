@@ -1,4 +1,6 @@
 using Estafet.Scheduler.Execution;
+using Estafet.Scheduler.Planning;
+using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Plugins.Testing;
 using Estafet.Scheduler.WebApi;
 
@@ -19,6 +21,66 @@ public sealed class RunViewTests
             () => _view.Observe(new RunStarted(TimeSpan.FromSeconds(3))));
         Assert.Equal(RunState.Done, _view.Read().State);
     }
+
+    [Fact]
+    public void The_page_shows_which_vehicle_has_the_part_and_when_it_arrives()
+    {
+        RunView view = new(Example.RunInTwoAreas(), new JumpingClock());
+        TransportStep bring = Transport(1, TransportTask.BringVehicle);
+        MoveStep load = new(2, "B1", "arm-1", default, default, "rack-1", null);
+        TransportStep drive = Transport(3, TransportTask.Drive);
+        TransportStep release = Transport(4, TransportTask.ReleaseVehicle);
+        Assert.Equal(DeviceState.Connecting, view.Read().Vehicles[0].State);
+        view.Observe(new DeviceReady(default, "fleet-1"));
+        view.Observe(new PlanMade(default, new Plan(1, "Test", default, [bring, load, drive, release])));
+        view.Observe(new RunStarted(default));
+        Assert.Equal(
+            new VehicleMessage(
+                "vehicle-1", "Acme", "Car 1", DeviceState.Ready, "machining-dock-1", null, null),
+            view.Read().Vehicles[0]);
+
+        Do(view, bring, _atStart);
+        Do(view, load, new OrderReport(OrderState.Done));
+        Assert.Equal("vehicle-1", view.Read().Parts[0].Place);
+        view.Observe(new StepStarted(default, 1, drive));
+        view.Observe(new OrderReported(default, 1, drive, new OrderReport(
+            OrderState.Running,
+            ExpectedEnd: TimeSpan.FromSeconds(30),
+            Vehicle: "vehicle-1",
+            Place: "inspection-dock-1")));
+
+        RunMessage run = view.Read();
+        Assert.Equal(
+            ("inspection-dock-1", "B1", 30.0, DeviceState.Busy),
+            (run.Vehicles[0].Place, run.Vehicles[0].Part, run.Vehicles[0].ExpectedArrival,
+                run.Vehicles[0].State));
+        Assert.Equal(("vehicle-1", 30.0), (run.Steps[2].Vehicle, run.Steps[2].ExpectedEnd));
+        Assert.Equal(
+            DeviceState.Busy, run.Devices.Single(device => device.Name == "fleet-1").State);
+        Assert.Equal(DeviceState.Ready, run.Vehicles[1].State);
+
+        view.Observe(new StepEnded(default, 1, drive, _atEnd));
+        Do(view, release, _atEnd);
+        Assert.Equal(
+            ((string?)null, (double?)null, DeviceState.Ready),
+            (view.Read().Vehicles[0].Part, view.Read().Vehicles[0].ExpectedArrival,
+                view.Read().Vehicles[0].State));
+    }
+
+    private static readonly OrderReport _atStart =
+        new(OrderState.Done, Vehicle: "vehicle-1", Place: "machining-dock-1");
+
+    private static readonly OrderReport _atEnd =
+        new(OrderState.Done, Vehicle: "vehicle-1", Place: "inspection-dock-1");
+
+    private static void Do(RunView view, PlannedStep step, OrderReport end)
+    {
+        view.Observe(new StepStarted(default, step.Number, step));
+        view.Observe(new StepEnded(default, step.Number, step, end));
+    }
+
+    private static TransportStep Transport(int number, TransportTask task) => new(
+        number, "B1", "fleet-1", default, default, task, "machining", "inspection");
 
     [Fact]
     public void A_run_cannot_be_done_before_it_starts() =>

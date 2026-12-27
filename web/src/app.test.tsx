@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./app.js";
 import { RunPage } from "./components/run-page.js";
-import { exampleRun } from "./example-run.js";
+import { exampleRun, exampleRunWithVehicles } from "./example-run.js";
 import type { RunSource } from "./run-source.js";
 
 afterEach(cleanup);
@@ -48,6 +48,36 @@ describe("the page", () => {
       "arm-2 Ostrimek T6",
       "inspection-1 Okulavo S2",
     ]);
+  });
+
+  it("shows where the vehicles are, and when they arrive", () => {
+    render(<RunPage run={exampleRunWithVehicles} isConnected />);
+
+    const vehicles = within(screen.getByRole("region", { name: "Vehicles" }));
+    expect(vehicles.getAllByRole("term").map((vehicle) => vehicle.textContent)).toEqual([
+      "vehicle-1 Trolvanti V1To inspection-dock-1, for B1, arrives at 0:52",
+      "vehicle-2 Trolvanti V1At inspection-dock-2, free",
+    ]);
+  });
+
+  it("shows the tasks of a transport with the vehicle and the expected end", () => {
+    render(<RunPage run={exampleRunWithVehicles} isConnected />);
+
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1).map(readCells);
+    expect(rows.map((cells) => cells[3])).toEqual([
+      "Bring vehicle-1 to machining",
+      "Move from cnc-1 to the vehicle",
+      "Drive vehicle-1 to inspection",
+      "Move from the vehicle to inspection-1",
+      "Release the vehicle",
+    ]);
+    expect(rows[2]?.[7]).toBe("expected 0:52");
+  });
+
+  it("has no list of vehicles in a factory without vehicles", () => {
+    render(<RunPage run={exampleRun} isConnected />);
+
+    expect(screen.queryByRole("region", { name: "Vehicles" })).toBeNull();
   });
 
   it("shows the device and the reason when the run fails", () => {

@@ -30,6 +30,30 @@ public sealed class RunFileReaderTests
         Assert.Equal([new RouteStep("inspection", 1)], part.Steps);
     }
 
+    [Fact]
+    public void The_example_with_vehicles_can_be_read()
+    {
+        RunFile run = Assert.IsType<Checked<RunFile>.Valid>(
+            RunFileReader.Read(Example.RunFileWithVehiclesPath)).Value;
+
+        Assert.NotNull(run.Fleet);
+        Assert.Equal(
+            ("fleet-1", "fleet", "Trolvanti", "Fleet"),
+            (run.Fleet.Manager.Name, run.Fleet.Manager.Plugin, run.Fleet.Manager.Vendor,
+                run.Fleet.Manager.Model));
+        Assert.Contains(run.Fleet.Manager, run.Devices);
+        Assert.Equal(
+            ["vehicle-1", "vehicle-2"], run.Fleet.Vehicles.Select(vehicle => vehicle.Name));
+        Assert.All(run.Fleet.Vehicles, vehicle => Assert.Contains(
+            run.Places, place => place.Name == vehicle.Start && place.Type is PlaceType.Dock));
+        Assert.All(run.Fleet.PlannedTransports, trip => Assert.True(trip.Duration > TimeSpan.Zero));
+        Assert.Equal(2, run.Fleet.PlannedTransports.Count);
+    }
+
+    [Fact]
+    public void A_run_file_without_vehicles_has_no_fleet() => Assert.Null(
+        Assert.IsType<Checked<RunFile>.Valid>(RunFileReader.Read(Example.RunFilePath)).Value.Fleet);
+
     [Theory]
     [InlineData("\"plugin\": \"arm-grpc\",", "", "plugin")]
     [InlineData("\"end_type\": \"waiting\"", "\"end_type\": \"moon\"", "$.parts[0].end_type")]

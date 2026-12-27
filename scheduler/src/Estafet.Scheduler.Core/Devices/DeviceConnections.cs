@@ -15,14 +15,20 @@ internal sealed class DeviceConnections(
             run.Arms, "an arm", (plugin, entry) => plugin.Connect(entry, services), problems);
         Dictionary<string, IMachine> machines = ConnectAll<IMachinePlugin, IMachine>(
             run.Machines, "a machine", (plugin, entry) => plugin.Connect(entry, services), problems);
+        Dictionary<string, IFleetManager> fleetManagers =
+            ConnectAll<IFleetManagerPlugin, IFleetManager>(
+                run.Fleet is null ? [] : [run.Fleet.Manager],
+                "a fleet manager",
+                (plugin, entry) => plugin.Connect(entry, services),
+                problems);
         if (problems.Count == 0)
         {
 #pragma warning disable CA2000 // The caller gets the devices, and closes them.
-            return new Checked<DeviceSet>.Valid(new DeviceSet(arms, machines));
+            return new Checked<DeviceSet>.Valid(new DeviceSet(arms, machines, fleetManagers));
 #pragma warning restore CA2000
         }
 
-        await new DeviceSet(arms, machines).DisposeAsync();
+        await new DeviceSet(arms, machines, fleetManagers).DisposeAsync();
         return new Checked<DeviceSet>.NotValid(string.Join(' ', problems));
     }
 

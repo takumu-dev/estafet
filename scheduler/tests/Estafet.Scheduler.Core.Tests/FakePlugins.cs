@@ -2,7 +2,7 @@ using Estafet.Scheduler.Plugins;
 
 namespace Estafet.Scheduler.Tests;
 
-/// <summary>What the two plugins of the tests have in common.</summary>
+/// <summary>What the plugins of the tests have in common.</summary>
 internal abstract class FakePlugin(string name, string vendor, string model) : IDevicePlugin
 {
     public string Name => name;
@@ -61,4 +61,12 @@ internal sealed class FakeMachinePlugin(
 {
     public Checked<IMachine> Connect(DeviceEntry device, PluginServices services) =>
         Connect<IMachine>(device, services, fake => fake);
+}
+
+internal sealed class FakeFleetPlugin(
+    string name = "test-fleet", string vendor = "Acme", string model = "Fleet 1")
+    : FakePlugin(name, vendor, model), IFleetManagerPlugin
+{
+    public Checked<IFleetManager> Connect(DeviceEntry device, PluginServices services) =>
+        Connect<IFleetManager>(device, services, fake => fake);
 }

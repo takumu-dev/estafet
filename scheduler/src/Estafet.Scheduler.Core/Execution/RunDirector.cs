@@ -17,7 +17,8 @@ internal sealed class RunDirector(
 {
     /// <summary>
     /// How long the active orders can continue after the user stops the scheduler. A movement of an
-    /// arm needs less time, so no arm stops with a part in the air.
+    /// arm needs less time, so no arm stops with a part in the air. The trip of a vehicle can need more
+    /// time. The vehicle then ends it without the scheduler.
     /// </summary>
     public static readonly TimeSpan ActiveOrderLimit = TimeSpan.FromSeconds(30);
 
@@ -79,7 +80,8 @@ internal sealed class RunDirector(
                 Plan plan = new(1, "First plan", now, steps);
                 events.Publish(new PlanMade(now, plan));
                 events.Publish(new RunStarted(now));
-                Executor executor = new(devices, clock, numbers, events);
+                Executor executor = new(
+                    devices, clock, numbers, run.Fleet?.Vehicles.Count ?? 0, events);
                 Task<RunEnded> execution = executor.ExecuteAsync(plan, stop, abort);
                 hold.Dispose();
                 return await execution;

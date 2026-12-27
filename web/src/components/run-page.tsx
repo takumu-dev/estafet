@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import type { Run } from "../run.js";
-import { deviceStateText, formatTime, runStateText } from "../text.js";
+import { describeVehicle, deviceStateText, formatTime, runStateText } from "../text.js";
 import { StateMark } from "./state-mark.js";
 import { StepTable } from "./step-table.js";
 import { TimelineChart } from "./timeline-chart.js";
@@ -89,6 +89,27 @@ export function RunPage({ run, isConnected }: { run: Run; isConnected: boolean }
             ))}
           </dl>
         </section>
+        {run.vehicles.length > 0 && (
+          <section aria-labelledby="vehicles-title">
+            <h2 id="vehicles-title">Vehicles</h2>
+            <dl>
+              {run.vehicles.map((vehicle) => (
+                <div key={vehicle.name}>
+                  <dt>
+                    {vehicle.name}{" "}
+                    <span className="quiet">
+                      {vehicle.vendor} {vehicle.model}
+                    </span>
+                    <div className="quiet">{describeVehicle(vehicle)}</div>
+                  </dt>
+                  <dd>
+                    <StateMark state={vehicle.state} text={deviceStateText[vehicle.state]} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )}
       </div>
     </main>
   );

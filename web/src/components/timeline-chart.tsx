@@ -3,7 +3,7 @@ import type { Run } from "../run.js";
 import { describeStep, formatDuration, formatTime, stepStateText } from "../text.js";
 import { makeTimeline, type Bar, type TimelineStep } from "../timeline.js";
 
-/** The plan beside the actual run, with one row for each device. */
+/** The plan beside the actual run, with one row for each device and each vehicle. */
 export function TimelineChart({ run }: { run: Run }): ReactElement {
   const timeline = makeTimeline(run);
   return (
@@ -21,8 +21,8 @@ export function TimelineChart({ run }: { run: Run }): ReactElement {
       </ul>
       <div className="rows">
         {timeline.rows.map((row) => (
-          <div className="row" key={row.device}>
-            <div className="row-name">{row.device}</div>
+          <div className="row" key={row.name}>
+            <div className="row-name">{row.name}</div>
             <div className="track">
               {timeline.ticks.map((tick) => (
                 <span className="grid-line" key={tick.time} style={{ left: percent(tick.left) }} />
@@ -53,7 +53,7 @@ export function TimelineChart({ run }: { run: Run }): ReactElement {
 
 function StepBars({ step, time }: { step: TimelineStep; time: number }): ReactElement {
   const { planned, state, startedAt, endedAt } = step.step;
-  const isLate = step.planned.left > 50;
+  const isLate = step.box.left > 50;
   const failed = state === "FAILED" ? " bar-failed" : "";
   return (
     <div
@@ -62,13 +62,13 @@ function StepBars({ step, time }: { step: TimelineStep; time: number }): ReactEl
       role="img"
       aria-label={`${planned.part}: ${describeStep(step.step)}, ${stepStateText[state]}`}
       style={{
-        left: percent(step.planned.left),
-        width: percent(step.planned.width),
+        left: percent(step.box.left),
+        width: percent(step.box.width),
       }}
     >
-      <span className="bar bar-planned" style={{ left: 0, width: "100%" }} />
+      <span className="bar bar-planned" style={inside(step.planned, step.box)} />
       {step.actual && (
-        <span className={`bar bar-actual${failed}`} style={inside(step.actual, step.planned)}>
+        <span className={`bar bar-actual${failed}`} style={inside(step.actual, step.box)}>
           <span className="bar-text">{planned.part}</span>
         </span>
       )}
@@ -93,10 +93,13 @@ function percent(value: number): string {
   return `${String(value)}%`;
 }
 
-/** The position of the actual bar in the box of the planned bar. */
-function inside(actual: Bar, planned: Bar): CSSProperties {
+/** The position of a bar in the box around it. A step without a duration fills its thin box. */
+function inside(bar: Bar, box: Bar): CSSProperties {
+  if (box.width === 0) {
+    return { left: 0, width: "100%" };
+  }
   return {
-    left: percent(((actual.left - planned.left) / planned.width) * 100),
-    width: percent((actual.width / planned.width) * 100),
+    left: percent(((bar.left - box.left) / box.width) * 100),
+    width: percent((bar.width / box.width) * 100),
   };
 }

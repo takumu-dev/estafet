@@ -13,6 +13,9 @@ internal static class PlanRules
     {
         var partIn = run.Parts.ToDictionary(part => part.Start, part => part.Name);
         Dictionary<string, TimeSpan> freeAt = [];
+        // The step of the transport of each part, and the parts that are on a vehicle.
+        Dictionary<string, TransportStep> transports = [];
+        HashSet<string> onVehicle = [];
         var programs = run.Parts.ToDictionary(part => part.Name, _ => new List<int>());
 
         Assert.Equal(Enumerable.Range(1, steps.Count), steps.Select(step => step.Number));
@@ -28,11 +31,57 @@ internal static class PlanRules
             switch (step)
             {
                 case MoveStep move:
-                    Assert.Contains(run.Arms, arm => arm.Name == move.Device);
+                    Arm arm = Assert.Single(run.Arms, arm => arm.Name == move.Device);
                     Assert.Equal(run.PlannedArmMove, move.End - move.Start);
-                    Assert.Equal(move.Part, partIn.GetValueOrDefault(move.From));
-                    Assert.True(partIn.Remove(move.From));
-                    Assert.True(partIn.TryAdd(move.To, move.Part), $"{move.To} is not empty.");
+                    if (move.From is null)
+                    {
+                        // The vehicle must be in the area of the arm.
+                        Assert.True(onVehicle.Remove(move.Part));
+                        Assert.Equal(
+                            (TransportTask.Drive, arm.Area),
+                            (transports[move.Part].Task, transports[move.Part].EndArea));
+                    }
+                    else
+                    {
+                        Assert.Equal(arm.Area, AreaOf(run, move.From));
+                        Assert.Equal(move.Part, partIn.GetValueOrDefault(move.From));
+                        Assert.True(partIn.Remove(move.From));
+                    }
+
+                    if (move.To is null)
+                    {
+                        Assert.True(onVehicle.Add(move.Part));
+                        Assert.Equal(
+                            (TransportTask.BringVehicle, arm.Area),
+                            (transports[move.Part].Task, transports[move.Part].StartArea));
+                    }
+                    else
+                    {
+                        Assert.Equal(arm.Area, AreaOf(run, move.To));
+                        Assert.True(partIn.TryAdd(move.To, move.Part), $"{move.To} is not empty.");
+                    }
+
+                    break;
+                case TransportStep transport:
+                    Assert.Equal(run.Fleet?.Manager.Name, transport.Device);
+                    TransportStep? before = transports.GetValueOrDefault(transport.Part);
+                    Assert.Equal(
+                        transport.Task switch
+                        {
+                            TransportTask.Drive => TransportTask.BringVehicle,
+                            TransportTask.ReleaseVehicle => TransportTask.Drive,
+                            _ => null,
+                        },
+                        before?.Task is TransportTask.ReleaseVehicle ? null : before?.Task);
+                    // The vehicle drives only with the part, and it is free only without it.
+                    Assert.Equal(
+                        transport.Task is TransportTask.Drive, onVehicle.Contains(transport.Part));
+                    transports[transport.Part] = transport;
+                    Assert.InRange(
+                        transports.Values.Count(
+                            other => other.Task is not TransportTask.ReleaseVehicle),
+                        0,
+                        run.Fleet?.Vehicles.Count ?? 0);
                     break;
                 case ProcessStep process:
                     Machine machine = Assert.Single(
@@ -59,4 +108,7 @@ internal static class PlanRules
             Assert.Equal(part.EndType, places[end].Type);
         }
     }
+
+    private static string AreaOf(RunFile run, string place) =>
+        run.Places.Single(other => other.Name == place).Area;
 }

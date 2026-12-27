@@ -12,17 +12,22 @@ public sealed class BuiltInPluginsTests
     private static readonly string _example = Path.Combine(AppContext.BaseDirectory, "example.json");
     private static readonly AssemblyName _interface = typeof(IDevicePlugin).Assembly.GetName();
 
-    [Fact]
-    public async Task The_plugins_support_the_devices_in_the_example()
+    [Theory]
+    [InlineData("example.json", "arm-2, inspection-1")]
+    [InlineData("example-with-vehicles.json", "arm-2, inspection-1, cnc-1, fleet-1")]
+    public async Task The_plugins_support_the_devices_in_the_examples(string file, string names)
     {
-        RunFile run = Assert.IsType<Checked<RunFile>.Valid>(RunFileReader.Read(_example)).Value;
+        RunFile run = Assert.IsType<Checked<RunFile>.Valid>(
+            RunFileReader.Read(Path.Combine(AppContext.BaseDirectory, file))).Value;
+        // This plugin has its own tests, because it needs ROS 2 on the computer.
+        run = run with { Arms = [.. run.Arms.Where(arm => arm.Plugin != "arm-ros2")] };
         DeviceConnections connections = new(
             BuiltInPlugins.All, new PluginServices(new JumpingClock(), TimeProvider.System));
 
         Checked<DeviceSet> result = await connections.ConnectAsync(run);
 
         await using DeviceSet devices = Assert.IsType<Checked<DeviceSet>.Valid>(result).Value;
-        Assert.Equal(["arm-2", "inspection-1"], devices.All.Select(device => device.Name));
+        Assert.Equal(names, string.Join(", ", devices.All.Select(device => device.Name)));
     }
 
     [Fact]

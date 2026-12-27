@@ -13,6 +13,7 @@
     <ProjectReference Include="../../src/Estafet.Scheduler.Core/Estafet.Scheduler.Core.csproj" />
     <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
     <None Include="../../../api/run-file/example.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../api/run-file/example-with-vehicles.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../api/scheduler/schema.graphql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

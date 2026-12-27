@@ -38,32 +38,43 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
           number INTEGER NOT NULL,
           part TEXT NOT NULL,
           device TEXT NOT NULL,
+          task TEXT NOT NULL,
           from_place TEXT,
           to_place TEXT,
           program INTEGER,
+          start_area TEXT,
+          end_area TEXT,
           starts_at REAL NOT NULL,
           ends_at REAL NOT NULL,
           PRIMARY KEY (plan, number)
         ) STRICT;
         CREATE TABLE device_order (
-          number INTEGER PRIMARY KEY,
+          number INTEGER NOT NULL,
           plan INTEGER NOT NULL,
           step INTEGER NOT NULL,
           sent_at REAL NOT NULL,
           ended_at REAL,
           state TEXT,
+          -- All steps of a transport have the same number.
+          PRIMARY KEY (number, plan, step),
           FOREIGN KEY (plan, step) REFERENCES planned_step (plan, number)
         ) STRICT;
         CREATE TABLE order_report (
           id INTEGER PRIMARY KEY,
-          device_order INTEGER NOT NULL REFERENCES device_order (number),
+          device_order INTEGER NOT NULL,
+          plan INTEGER NOT NULL,
+          step INTEGER NOT NULL,
           reported_at REAL NOT NULL,
           state TEXT NOT NULL,
           accepted_at REAL,
           ended_at REAL,
           detail TEXT,
           failure TEXT,
-          result TEXT
+          result TEXT,
+          expected_end REAL,
+          vehicle TEXT,
+          place TEXT,
+          FOREIGN KEY (device_order, plan, step) REFERENCES device_order (number, plan, step)
         ) STRICT;
         """;
 
@@ -124,15 +135,20 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
                     ("$step", step.Number),
                     ("$time", time));
                 break;
-            case OrderReported(TimeSpan time, int order, _, OrderReport report):
-                SaveReport(time, order, report);
+            case OrderReported(TimeSpan time, int order, PlannedStep step, OrderReport report):
+                SaveReport(time, order, step, report);
                 break;
-            case StepEnded(TimeSpan time, int order, _, OrderReport report):
+            case StepEnded(TimeSpan time, int order, PlannedStep step, OrderReport report):
                 Write(
-                    "UPDATE device_order SET ended_at = $time, state = $state WHERE number = $number",
+                    """
+                    UPDATE device_order SET ended_at = $time, state = $state
+                    WHERE number = $number AND plan = $plan AND step = $step
+                    """,
                     ("$time", time),
                     ("$state", Name(report.State)),
-                    ("$number", order));
+                    ("$number", order),
+                    ("$plan", _plan),
+                    ("$step", step.Number));
                 break;
             case RunEnded(TimeSpan time, RunOutcome outcome):
                 var failed = outcome as RunOutcome.Failed;
@@ -169,6 +185,16 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
         _ => "failed",
     };
 
+    private static string TaskOf(PlannedStep step) => step switch
+    {
+        MoveStep => "move",
+        ProcessStep => "process",
+        TransportStep { Task: TransportTask.BringVehicle } => "bring_vehicle",
+        TransportStep { Task: TransportTask.Drive } => "drive",
+        TransportStep { Task: TransportTask.ReleaseVehicle } => "release_vehicle",
+        _ => throw new NotSupportedException($"The history does not know the step {step}."),
+    };
+
     private static string Name(PartResult result) =>
         result is PartResult.Accepted ? "accepted" : "rejected";
 
@@ -184,19 +210,26 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
         foreach (PlannedStep step in plan.Steps)
         {
             var move = step as MoveStep;
+            var transport = step as TransportStep;
             Write(
                 """
                 INSERT INTO planned_step
-                  (plan, number, part, device, from_place, to_place, program, starts_at, ends_at)
-                VALUES ($plan, $number, $part, $device, $from, $to, $program, $start, $end)
+                  (plan, number, part, device, task, from_place, to_place, program, start_area,
+                  end_area, starts_at, ends_at)
+                VALUES
+                  ($plan, $number, $part, $device, $task, $from, $to, $program, $start_area,
+                  $end_area, $start, $end)
                 """,
                 ("$plan", plan.Number),
                 ("$number", step.Number),
                 ("$part", step.Part),
                 ("$device", step.Device),
+                ("$task", TaskOf(step)),
                 ("$from", move?.From),
                 ("$to", move?.To),
                 ("$program", (step as ProcessStep)?.Program),
+                ("$start_area", transport?.StartArea),
+                ("$end_area", transport?.EndArea),
                 ("$start", step.Start),
                 ("$end", step.End));
         }
@@ -204,21 +237,29 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
         transaction.Commit();
     }
 
-    private void SaveReport(TimeSpan time, int order, OrderReport report) =>
+    private void SaveReport(TimeSpan time, int order, PlannedStep step, OrderReport report) =>
         Write(
             """
             INSERT INTO order_report
-              (device_order, reported_at, state, accepted_at, ended_at, detail, failure, result)
-            VALUES ($order, $time, $state, $accepted, $ended, $detail, $failure, $result)
+              (device_order, plan, step, reported_at, state, accepted_at, ended_at, detail, failure,
+              result, expected_end, vehicle, place)
+            VALUES
+              ($order, $plan, $step, $time, $state, $accepted, $ended, $detail, $failure,
+              $result, $expected, $vehicle, $place)
             """,
             ("$order", order),
+            ("$plan", _plan),
+            ("$step", step.Number),
             ("$time", time),
             ("$state", Name(report.State)),
             ("$accepted", report.AcceptedAt),
             ("$ended", report.EndedAt),
             ("$detail", report.Detail),
             ("$failure", report.Failure),
-            ("$result", report.Result is PartResult result ? Name(result) : null));
+            ("$result", report.Result is PartResult result ? Name(result) : null),
+            ("$expected", report.ExpectedEnd),
+            ("$vehicle", report.Vehicle),
+            ("$place", report.Place));
 
     /// <summary>The text of a command is always a constant, and all data goes into parameters.
     /// </summary>
