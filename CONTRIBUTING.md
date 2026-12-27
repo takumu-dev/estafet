@@ -6,11 +6,10 @@ large change, open an issue first, so that we can agree on the design.
 ## Tools
 
 - .NET SDK 10
-- [uv](https://docs.astral.sh/uv/). It installs Python 3.14, clang-format and
-  clang-tidy.
-- CMake 3.31 or newer, Ninja, and GCC 15 or newer
+- [uv](https://docs.astral.sh/uv/). It installs Python 3.14.
 - Node.js 24 and [pnpm](https://pnpm.io)
-- Docker with Docker Compose, to start the factory and for the fast runs
+- Docker with Docker Compose, to start the factory, for the fast runs and for the
+  C++ code. The compiler, ROS 2 and the C++ libraries are in an image.
 
 ## Checks
 
@@ -28,6 +27,10 @@ pull request.
 [fast run](README.md#fast-runs). It fails if a run has a wrong end, or if a clock
 step needs more than 15 ms on average.
 
+The tests of the ROS 2 plugin need the libraries of ROS 2. `scripts/check-csharp.sh`
+runs them in the image of the scheduler, and `dotnet test` skips them on a computer
+without ROS 2.
+
 ## Work on one program
 
 - **Web page:** start a run, and then run `pnpm --filter @estafet/web run dev`.
@@ -44,10 +47,11 @@ step needs more than 15 ms on average.
 
 ## Support a new device
 
-The scheduler has one plugin for each device API. The plugins for the
-[gRPC arm](scheduler/src/Estafet.Scheduler.Plugins.ArmGrpc) and for the
-[inspection machine](scheduler/src/Estafet.Scheduler.Plugins.Inspection) are good
-examples.
+The scheduler has one plugin for each device API. Good examples are the
+plugins for [gRPC](scheduler/src/Estafet.Scheduler.Plugins.ArmGrpc),
+[ROS 2](scheduler/src/Estafet.Scheduler.Plugins.ArmRos2),
+[OPC UA](scheduler/src/Estafet.Scheduler.Plugins.CncOpcUa) and
+[REST](scheduler/src/Estafet.Scheduler.Plugins.Inspection).
 
 1. Make a project that uses only `Estafet.Scheduler.Plugins`, and for a gRPC API
    also `Estafet.Scheduler.GrpcConnections`. Its public class
@@ -71,9 +75,9 @@ A report can have the times that the device gives. The scheduler uses them only 
 the simulated clock, because all simulated devices use the same clock. A real device
 has its own clock, so the scheduler then uses the time when it got the report.
 
-A new type of machine, for example a washing machine, needs no more steps: the
-type in the factory file and in the steps of a scenario is only a name. Until
-now, the 3D world draws all machines as an inspection machine.
+A new type of machine, for example a washing machine, also needs a model for the 3D
+world in `machine_models.py` in `launcher/`. The type in the factory file selects the
+model. For the scheduler, the type is only a name.
 
 ## Start the scheduler without the simulation
 

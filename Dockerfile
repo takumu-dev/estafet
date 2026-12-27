@@ -149,8 +149,9 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:71f8a18b46c3ef17d1b9b5
 # The plugin for ROS 2 needs its libraries. scripts/check-csharp.sh also uses this image.
 FROM ros-base AS scheduler-base
 COPY --from=dotnet /usr/share/dotnet /usr/share/dotnet
-# The programs use no language of a country, so the large library for languages is not necessary.
-ENV PATH="/usr/share/dotnet:$PATH" DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
+# The programs use no language of a country, so the large library for languages is not necessary. The
+# web page has the port that the image of .NET also uses.
+ENV PATH="/usr/share/dotnet:$PATH" DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 ASPNETCORE_HTTP_PORTS=8080
 
 # The scheduler also gives the web page to the browser.
 FROM scheduler-base AS scheduler

@@ -6,12 +6,13 @@ each robot has its own API, and the scheduler controls the factory only through
 these APIs.
 
 The project is at its start, and there is no release yet. Until now, one arm
-takes parts to an inspection machine and back.
+takes parts to an inspection machine and back, and a second arm does the same
+with a CNC machine. No part goes from one arm to the other yet.
 
 ## Start
 
 You need Linux, a graphics processor and Docker with Docker Compose. The images
-need about 8 GB, and the first start takes some minutes.
+need about 10 GB, and the first start takes some minutes.
 
 ```sh
 ./start.sh
@@ -22,7 +23,7 @@ starts and ends. Ctrl+C stops the run. An active movement of an arm ends first.
 
 | Command                     | Effect                                  |
 | --------------------------- | --------------------------------------- |
-| `./start.sh three-shapes`   | Uses a different file from `scenarios/` |
+| `./start.sh machining`      | Uses a different file from `scenarios/` |
 | `./start.sh --window`       | Also opens the 3D window of Gazebo      |
 | `./start.sh --fast`         | Does the run without 3D, in seconds     |
 | `./start.sh --stop-at-end`  | Stops when the run ends                 |
@@ -75,10 +76,14 @@ this computer can connect to it.
 ```mermaid
 flowchart LR
   page[Web page] -- GraphQL --> scheduler[Scheduler]
-  scheduler -- gRPC --> arm[Arm 2]
+  scheduler -- ROS 2 --> arm1[Arm 1]
+  scheduler -- gRPC --> arm2[Arm 2]
+  scheduler -- OPC UA --> cnc[CNC machine]
   scheduler -- REST --> inspection[Inspection machine]
   world[World program, with or without Gazebo] -- simulated clock --> scheduler
-  arm -- world link --> world
+  arm1 -- world link --> world
+  arm2 -- world link --> world
+  cnc -- world link --> world
   inspection -- world link --> world
 ```
 
@@ -108,6 +113,8 @@ change of the planner or of the other plugins.
 | ------------- | -------------------------------------------------------------------------------------------------------------- |
 | `api/`        | The [definitions of all APIs](api/README.md)                                                                   |
 | `arm-grpc/`   | The program of an arm with a gRPC API, in Python                                                               |
+| `arm-ros2/`   | The program of an arm with a ROS 2 action, in C++                                                              |
+| `cnc-opcua/`  | The program of a CNC machine with an OPC UA API, in Python                                                     |
 | `common/`     | Code that the programs of one language share                                                                   |
 | `docs/`       | Rules for [code](docs/coding-conventions.md), [versions](docs/versioning.md) and [releases](docs/releasing.md) |
 | `factories/`  | The factory files: all objects with their positions                                                            |

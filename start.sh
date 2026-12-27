@@ -73,7 +73,7 @@ else
   export ESTAFET_GRAPHICS_GROUP
 fi
 
-for program in launcher "$world" arm-grpc inspection scheduler; do
+for program in launcher "$world" arm-grpc arm-ros2 cnc-opcua inspection scheduler; do
   echo "Building $program ..."
   docker build --quiet --target "$program" --tag "estafet-$program:local" . >/dev/null
 done

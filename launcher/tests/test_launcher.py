@@ -58,7 +58,7 @@ def _pose(model: ET.Element) -> list[float]:
     return [float(value) for value in (model.findtext("pose") or "").split()]
 
 
-@pytest.mark.parametrize("scenario", ["one-part", "three-shapes"])
+@pytest.mark.parametrize("scenario", ["machining", "one-part", "three-shapes"])
 def test_the_run_file_obeys_its_schema(root: Path, scenario: str) -> None:
     assert _launch(root, scenario) == 0
 
@@ -98,8 +98,11 @@ def test_each_device_has_the_simulated_program_of_its_plugin(root: Path) -> None
     assert _launch(root) == 0
 
     services = _compose(root)["services"]
-    assert services["arm-2"]["image"].startswith("estafet-arm-grpc:")
-    assert services["inspection-1"]["image"].startswith("estafet-inspection:")
+    images = {name: service["image"].split(":")[0] for name, service in services.items()}
+    assert images["arm-1"] == "estafet-arm-ros2"
+    assert images["arm-2"] == "estafet-arm-grpc"
+    assert images["cnc-1"] == "estafet-cnc-opcua"
+    assert images["inspection-1"] == "estafet-inspection"
 
 
 def test_the_parts_start_in_the_first_free_places(root: Path) -> None:
@@ -110,6 +113,24 @@ def test_the_parts_start_in_the_first_free_places(root: Path) -> None:
         ("B1", "waiting-2"),
         ("C1", "waiting-3"),
     ]
+
+
+def test_the_parts_start_in_the_area_that_has_their_machines(root: Path) -> None:
+    assert _launch(root, "machining") == 0
+
+    assert [part.start for part in _run(root).parts] == ["rack-1", "rack-2", "rack-3"]
+
+
+def test_the_type_of_a_machine_selects_its_model(root: Path) -> None:
+    assert _launch(root) == 0
+
+    models = _models(root)
+    shapes = {
+        name: {shape.attrib["name"] for shape in models[name].iter("visual")}
+        for name in ("cnc-1", "inspection-1")
+    }
+    assert "spindle_visual" in shapes["cnc-1"] - shapes["inspection-1"]
+    assert "camera_visual" in shapes["inspection-1"] - shapes["cnc-1"]
 
 
 def test_each_object_stands_where_the_factory_file_says(root: Path) -> None:
@@ -141,14 +162,17 @@ def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(roo
     assert (machine.x, machine.y) == (4.6, 0.1)
 
 
-def test_the_window_looks_at_the_first_arm(root: Path) -> None:
-    assert _launch(root) == 0
+@pytest.mark.parametrize(("scenario", "arm_name"), [("one-part", "arm-2"), ("machining", "arm-1")])
+def test_the_window_looks_at_the_arm_that_gets_the_first_part(
+    root: Path, scenario: str, arm_name: str
+) -> None:
+    assert _launch(root, scenario) == 0
     layout = (root / "run/window.config").read_text(encoding="utf-8")
     window = ET.fromstring(f"<gui>{layout}</gui>")  # noqa: S314 - the launcher wrote this file
     camera = window.findtext(".//camera_pose")
 
     x, y, _, _, _, turn = map(float, (camera or "").split())
-    arm = _run(root).arms[0]
+    arm = next(arm for arm in _run(root).arms if arm.name == arm_name)
 
     assert math.atan2(arm.y - y, arm.x - x) == pytest.approx(turn, abs=0.1)
 
@@ -176,7 +200,7 @@ def test_only_the_device_programs_and_the_world_are_on_the_network_of_the_world_
 
     services = _compose(root)["services"]
     on_link = {name for name, service in services.items() if "link" in service.get("networks", [])}
-    assert on_link == {"world", "arm-2", "inspection-1"}
+    assert on_link == {"world", "arm-1", "arm-2", "cnc-1", "inspection-1"}
     assert services["scheduler"]["networks"] == ["devices"]
     assert services["world"]["networks"] == {
         "devices": {"aliases": ["world-clock"]},
@@ -200,9 +224,10 @@ def test_the_scheduler_stops_before_the_devices_and_the_devices_before_the_world
     assert _launch(root) == 0
 
     services = _compose(root)["services"]
-    assert services["scheduler"]["depends_on"].keys() == {"world", "arm-2", "inspection-1"}
-    assert services["arm-2"]["depends_on"].keys() == {"world"}
-    assert services["inspection-1"]["depends_on"].keys() == {"world"}
+    devices = {"arm-1", "arm-2", "cnc-1", "inspection-1"}
+    assert services["scheduler"]["depends_on"].keys() == {"world", *devices}
+    for device in devices:
+        assert services[device]["depends_on"].keys() == {"world"}
 
 
 def test_a_different_factory_can_replace_the_one_in_the_scenario(root: Path) -> None:
@@ -363,28 +388,20 @@ def test_a_part_can_have_exactly_the_maximum_width_and_mass(root: Path) -> None:
     assert _launch(root) == 0
 
 
-def test_an_arm_must_reach_only_the_places_of_its_area(root: Path) -> None:
-    second = """
-  washing:
-    arm:
-      name: arm-1
-      vendor: Ostrimek
-      model: T6
-      plugin: arm-grpc
-      address: http://arm-1:50051
-      position: [8.0, 5.0]
-    machines: []
-    places:
-      - { name: storage, type: waiting, count: 6, position: [8.0, 5.55] }
-"""
-    with (root / "factories/standard.yaml").open("a", encoding="utf-8") as factory:
-        factory.write(second)
+def test_an_arm_must_reach_only_the_places_of_its_area(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The arm of the other area stands beside this place.
+    _change(root / "factories/standard.yaml", "position: [4.7, 0.0]", "position: [0.7, 4.0]")
 
-    assert _launch(root) == 0
+    assert _launch(root) == 1
+
+    assert capsys.readouterr().err == "The place inspection-1 is out of the reach of arm-2.\n"
 
 
 def test_one_machine_that_accepts_the_part_is_sufficient(root: Path) -> None:
-    second = """      - name: inspection-2
+    second = """        turn: 270
+      - name: inspection-2
         type: inspection
         vendor: Okulavo
         model: S2
@@ -395,11 +412,13 @@ def test_one_machine_that_accepts_the_part_is_sufficient(root: Path) -> None:
         turn: 90
     places:
 """
-    _change(root / "factories/standard.yaml", "    places:\n", second)
+    _change(root / "factories/standard.yaml", "        turn: 270\n    places:\n", second)
 
     assert _launch(root) == 0
 
-    assert [machine.accepted_types for machine in _run(root).machines] == [("B",), ()]
+    machines = {machine.name: machine.accepted_types for machine in _run(root).machines}
+    assert machines["inspection-1"] == ("B",)
+    assert machines["inspection-2"] == ()
 
 
 @pytest.mark.parametrize(
@@ -515,9 +534,7 @@ def test_a_problem_that_does_not_fit_to_the_run_stops_the_start(
 def test_only_an_inspection_can_reject_a_part(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _change(root / "factories/standard.yaml", "type: inspection", "type: washing")
-    scenario = root / "scenarios/three-shapes.yaml"
-    _change(scenario, "inspection", "washing")
+    _change(root / "scenarios/three-shapes.yaml", "inspection", "cnc")
     _add_problems(root, "[{ part: A1, step: 1, inspection: rejected }]")
 
     assert _launch(root, "three-shapes") == 1
@@ -545,10 +562,11 @@ def test_a_fast_run_has_the_same_data_and_no_3d_world(root: Path) -> None:
     assert _run(root) == slow
     assert not (root / "run/world.sdf").exists()
     services = _compose(root)["services"]
-    assert services.keys() == {"world", "arm-2", "inspection-1", "scheduler"}
+    assert services.keys() == {"world", "arm-1", "arm-2", "cnc-1", "inspection-1", "scheduler"}
     assert services["world"]["image"].startswith("estafet-world-fast:")
     assert "devices" not in services["world"]
-    assert services["arm-2"]["command"] == ["arm-2", "--planned-moves"]
+    for arm in ("arm-1", "arm-2"):
+        assert services[arm]["command"] == [arm, "--planned-moves"]
 
 
 def test_a_missing_scenario_stops_the_start_with_the_reason(
@@ -566,10 +584,13 @@ def test_a_machine_type_that_the_factory_does_not_have_stops_the_start(
 
     assert _launch(root) == 1
 
-    assert (
-        "The area inspection has no inspection machine for the part type B."
-        in capsys.readouterr().err
-    )
+    assert capsys.readouterr().err.splitlines() == [
+        (
+            "inspection-1: The 3D world has no model for the machine type washing, only for cnc, "
+            "inspection."
+        ),
+        "The area inspection has no inspection machine for the part type B.",
+    ]
 
 
 @pytest.mark.parametrize("seed", ["0", "-5", "3000000000", "one"])

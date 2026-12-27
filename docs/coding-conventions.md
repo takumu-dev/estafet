@@ -148,6 +148,7 @@ of a test counts.
 | Format   | clang-format, 100 characters                                        |
 | Analysis | clang-tidy with the large rule groups, and strict compiler warnings |
 | Build    | CMake presets, and the address and undefined behavior sanitizers    |
+| Tools    | A Docker image with the compiler, ROS 2 and the libraries           |
 | Tests    | Catch2                                                              |
 
 - Types are `PascalCase`. Functions, variables and constants are `snake_case`.

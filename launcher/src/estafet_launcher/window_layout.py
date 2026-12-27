@@ -1,5 +1,7 @@
 """Writes the layout of the Gazebo window. It shows only the factory, and no tools."""
 
+import math
+
 from estafet_common.run_file import RunFile
 
 _WINDOW = (
@@ -18,9 +20,15 @@ _HIDDEN = (
 
 
 def window_layout(run: RunFile) -> str:
-    """Return the layout, with a camera that looks at the first arm."""
-    arm = run.arms[0]
-    camera = f"{arm.x - 0.95:g} {arm.y - 1.35:g} 1.75 0 0.52 0.88"
+    """Return the layout, with a camera that looks at the area where the first part starts."""
+    places = {place.name: place for place in run.places}
+    area = places[run.parts[0].start].area if run.parts else run.arms[0].area
+    arm = next(arm for arm in run.arms if arm.area == area)
+    # The machines stand beside the arm. From the other side, the camera sees their open front.
+    machines = [places[machine.name] for machine in run.machines if machine.area == area]
+    side = 1 if sum(machine.x - arm.x for machine in machines) < 0 else -1
+    turn = math.pi / 2 + side * 0.69
+    camera = f"{arm.x + side * 0.95:g} {arm.y - 1.35:g} 1.75 0 0.52 {turn:.2f}"
     return (
         _WINDOW + "<plugin filename='MinimalScene' name='3D View'><gz-gui><title>3D View</title>"
         "<property type='bool' key='showTitleBar'>false</property>"

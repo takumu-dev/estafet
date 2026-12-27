@@ -14,12 +14,21 @@ from estafet_common.run_file import Arm, Part, Place, RunFile
 
 from estafet_launcher.footprints import (
     ARM_BASE_RADIUS,
-    MACHINE_DEPTH,
-    MACHINE_OFFSET,
-    MACHINE_WIDTH,
     RACK_DEPTH,
     Row,
     rows,
+)
+from estafet_launcher.machine_models import MACHINE_MODELS
+from estafet_launcher.shapes import (
+    DARK,
+    GRAY,
+    TABLE_FRICTION,
+    Size,
+    box,
+    cylinder,
+    fixed_model,
+    solid,
+    visual,
 )
 
 # With 1 ms, the simulation is too near to real time on a laptop.
@@ -33,24 +42,17 @@ _DRIVE_FREQUENCY = 40.0
 # From the hand to the joint of the fingers, and the length of the fingers.
 _PALM_OFFSET = 0.09
 _FINGER_LENGTH = 0.14
-# How much friction the surfaces have.
-_TABLE_FRICTION = 0.8
+# How much friction the parts and the fingers have.
 _GRIP_FRICTION = 1.0
 
-_GRAY = "0.30 0.30 0.33"
-_DARK = "0.08 0.08 0.09"
 _ORANGE = "0.95 0.45 0.10"
 _WOOD = "0.55 0.45 0.35"
-_PURPLE = "0.52 0.34 0.62"
-_GLASS = "0.35 0.75 0.95"
 _FLOOR = "0.75 0.77 0.78"
 _MATERIAL_COLORS = {
     "aluminum": "0.70 0.74 0.80",
     "steel": "0.25 0.42 0.70",
     "plastic": "0.90 0.25 0.20",
 }
-
-type _Size = tuple[float, float, float]
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,38 +97,11 @@ class _Link:
     parent: str
     offset: float
     mass: float
-    size: _Size
+    size: Size
     shape: str
 
 
-def _box(size: _Size) -> str:
-    return f"<box><size>{size[0]:g} {size[1]:g} {size[2]:g}</size></box>"
-
-
-def _cylinder(radius: float, length: float) -> str:
-    return f"<cylinder><radius>{radius:g}</radius><length>{length:g}</length></cylinder>"
-
-
-def _visual(name: str, geometry: str, color: str, pose: str = "0 0 0 0 0 0") -> str:
-    return (
-        f"<visual name='{name}_visual'><pose>{pose}</pose><geometry>{geometry}</geometry>"
-        f"<material><ambient>{color} 1</ambient><diffuse>{color} 1</diffuse>"
-        "<specular>0.2 0.2 0.2 1</specular></material></visual>"
-    )
-
-
-def _solid(
-    name: str, geometry: str, color: str, pose: str = "0 0 0 0 0 0", friction: float = 0.8
-) -> str:
-    """Return a shape that people see and that other objects touch."""
-    return (
-        f"<collision name='{name}_collision'><pose>{pose}</pose><geometry>{geometry}</geometry>"
-        f"<surface><friction><ode><mu>{friction:g}</mu><mu2>{friction:g}</mu2></ode></friction>"
-        f"</surface></collision>{_visual(name, geometry, color, pose)}"
-    )
-
-
-def _inertia(mass: float, size: _Size) -> str:
+def _inertia(mass: float, size: Size) -> str:
     x, y, z = (length * length for length in size)
     return (
         f"<inertial><mass>{mass:g}</mass><inertia><ixx>{mass * (y + z) / 12:.6g}</ixx>"
@@ -142,13 +117,6 @@ def _system(file: str, name: str, content: str = "") -> str:
     )
 
 
-def _fixed_model(name: str, pose: str, content: str) -> str:
-    return (
-        f"<model name='{name}'><static>true</static><pose>{pose}</pose>"
-        f"<link name='body'>{content}</link></model>"
-    )
-
-
 def _rack(row: Row) -> str:
     """Return one table under a row of places."""
     first = row.places[0]
@@ -157,55 +125,33 @@ def _rack(row: Row) -> str:
     offsets = [math.dist((first.x, first.y), (place.x, place.y)) - middle for place in row.places]
     marks = "".join(
         # A dark field shows each place.
-        _visual(f"mark_{index}", _box((0.07, 0.14, 0.002)), _GRAY, f"{x:g} 0 {height:g} 0 0 0")
+        visual(f"mark_{index}", box((0.07, 0.14, 0.002)), GRAY, f"{x:g} 0 {height:g} 0 0 0")
         for index, x in enumerate(offsets)
     )
-    table = _solid(
+    table = solid(
         "table",
-        _box((row.rack_length, RACK_DEPTH, height)),
+        box((row.rack_length, RACK_DEPTH, height)),
         _WOOD,
         f"0 0 {height / 2:g} 0 0 0",
-        _TABLE_FRICTION,
+        TABLE_FRICTION,
     )
-    return _fixed_model(row.name, f"{row.x:g} {row.y:g} 0 0 0 {row.turn:g}", table + marks)
-
-
-def _inspection_machine(place: Place) -> str:
-    """Return a table with a camera above the place. The front side has no wall, for the arm."""
-    height = place.z
-    table_size = (MACHINE_WIDTH, MACHINE_DEPTH, height)
-    content = (
-        _solid(
-            "table",
-            _box(table_size),
-            _PURPLE,
-            f"0 {MACHINE_OFFSET:g} {height / 2:g} 0 0 0",
-            _TABLE_FRICTION,
-        )
-        + _visual("mark", _box((0.09, 0.16, 0.002)), _GRAY, f"0 0 {height:g} 0 0 0")
-        + _solid("column", _box((0.12, 0.10, 0.90)), _GRAY, f"0 0.28 {height + 0.45:g} 0 0 0")
-        + _solid("beam", _box((0.08, 0.32, 0.06)), _GRAY, f"0 0.12 {height + 0.87:g} 0 0 0")
-        + _solid("camera", _cylinder(0.05, 0.12), _DARK, f"0 0 {height + 0.78:g} 0 0 0")
-        + _visual("lens", _cylinder(0.035, 0.01), _GLASS, f"0 0 {height + 0.717:g} 0 0 0")
-    )
-    pose = f"{place.x:g} {place.y:g} 0 0 0 {place.turn - math.pi / 2:g}"
-    return _fixed_model(place.name, pose, content)
+    return fixed_model(row.name, f"{row.x:g} {row.y:g} 0 0 0 {row.turn:g}", table + marks)
 
 
 def _part(part: Part, place: Place) -> str:
     size = (part.length, part.width, part.height)
     color = _MATERIAL_COLORS[part.material]
     if part.shape == "tube":
-        body = _solid("shape", _cylinder(part.width / 2, part.height), color, friction=1.0)
+        body = solid("shape", cylinder(part.width / 2, part.height), color, friction=1.0)
         # A dark circle on the end shows that the tube is hollow.
-        body += _visual(
+        body += visual(
             "hole",
-            _cylinder(part.width / 2 - 0.006, 0.001),
-            _DARK,
+            cylinder(part.width / 2 - 0.006, 0.001),
+            DARK,
             f"0 0 {part.height / 2:g} 0 0 0",
         )
     else:
-        body = _solid("shape", _box(size), color, friction=_GRIP_FRICTION)
+        body = solid("shape", box(size), color, friction=_GRIP_FRICTION)
     # The part starts 1 mm above the surface, so that the two do not overlap.
     z = place.z + part.height / 2 + 0.001
     return (
@@ -249,7 +195,7 @@ def _finger(side: str, sign: int) -> str:
     return (
         f"<link name='{side}_finger'><gravity>false</gravity>"
         f"<pose relative_to='palm'>0 {sign * 0.055:g} {_PALM_OFFSET:g} 0 0 0</pose>"
-        f"{_inertia(0.15, size)}{_solid('body', _box(size), _DARK, friction=_GRIP_FRICTION)}</link>"
+        f"{_inertia(0.15, size)}{solid('body', box(size), DARK, friction=_GRIP_FRICTION)}</link>"
         f"<joint name='{side}' type='prismatic'><parent>palm</parent><child>{side}_finger</child>"
         f"<axis><xyz>0 {-sign} 0</xyz><limit><lower>0</lower><upper>0.045</upper>"
         f"<effort>{_FINGER_FORCE_LIMIT:g}</effort><velocity>0.2</velocity></limit>"
@@ -267,16 +213,16 @@ def _arm(arm: Arm) -> str:
     base = (
         f"<link name='base'><pose>0 0 {base_height / 2:g} 0 0 0</pose>"
         f"{_inertia(30, (0.2, 0.2, base_height))}"
-        f"{_solid('body', _cylinder(ARM_BASE_RADIUS, base_height), _GRAY)}</link>"
+        f"{solid('body', cylinder(ARM_BASE_RADIUS, base_height), GRAY)}</link>"
         "<joint name='foot' type='fixed'><parent>world</parent><child>base</child></joint>"
     )
-    turret = _solid("body", _cylinder(0.075, 0.16), _ORANGE, "0 0 -0.02 0 0 0")
-    upper_arm = _solid("body", _box((0.07, 0.07, upper - 0.1)), _ORANGE, f"0 0 {upper / 2:g} 0 0 0")
-    forearm = _solid("body", _box((0.06, 0.06, fore - 0.1)), _ORANGE, f"0 0 {fore / 2:g} 0 0 0")
+    turret = solid("body", cylinder(0.075, 0.16), _ORANGE, "0 0 -0.02 0 0 0")
+    upper_arm = solid("body", box((0.07, 0.07, upper - 0.1)), _ORANGE, f"0 0 {upper / 2:g} 0 0 0")
+    forearm = solid("body", box((0.06, 0.06, fore - 0.1)), _ORANGE, f"0 0 {fore / 2:g} 0 0 0")
     # The joint has no weight and no contact. It only fills the space between the two arm parts.
-    forearm += _visual("elbow", _cylinder(0.05, 0.08), _GRAY, "0 0 0 1.5708 0 0")
-    hand = _solid("body", _cylinder(0.03, 0.06), _GRAY, "0 0 0.03 0 0 0")
-    palm = _solid("body", _box((0.05, 0.16, 0.03)), _GRAY)
+    forearm += visual("elbow", cylinder(0.05, 0.08), GRAY, "0 0 0 1.5708 0 0")
+    hand = solid("body", cylinder(0.03, 0.06), GRAY, "0 0 0.03 0 0 0")
+    palm = solid("body", box((0.05, 0.16, 0.03)), GRAY)
     links = (
         _Link("turret", "base", base_height / 2 + 0.1, 5, (0.14, 0.14, 0.14), turret),
         _Link("upper_arm", "turret", 0, 4, (0.08, 0.08, upper), upper_arm),
@@ -320,13 +266,15 @@ def world_model(run: RunFile) -> str:
         "<light type='directional' name='sun'><cast_shadows>true</cast_shadows>"
         "<pose>0 0 10 0 0 0</pose><diffuse>0.9 0.9 0.9 1</diffuse>"
         "<direction>0.3 0.4 -0.85</direction></light>"
-        + _fixed_model(
+        + fixed_model(
             "floor",
             "0 0 0 0 0 0",
-            _solid("floor", "<plane><normal>0 0 1</normal><size>30 30</size></plane>", _FLOOR),
+            solid("floor", "<plane><normal>0 0 1</normal><size>30 30</size></plane>", _FLOOR),
         )
         + "".join(_rack(row) for row in rows(run))
-        + "".join(_inspection_machine(places[machine.name]) for machine in run.machines)
+        + "".join(
+            MACHINE_MODELS[machine.type].in_place(places[machine.name]) for machine in run.machines
+        )
         + "".join(_arm(arm) for arm in run.arms)
         + "".join(_part(part, places[part.start]) for part in run.parts)
         + "</world></sdf>\n"
