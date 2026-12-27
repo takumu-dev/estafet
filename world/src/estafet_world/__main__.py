@@ -6,7 +6,7 @@ import logging
 import os
 import sys
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -28,6 +28,7 @@ from estafet_world.service import (
     SteppedClockService,
     VehicleHardwareService,
     WorldLinkService,
+    find_lost_programs,
 )
 from estafet_world.steps import SCHEDULER, SteppedClock
 from estafet_world.world import World
@@ -37,9 +38,9 @@ _LOG = logging.getLogger("world")
 _LOAD_TIMEOUT = 60.0
 # The time between two reports of the speed, in seconds of real time.
 _REPORT_INTERVAL = 30.0
-# The server asks each program if it is still there. Without this, a machine whose program or
-# network stands still would show its last state forever. In milliseconds of real time.
-_LINK_OPTIONS = (("grpc.keepalive_time_ms", 5000), ("grpc.keepalive_timeout_ms", 5000))
+# How long a program of the 3D world can be silent until the server asks if it is still there, in
+# seconds of real time.
+_SILENT_SECONDS = 5.0
 # How long a connection can stay open after the stop, in seconds of real time.
 _CLOSE_SECONDS = 1.0
 
@@ -87,12 +88,13 @@ def _link_server(
     places: Places,
     problems: ProblemsFile,
     show_state: Callable[[str, MachineState], None],
+    settings: Sequence[tuple[str, int]] = (),
 ) -> grpc.aio.Server:
     """Make the server with the functions that both worlds have."""
     names = [machine.name for machine in run.machines]
     processes = Processes(names, places, problems.problems)
     link = WorldLinkService(places, processes, Machines(names, show_state))
-    server = grpc.aio.server(options=_LINK_OPTIONS)
+    server = grpc.aio.server(options=settings)
     world_pb2_grpc.add_WorldLinkServicer_to_server(link, server)
     return server
 
@@ -118,7 +120,9 @@ async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Name
 
         world = World(run, gazebo)
         machines = MachineHardware(run.machines, gazebo)
-        link_server = _link_server(run, world, problems, machines.show_state)
+        link_server = _link_server(
+            run, world, problems, machines.show_state, find_lost_programs(_SILENT_SECONDS)
+        )
         world_pb2_grpc.add_ArmHardwareServicer_to_server(ArmHardwareService(world), link_server)
         world_pb2_grpc.add_VehicleHardwareServicer_to_server(
             VehicleHardwareService(world), link_server

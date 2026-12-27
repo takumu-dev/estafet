@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Self
 
 import grpc
 import pytest
@@ -15,7 +16,7 @@ from estafet_world.calculated import CalculatedWorld
 from estafet_world.machine_hardware import MachineHardware
 from estafet_world.machines import Machines
 from estafet_world.processes import Processes
-from estafet_world.service import WorldLinkService
+from estafet_world.service import WorldLinkService, find_lost_programs
 from estafet_world.simulation import LightColor
 
 EXAMPLE = Path(__file__).parents[2] / "api/run-file/example.json"
@@ -73,20 +74,68 @@ def simulation() -> FakeMachines:
 
 
 @pytest.fixture
-async def link(simulation: FakeMachines) -> AsyncIterator[world_pb2_grpc.WorldLinkAsyncStub]:
+async def port(simulation: FakeMachines) -> AsyncIterator[int]:
     run = read_run_file(EXAMPLE)
     assert isinstance(run, RunFile)
     world = CalculatedWorld(run)
     machines = Machines([MACHINE], MachineHardware(run.machines, simulation).show_state)
-    server = grpc.aio.server()
+    server = grpc.aio.server(options=find_lost_programs(0.1))
     world_pb2_grpc.add_WorldLinkServicer_to_server(
         WorldLinkService(world, Processes([MACHINE], world, []), machines), server
     )
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
+    yield port
+    await server.stop(None)
+
+
+@pytest.fixture
+async def link(port: int) -> AsyncIterator[world_pb2_grpc.WorldLinkAsyncStub]:
     async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
         yield world_pb2_grpc.WorldLinkStub(channel)
-    await server.stop(None)
+
+
+class Network:
+    """A network to the server. It can stand still without a closed connection."""
+
+    def __init__(self, port: int) -> None:
+        self._port = port
+        self._works = asyncio.Event()
+        self._works.set()
+        self._copies: list[asyncio.Task[None]] = []
+
+    async def __aenter__(self) -> Self:
+        self._entry = await asyncio.start_server(self._connect, "127.0.0.1", 0)
+        return self
+
+    async def __aexit__(self, *_error: object) -> None:
+        self._entry.close()
+        self._entry.abort_clients()
+        for copy in self._copies:
+            copy.cancel()
+        await asyncio.gather(*self._copies, return_exceptions=True)
+
+    @property
+    def address(self) -> str:
+        return f"127.0.0.1:{self._entry.sockets[0].getsockname()[1]}"
+
+    def stand_still(self) -> None:
+        self._works.clear()
+
+    async def _connect(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        server_reader, server_writer = await asyncio.open_connection("127.0.0.1", self._port)
+        self._copies += [
+            asyncio.create_task(self._copy(reader, server_writer)),
+            asyncio.create_task(self._copy(server_reader, writer)),
+        ]
+
+    async def _copy(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            while data := await reader.read(65536):
+                await self._works.wait()
+                writer.write(data)
+        finally:
+            writer.close()
 
 
 class Program:
@@ -206,6 +255,22 @@ async def test_a_machine_whose_program_is_lost_shows_an_error_and_stops(
 
     await _wait_for(lambda: simulation.light is LightColor.RED)
     assert simulation.goals == AT_START
+
+
+async def test_a_machine_whose_network_stands_still_shows_an_error(
+    simulation: FakeMachines, port: int
+) -> None:
+    async with Network(port) as network, grpc.aio.insecure_channel(network.address) as channel:
+        program = Program(world_pb2_grpc.WorldLinkStub(channel))
+        await program.show(WORKS)
+        await _wait_for(lambda: simulation.light is LightColor.GREEN)
+        # The server also asks a program that shows the same state for a long time.
+        await asyncio.sleep(1)
+        assert simulation.light is LightColor.GREEN
+
+        network.stand_still()
+
+        await _wait_for(lambda: simulation.light is LightColor.RED)
 
 
 async def test_a_machine_whose_program_ends_shows_an_error(

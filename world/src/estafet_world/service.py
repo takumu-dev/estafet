@@ -38,6 +38,22 @@ _MACHINE_STATES: Mapping[int, MachineState] = MappingProxyType(
 )
 
 
+def find_lost_programs(seconds: float) -> tuple[tuple[str, int], ...]:
+    """Return the settings of a server that closes the connection of a program that stands still.
+
+    Without them, a machine whose program or network stands still would show its last state forever.
+    The server asks each program after `seconds` without a message, and waits this time again for
+    the answer. This is real time.
+    """
+    milliseconds = round(seconds * 1000)
+    return (
+        ("grpc.keepalive_time_ms", milliseconds),
+        # The limit of the library for the answer is 60 seconds, also with a shorter
+        # grpc.keepalive_timeout_ms.
+        ("grpc.http2.ping_timeout_ms", milliseconds),
+    )
+
+
 type _FollowContext = grpc.aio.ServicerContext[clock_pb2.FollowRequest, clock_pb2.FollowResponse]
 
 
