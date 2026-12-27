@@ -38,12 +38,23 @@ class Program:
         return False
 
     async def confirm(
-        self, *, worked: bool = False, reports: tuple[int, int] | None = None
+        self,
+        *,
+        worked: bool = False,
+        reports: dict[int, int] | None = None,
+        messages: dict[str, int] | None = None,
     ) -> None:
-        message = clock_pb2.Confirmation(worked=worked)
-        if reports is not None:
-            order, count = reports
-            message.reports.CopyFrom(clock_pb2.OrderReports(order=order, count=count))
+        message = clock_pb2.Confirmation(
+            worked=worked,
+            reports=[
+                clock_pb2.OrderReports(order=order, count=count)
+                for order, count in (reports or {}).items()
+            ],
+            messages=[
+                clock_pb2.MessageCount(program=program, count=count)
+                for program, count in (messages or {}).items()
+            ],
+        )
         await self.call.write(clock_pb2.FollowRequest(confirmation=message))
 
 
@@ -173,13 +184,35 @@ async def test_the_clock_moves_when_the_devices_had_no_work_from_the_scheduler(
 async def test_the_scheduler_gets_the_number_of_reports_of_each_device(world: World) -> None:
     arm, machine = await world.join("arm-2"), await world.join("inspection-1")
     scheduler = await world.join("scheduler")
-    for device, reports in ((arm, (7, 3)), (machine, None)):
+    for device, reports in ((arm, {7: 3, 8: 1}), (machine, None)):
         await device.next()
         await device.confirm(worked=True, reports=reports)
 
     response = await scheduler.next()
 
-    assert [(entry.order, entry.count) for entry in response.reports] == [(7, 3)]
+    assert [(entry.order, entry.count) for entry in response.reports] == [(7, 3), (8, 1)]
+
+
+async def test_a_message_between_two_devices_stops_the_clock_until_its_work_is_done(
+    world: World,
+) -> None:
+    arm, machine = await world.join("arm-2"), await world.join("inspection-1")
+    scheduler = await world.join("scheduler")
+    await arm.next()
+    await arm.confirm(worked=True, messages={"inspection-1": 1})
+    assert not (await machine.next()).messages
+    await machine.confirm()
+
+    # The two devices get the time again, and the receiver knows about the message.
+    assert not (await arm.next()).messages
+    await arm.confirm(messages={"inspection-1": 1})
+    again = await machine.next()
+    assert [(entry.program, entry.count) for entry in again.messages] == [("arm-2", 1)]
+    await machine.confirm(worked=True, reports={7: 1})
+
+    response = await scheduler.next()
+    assert response.time == 0.5
+    assert [(entry.order, entry.count) for entry in response.reports] == [(7, 1)]
 
 
 async def test_a_program_that_connects_again_gets_the_open_time(world: World) -> None:

@@ -45,9 +45,12 @@ message Join {
 message Confirmation {
   // The program had work after its last confirmation.
   bool worked = 1;
-  // A device that sends reports by itself says here how many it sent. It is empty when there are no
-  // new ones. An answer to a question of the scheduler does not count.
-  OrderReports reports = 2;
+  // A device that sends reports by itself says here how many it sent, for each order with new ones. An
+  // answer to a question of the scheduler does not count.
+  repeated OrderReports reports = 2;
+  // How many messages the program sent to other programs that do not answer them, for example through
+  // a message broker. The entry of a program must be there when its number changed.
+  repeated MessageCount messages = 3;
 }
 
 message FollowResponse {
@@ -58,10 +61,20 @@ message FollowResponse {
   // Only for the scheduler: the reports that the devices sent. A report can come later than this
   // message, because it has a different connection. The scheduler confirms the time when it has them.
   repeated OrderReports reports = 3;
+  // The messages that other programs sent to this one. The program confirms the time when it has
+  // them, and when it did the work of these messages.
+  repeated MessageCount messages = 4;
 }
 
 // How many reports a device sent for one order, from the first one on.
 message OrderReports {
   int32 order = 1;
+  int32 count = 2;
+}
+
+// How many messages went from one program to a different one, from the start of the sender on.
+message MessageCount {
+  // The other program: the receiver in a confirmation, and the sender in a time.
+  string program = 1;
   int32 count = 2;
 }

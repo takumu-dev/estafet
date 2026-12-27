@@ -4,12 +4,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { createGrpcTransport } from "@connectrpc/connect-node";
+import { followClock, RunClock } from "@estafet/common/clock";
 
 import { Inspections } from "./inspections.js";
-import { RunClock } from "./run-clock.js";
 import { readSettingsFile } from "./run-file.js";
 import { createServer } from "./server.js";
-import { followClock, WorldPartPlace } from "./world-link.js";
+import { WorldPartPlace } from "./world-link.js";
 
 /** How long the active order can continue after the stop, in milliseconds of real time. */
 const orderLimitMs = 30_000;
@@ -55,15 +55,15 @@ async function serve(machine: string): Promise<number> {
       });
     }
   });
-  const following = followClock(
-    createGrpcTransport({ baseUrl: options["clock-address"] }),
-    machine,
+  const following = followClock({
+    transport: createGrpcTransport({ baseUrl: options["clock-address"] }),
+    program: machine,
     clock,
-    stop.signal,
-    (message) => {
+    signal: stop.signal,
+    warn: (message) => {
       server.log.warn(message);
     },
-  );
+  });
   // The time of the run is necessary for the first order.
   await Promise.race([clock.waitUntil(Number.MIN_VALUE), stopped]);
   await server.listen({ host: "0.0.0.0", port: Number(options.port) });

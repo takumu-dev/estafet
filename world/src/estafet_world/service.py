@@ -90,16 +90,20 @@ class SteppedClockService(clock_pb2_grpc.ClockServicer):
                     clock_pb2.OrderReports(order=entry.order, count=entry.count)
                     for entry in question.reports
                 ],
+                messages=[
+                    clock_pb2.MessageCount(program=program, count=count)
+                    for program, count in question.messages.items()
+                ],
             )
             answer = await anext(request_iterator, None)
             if answer is None:
                 return
             message = answer.confirmation
-            reports = message.reports if message.HasField("reports") else None
             follower.confirm(
                 Confirmation(
                     message.worked,
-                    None if reports is None else OrderReports(reports.order, reports.count),
+                    tuple(OrderReports(entry.order, entry.count) for entry in message.reports),
+                    {entry.program: entry.count for entry in message.messages},
                 )
             )
 

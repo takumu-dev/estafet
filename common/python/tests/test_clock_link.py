@@ -8,6 +8,7 @@ import pytest
 from estafet_api import clock_pb2, clock_pb2_grpc
 from estafet_common import RunClock
 from estafet_common.clock_link import OrderReports, follow_clock, open_channel
+from estafet_common.mailbox import Mailbox
 
 
 class FakeClock(clock_pb2_grpc.ClockServicer):
@@ -17,6 +18,7 @@ class FakeClock(clock_pb2_grpc.ClockServicer):
         # The times that each connection gets.
         self.times = [[1.0], [2.0]]
         self.must_confirm = False
+        self.messages: list[clock_pb2.MessageCount] = []
         self.connections = 0
         # The number of the connection that ends without a wait for the confirmation.
         self.lost_connection = 0
@@ -29,7 +31,9 @@ class FakeClock(clock_pb2_grpc.ClockServicer):
         self.clock_messages.append(await anext(request_iterator))
         self.connections += 1
         for time in self.times.pop(0):
-            yield clock_pb2.FollowResponse(time=time, must_confirm=self.must_confirm)
+            yield clock_pb2.FollowResponse(
+                time=time, must_confirm=self.must_confirm, messages=self.messages
+            )
             if self.connections == self.lost_connection:
                 return
             if self.must_confirm:
@@ -88,7 +92,7 @@ async def test_a_program_confirms_a_time_when_its_work_ended(
         clock_pb2.FollowRequest(join=clock_pb2.Join(program="device-1")),
         clock_pb2.FollowRequest(
             confirmation=clock_pb2.Confirmation(
-                worked=True, reports=clock_pb2.OrderReports(order=7, count=3)
+                worked=True, reports=[clock_pb2.OrderReports(order=7, count=3)]
             )
         ),
         clock_pb2.FollowRequest(confirmation=clock_pb2.Confirmation(worked=False)),
@@ -133,8 +137,37 @@ async def test_a_program_confirms_its_work_again_after_a_lost_connection(
         join,
         clock_pb2.FollowRequest(
             confirmation=clock_pb2.Confirmation(
-                worked=True, reports=clock_pb2.OrderReports(order=7, count=3)
+                worked=True, reports=[clock_pb2.OrderReports(order=7, count=3)]
             )
         ),
         clock_pb2.FollowRequest(confirmation=clock_pb2.Confirmation(worked=False)),
     ]
+
+
+async def test_a_program_confirms_a_time_when_it_has_all_messages_for_it(
+    world: FakeClock, channel: grpc.aio.Channel
+) -> None:
+    world.times = [[1.0]]
+    world.must_confirm = True
+    world.messages = [clock_pb2.MessageCount(program="fleet-1", count=2)]
+    clock = RunClock()
+    mailbox = Mailbox()
+    mailbox.count_received("fleet-1")
+    following = asyncio.create_task(follow_clock(channel, "device-1", clock, mailbox=mailbox))
+    async with asyncio.timeout(5):
+        await clock.wait_until(1.0)
+        await asyncio.sleep(0.05)
+        assert len(world.clock_messages) == 1
+
+        with clock.hold():
+            mailbox.count_received("fleet-1")
+            # The work of the message sends an answer.
+            mailbox.count_sent("fleet-1")
+        await world.all_confirmed.wait()
+    following.cancel()
+
+    assert world.clock_messages[1] == clock_pb2.FollowRequest(
+        confirmation=clock_pb2.Confirmation(
+            worked=True, messages=[clock_pb2.MessageCount(program="fleet-1", count=1)]
+        )
+    )

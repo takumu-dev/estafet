@@ -191,7 +191,21 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.5)(jsdom@31.3.0)(vite@8.4.6(@types/node@24.19.5)(yaml@2.9.1))
 
-  common/typescript: {}
+  common/typescript:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
+      '@connectrpc/connect':
+        specifier: 2.4.2
+        version: 2.4.2(@bufbuild/protobuf@2.17.0)
+    devDependencies:
+      '@bufbuild/buf':
+        specifier: 1.76.0
+        version: 1.76.0
+      '@bufbuild/protoc-gen-es':
+        specifier: 2.17.0
+        version: 2.17.0(@bufbuild/protobuf@2.17.0)(supports-color@10.2.2)
 
   inspection:
     dependencies:
@@ -204,6 +218,9 @@ importers:
       '@connectrpc/connect-node':
         specifier: 2.4.2
         version: 2.4.2(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))
+      '@estafet/common':
+        specifier: workspace:*
+        version: link:../common/typescript
       fastify:
         specifier: 5.12.10
         version: 5.12.10

@@ -77,8 +77,9 @@ void follow_clock(const std::shared_ptr<grpc::Channel>& channel, const std::stri
             }
             confirmation.set_worked(clock.take_worked() || confirmation.worked());
             if (const auto reports = take_new_reports()) {
-                confirmation.mutable_reports()->set_order(reports->number);
-                confirmation.mutable_reports()->set_count(reports->count);
+                auto* const entry = confirmation.add_reports();
+                entry->set_order(reports->number);
+                entry->set_count(reports->count);
             }
             clock::v1::FollowRequest answer;
             *answer.mutable_confirmation() = confirmation;

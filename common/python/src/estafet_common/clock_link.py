@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import grpc
 from estafet_api import clock_pb2, clock_pb2_grpc
 
+from estafet_common.mailbox import Mailbox
 from estafet_common.run_clock import RunClock
 
 _LOG = logging.getLogger("clock")
@@ -43,13 +44,15 @@ async def follow_clock(
     channel: grpc.aio.Channel,
     program: str,
     clock: RunClock,
-    take_new_reports: Callable[[], OrderReports | None],
+    take_new_reports: Callable[[], OrderReports | None] = lambda: None,
+    mailbox: Mailbox | None = None,
 ) -> None:
     """Move the clock with the time of the run. Connect again when the connection stops.
 
     The clock of the calculated world stands still until this program confirms the time. The program
-    does this when no work holds its own clock.
+    does this when it has all messages of other programs, and when no work holds its own clock.
     """
+    mailbox = mailbox or Mailbox()
     stub = clock_pb2_grpc.ClockStub(channel)
     # What the world must know. After a lost connection, the world asks for the same time again.
     confirmation = clock_pb2.Confirmation()
@@ -61,11 +64,16 @@ async def follow_clock(
             while isinstance(message, clock_pb2.FollowResponse):
                 clock.advance_to(message.time)
                 if message.must_confirm:
+                    await mailbox.wait_until_received(
+                        {entry.program: entry.count for entry in message.messages}
+                    )
                     await clock.wait_until_idle()
                     confirmation.worked |= clock.take_worked()
                     if (reports := take_new_reports()) is not None:
-                        confirmation.reports.order = reports.number
-                        confirmation.reports.count = reports.count
+                        confirmation.reports.add(order=reports.number, count=reports.count)
+                    del confirmation.messages[:]
+                    for name, count in mailbox.sent.items():
+                        confirmation.messages.add(program=name, count=count)
                     await call.write(clock_pb2.FollowRequest(confirmation=confirmation))
                 message = await call.read()
                 if isinstance(message, clock_pb2.FollowResponse):

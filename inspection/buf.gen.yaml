@@ -3,7 +3,6 @@ version: v2
 inputs:
   - directory: ../api
     paths:
-      - ../api/clock
       - ../api/world
 plugins:
   - local: protoc-gen-es
