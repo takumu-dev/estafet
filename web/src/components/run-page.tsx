@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import type { Run } from "../run.js";
+import type { Run, Vehicle } from "../run.js";
 import { describeVehicle, deviceStateText, formatTime, runStateText } from "../text.js";
 import { StateMark } from "./state-mark.js";
 import { StepTable } from "./step-table.js";
@@ -100,7 +100,9 @@ export function RunPage({ run, isConnected }: { run: Run; isConnected: boolean }
                     <span className="quiet">
                       {vehicle.vendor} {vehicle.model}
                     </span>
-                    <div className="quiet">{describeVehicle(vehicle, run.state)}</div>
+                    <div className="quiet">
+                      {describeVehicle(vehicle, hasFailedTrip(run, vehicle))}
+                    </div>
                   </dt>
                   <dd>
                     <StateMark state={vehicle.state} text={deviceStateText[vehicle.state]} />
@@ -113,4 +115,9 @@ export function RunPage({ run, isConnected }: { run: Run; isConnected: boolean }
       </div>
     </main>
   );
+}
+
+/** The run goes on until all other active steps end, also when a vehicle does not drive any more. */
+function hasFailedTrip({ steps }: Run, { name }: Vehicle): boolean {
+  return steps.some(({ state, vehicle }) => state === "FAILED" && vehicle === name);
 }

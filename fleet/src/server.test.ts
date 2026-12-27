@@ -242,6 +242,17 @@ test("a client gets each change as an event, and the events are counted", async 
   expect(events.takeNewReports()).toEqual([]);
 });
 
+test("a failed transport has the expected arrival of a vehicle that stopped on its way", async () => {
+  await send("POST", "/transports", order7);
+  await send("POST", "/transports", { ...order7, order: 8 });
+
+  fleet.onLost("vehicle-2", "The vehicle lost its connection.");
+
+  const { body } = await send("GET", "/transports/8");
+  expect(body).toMatchObject({ state: "failed", vehicle: "vehicle-2" });
+  expect(body["expected_arrival"]).toBeGreaterThan(5);
+});
+
 test("a client gets signs of life, which are not counted", async () => {
   await server.listen({ host: "127.0.0.1", port: 0 });
   const { port } = server.server.address() as AddressInfo;

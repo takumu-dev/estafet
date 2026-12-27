@@ -213,7 +213,9 @@ components:
             at the place with this name.
           type: string
         expected_arrival:
-          description: When the vehicle will be at the dock. Only a vehicle that drives has this time.
+          description: >-
+            When the vehicle will be at the dock. Only a vehicle that drives has this time. A failed
+            transport has it when the vehicle did not come to the dock.
           type: number
         failure:
           description: Why the transport failed. Only the state "failed" has this text.

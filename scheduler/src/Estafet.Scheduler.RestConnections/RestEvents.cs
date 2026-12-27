@@ -50,6 +50,7 @@ public sealed class RestEvents<T> : IAsyncDisposable
             }
             while (_events.Current.EventType == _alive);
 
+            // Only a sign of life has no data.
             return new RestAnswer<T>.Received(_events.Current.Data!, _response.StatusCode);
         }
         catch (OperationCanceledException) when (_silence.IsCancellationRequested)

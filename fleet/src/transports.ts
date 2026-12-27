@@ -17,7 +17,12 @@ export type Progress =
   | { readonly state: "accepted" }
   | ({ readonly state: "to_start" | "to_end"; readonly expectedArrival: number } & Assignment)
   | ({ readonly state: "at_start" | "loaded" | "at_end" | "unloaded" | "completed" } & Assignment)
-  | ({ readonly state: "failed"; readonly failure: string } & Partial<Assignment>);
+  | ({
+      readonly state: "failed";
+      readonly failure: string;
+      /** Only for a vehicle that did not come to its dock. */
+      readonly expectedArrival?: number;
+    } & Partial<Assignment>);
 
 export type Transport = NewTransport & {
   readonly acceptedAt: number;

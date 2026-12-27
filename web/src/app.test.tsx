@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./app.js";
 import { RunPage } from "./components/run-page.js";
 import { exampleRun, exampleRunWithVehicles } from "./example-run.js";
+import type { Step } from "./run.js";
 import type { RunSource } from "./run-source.js";
 
 afterEach(cleanup);
@@ -60,8 +61,11 @@ describe("the page", () => {
     ]);
   });
 
-  it("shows a vehicle on its way, but no arrival, after the end of the run", () => {
-    render(<RunPage run={{ ...exampleRunWithVehicles, state: "FAILED" }} isConnected />);
+  it("shows a vehicle on its way, but no arrival, after a failed trip", () => {
+    const steps = exampleRunWithVehicles.steps.map((step): Step =>
+      step.planned.task === "DRIVE" ? { ...step, state: "FAILED" } : step,
+    );
+    render(<RunPage run={{ ...exampleRunWithVehicles, steps }} isConnected />);
 
     const vehicles = within(screen.getByRole("region", { name: "Vehicles" }));
     expect(vehicles.getAllByRole("term")[0]?.textContent).toBe(

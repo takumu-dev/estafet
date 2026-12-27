@@ -209,7 +209,11 @@ test("a message about the tray is refused when the vehicle does not wait for it"
 
   expect(fleet.reportLoaded(9)).toMatchObject({ kind: "refused", reason: "wrong_state" });
   expect(fleet.reportUnloaded(9)).toMatchObject({ kind: "refused", reason: "wrong_state" });
-  expect(fleet.reportLoaded(5)).toMatchObject({ kind: "refused", reason: "unknown_order" });
+  expect(fleet.reportLoaded(5)).toMatchObject({
+    kind: "refused",
+    reason: "unknown_order",
+    message: "The order 5 is unknown. The fleet manager possibly started again during the run.",
+  });
 });
 
 test.each([
@@ -500,4 +504,34 @@ test("a fleet manager that started again during a run moves no vehicle", () => {
   expect(stateOf(7)).toMatchObject({ state: "failed", failure: `No vehicle can work. ${reason}` });
   expect(stateOf(9)).toMatchObject({ state: "failed", failure: `No vehicle can work. ${reason}` });
   expect(vehicles.orders).toEqual([]);
+});
+
+test("no vehicle moves when one of them never sent its state", () => {
+  makeFleet();
+  vehicles.report("vehicle-2");
+  fleet.start(toInspection);
+
+  fleet.onLost("vehicle-1", "The vehicle is not connected.");
+
+  // Nobody knows where the vehicle is, so another one could hit it.
+  expect(stateOf(7)).toMatchObject({
+    state: "failed",
+    failure: "No vehicle can work. The vehicle is not connected.",
+  });
+  expect(vehicles.orders).toEqual([]);
+});
+
+test("a failed transport has an expected arrival only when its vehicle is on the way", () => {
+  fleet.start(toInspection);
+  fleet.start({ ...toInspection, order: 9 });
+  const { expectedArrival } = { expectedArrival: undefined, ...stateOf(9) };
+  expect(expectedArrival).toBeGreaterThan(10);
+
+  fleet.onLost("vehicle-2", "The vehicle lost its connection.");
+  // This vehicle is in its dock, but it has a part on its tray, which must be empty.
+  vehicles.vehicle("vehicle-1").load = "X1";
+  advanceUntil(7, "failed");
+
+  expect(stateOf(9)).toMatchObject({ state: "failed", expectedArrival });
+  expect(stateOf(7)).not.toHaveProperty("expectedArrival");
 });

@@ -175,6 +175,10 @@ export class Fleet implements VehicleListener {
     if (vehicle === undefined || vehicle.problem !== undefined) {
       return;
     }
+    if (vehicle.report === undefined) {
+      this.#stopVehicles(problem);
+      return;
+    }
     vehicle.problem = problem;
     const transport = this.#transportOf(vehicle);
     if (transport !== undefined) {
@@ -212,7 +216,9 @@ export class Fleet implements VehicleListener {
   #release(number: number, from: "at_start" | "at_end", to: "loaded" | "unloaded"): WorkResult {
     const transport = this.#transports.get(number);
     if (transport === undefined) {
-      return unknownOrder(number);
+      const { message, ...refusal } = unknownOrder(number);
+      const reason = "The fleet manager possibly started again during the run.";
+      return { ...refusal, message: `${message} ${reason}` };
     }
     const vehicle = [...this.#vehicles.values()].find((other) => other.transport === number);
     if (transport.state !== from || vehicle?.order === undefined) {
@@ -429,7 +435,15 @@ export class Fleet implements VehicleListener {
     const vehicle = [...this.#vehicles.values()].find(
       (other) => other.transport === transport.order,
     );
-    this.#change(transport, { ...(vehicle && assignment(vehicle)), state: "failed", failure });
+    const isOnItsWay = vehicle?.order !== undefined && !isAtEnd(vehicle.order);
+    this.#change(transport, {
+      ...(vehicle && assignment(vehicle)),
+      ...(isOnItsWay && "expectedArrival" in transport
+        ? { expectedArrival: transport.expectedArrival }
+        : {}),
+      state: "failed",
+      failure,
+    });
   }
 
   #change(transport: Transport, progress: Progress): Transport {

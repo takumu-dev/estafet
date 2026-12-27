@@ -53,7 +53,13 @@ export function toMessage(transport: Transport): TransportMessage {
     case "completed":
       return used;
     case "failed":
-      return { ...used, failure: transport.failure };
+      return {
+        ...used,
+        failure: transport.failure,
+        ...(transport.expectedArrival !== undefined && {
+          expected_arrival: transport.expectedArrival,
+        }),
+      };
   }
 }
 
