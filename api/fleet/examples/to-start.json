@@ -7,5 +7,6 @@
   "vehicle": "vehicle-2",
   "dock": "machining-dock-2",
   "expected_arrival": 25.5,
-  "accepted_at": 5
+  "accepted_at": 5,
+  "changed_at": 5
 }

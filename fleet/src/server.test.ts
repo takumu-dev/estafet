@@ -35,8 +35,8 @@ beforeEach(() => {
   clock.advanceTo(5);
   vehicles = new MovingVehicles(clock, settings.vehicles, 1);
   events = new EventStream();
-  const fleet = new Fleet(clock, vehicles, settings, (name, transport) => {
-    events.send(transport.order, name, toMessage(transport));
+  const fleet = new Fleet(clock, vehicles, settings, (transport) => {
+    events.send(transport.order, transport.state, toMessage(transport));
   });
   vehicles.listener = fleet;
   vehicles.report("vehicle-1");
@@ -93,19 +93,20 @@ test("a transport goes through all its states", async () => {
   await advanceUntil("at_start");
   vehicles.vehicle("vehicle-1").load = "B1";
   expect(await send("POST", "/transports/7/loaded")).toMatchObject({
-    status: 200,
+    status: 202,
     body: { state: "loaded" },
   });
   await advanceUntil("to_end");
+  expect((await send("POST", "/transports/7/loaded")).status).toBe(200);
   await advanceUntil("at_end");
   delete vehicles.vehicle("vehicle-1").load;
   expect(await send("POST", "/transports/7/unloaded")).toMatchObject({
-    status: 200,
+    status: 202,
     body: { state: "unloaded" },
   });
   await advanceUntil("completed");
 
-  expect((await send("GET", "/transports/7")).body).toMatchObject({ ended_at: clock.now });
+  expect((await send("GET", "/transports/7")).body).toMatchObject({ changed_at: clock.now });
 });
 
 test("a transport that waits for a vehicle has no vehicle", async () => {
@@ -117,6 +118,7 @@ test("a transport that waits for a vehicle has no vehicle", async () => {
     ...order7,
     state: "accepted",
     accepted_at: 5,
+    changed_at: 5,
   });
 });
 
@@ -127,7 +129,7 @@ test("a failed transport has the reason", async () => {
   expect((await send("GET", "/transports/7")).body).toMatchObject({
     state: "failed",
     failure: "A wheel is lost.",
-    ended_at: 5,
+    changed_at: 5,
   });
 });
 
@@ -217,11 +219,12 @@ test("a client gets each change as an event, and the events are counted", async 
     check("components/schemas/Transport", data);
   }
   const ofOrder7 = received.filter(({ data }) => data["order"] === 7);
-  expect(ofOrder7[0]).toMatchObject({
-    name: "expected_arrival",
-    data: { state: "to_start", vehicle: "vehicle-2" },
-  });
-  expect(ofOrder7.at(-1)).toMatchObject({ name: "at_start", data: { state: "at_start" } });
+  expect([...new Set(ofOrder7.map(({ name }) => name))]).toEqual([
+    "accepted",
+    "to_start",
+    "at_start",
+  ]);
+  expect(ofOrder7.every(({ name, data }) => name === data["state"])).toBe(true);
   expect(counts.find(({ order }) => order === 7)?.count).toBe(ofOrder7.length);
   expect(events.takeNewReports()).toEqual([]);
 });

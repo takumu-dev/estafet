@@ -6,5 +6,6 @@
   "state": "at_end",
   "vehicle": "vehicle-2",
   "dock": "inspection-dock-1",
-  "accepted_at": 5
+  "accepted_at": 5,
+  "changed_at": 63
 }

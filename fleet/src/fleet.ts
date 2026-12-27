@@ -13,11 +13,8 @@ import {
 } from "./transports.js";
 import type { VehicleLink, VehicleListener, VehicleOrder, VehicleReport } from "./vehicles.js";
 
-export type EventName =
-  "expected_arrival" | "at_start" | "departed" | "at_end" | "completed" | "failed";
-
-/** Gets each change of a transport that the scheduler did not make itself. */
-export type EventListener = (name: EventName, transport: Transport) => void;
+/** Gets each transport after each of its changes. */
+export type TransportListener = (transport: Transport) => void;
 
 export type Refusal = {
   readonly kind: "refused";
@@ -26,7 +23,8 @@ export type Refusal = {
   readonly reason: "unknown_area" | "same_area" | "wrong_state" | "unknown_order" | "unavailable";
 };
 
-export type StartResult =
+/** The result of a request for work. A repeated request finds the work of the first one. */
+export type WorkResult =
   { readonly kind: "started" | "known"; readonly transport: Transport } | Refusal;
 
 export type FindResult = { readonly kind: "found"; readonly transport: Transport } | Refusal;
@@ -76,7 +74,7 @@ export class Fleet implements VehicleListener {
   readonly #clock: RunClock;
   readonly #link: VehicleLink;
   readonly #settings: FleetSettings;
-  readonly #listener: EventListener;
+  readonly #listener: TransportListener;
   readonly #transports = new Transports();
   readonly #vehicles: ReadonlyMap<string, Vehicle>;
   #stops = false;
@@ -86,7 +84,7 @@ export class Fleet implements VehicleListener {
     clock: RunClock,
     link: VehicleLink,
     settings: FleetSettings,
-    listener: EventListener,
+    listener: TransportListener,
   ) {
     this.#clock = clock;
     this.#link = link;
@@ -101,7 +99,7 @@ export class Fleet implements VehicleListener {
   }
 
   /** Accepts a transport. A known number does not start the work again. */
-  start(request: NewTransport): StartResult {
+  start(request: NewTransport): WorkResult {
     const known = this.#transports.get(request.order);
     if (known !== undefined) {
       return { kind: "known", transport: known };
@@ -120,17 +118,18 @@ export class Fleet implements VehicleListener {
       return { kind: "refused", reason: "same_area", message };
     }
     const accepted = this.#transports.add(request, this.#clock.now);
+    this.#listener(accepted);
     this.#dispatch();
     return { kind: "started", transport: this.#transports.get(request.order) ?? accepted };
   }
 
   /** The part is on the vehicle, and the arm is not near it. */
-  reportLoaded(order: number): FindResult {
+  reportLoaded(order: number): WorkResult {
     return this.#release(order, "at_start", "loaded");
   }
 
   /** The vehicle is empty, and the arm is not near it. */
-  reportUnloaded(order: number): FindResult {
+  reportUnloaded(order: number): WorkResult {
     return this.#release(order, "at_end", "unloaded");
   }
 
@@ -200,7 +199,7 @@ export class Fleet implements VehicleListener {
   }
 
   /** Lets the vehicle look at its tray, and then go on. */
-  #release(number: number, from: "at_start" | "at_end", to: "loaded" | "unloaded"): FindResult {
+  #release(number: number, from: "at_start" | "at_end", to: "loaded" | "unloaded"): WorkResult {
     const transport = this.#transports.get(number);
     if (transport === undefined) {
       return unknownOrder(number);
@@ -208,16 +207,16 @@ export class Fleet implements VehicleListener {
     const vehicle = [...this.#vehicles.values()].find((other) => other.transport === number);
     if (transport.state !== from || vehicle?.order === undefined) {
       const later = to === "loaded" ? ["loaded", "to_end", "at_end", "unloaded"] : ["unloaded"];
-      if ([...later, "completed"].includes(transport.state)) {
-        return { kind: "found", transport };
+      if ([...later, "completed", "failed"].includes(transport.state)) {
+        return { kind: "known", transport };
       }
       const message = `The transport ${number.toString()} is in the state ${transport.state}.`;
       return { kind: "refused", reason: "wrong_state", message };
     }
-    const changed = this.#transports.change(transport, { ...assignment(vehicle), state: to });
+    const changed = this.#change(transport, { ...assignment(vehicle), state: to });
     vehicle.order.isReleased = true;
     this.#link.release(vehicle.name, vehicle.order);
-    return { kind: "found", transport: changed };
+    return { kind: "started", transport: changed };
   }
 
   /** Changes a transport after news about its vehicle. */
@@ -238,7 +237,7 @@ export class Fleet implements VehicleListener {
           this.#failVehicle(vehicle, trayProblem(vehicle.name, expected, load));
         } else {
           const state = isStart ? "at_start" : "at_end";
-          this.#publish(state, transport, { ...assignment(vehicle), state });
+          this.#change(transport, { ...assignment(vehicle), state });
         }
         return;
       }
@@ -255,13 +254,8 @@ export class Fleet implements VehicleListener {
         }
         delete vehicle.order;
         if (!isStart) {
-          const endedAt = this.#clock.now;
           delete vehicle.transport;
-          this.#publish("completed", transport, {
-            ...assignment(vehicle),
-            state: "completed",
-            endedAt,
-          });
+          this.#change(transport, { ...assignment(vehicle), state: "completed" });
         }
         return;
       }
@@ -288,7 +282,7 @@ export class Fleet implements VehicleListener {
     if (Math.abs(arrival - expected) > ARRIVAL_CHANGE) {
       const state = transport.state === "to_start" ? "to_start" : "to_end";
       const progress = { ...assignment(vehicle), state, expectedArrival: arrival } as const;
-      this.#publish("expected_arrival", transport, progress);
+      this.#change(transport, progress);
     }
   }
 
@@ -362,7 +356,7 @@ export class Fleet implements VehicleListener {
     vehicle.order = order;
     vehicle.dock = trip.to;
     this.#link.drive(vehicle.name, order);
-    this.#publish(leg === "start" ? "expected_arrival" : "departed", transport, {
+    this.#change(transport, {
       ...assignment(vehicle),
       state: leg === "start" ? "to_start" : "to_end",
       expectedArrival: trip.arrival,
@@ -377,20 +371,16 @@ export class Fleet implements VehicleListener {
     const vehicle = [...this.#vehicles.values()].find(
       (other) => other.transport === transport.order,
     );
-    this.#publish("failed", transport, {
-      ...(vehicle && assignment(vehicle)),
-      state: "failed",
-      failure,
-      endedAt: this.#clock.now,
-    });
+    this.#change(transport, { ...(vehicle && assignment(vehicle)), state: "failed", failure });
   }
 
-  #publish(name: EventName, transport: Transport, progress: Progress): void {
-    const changed = this.#transports.change(transport, progress);
-    this.#listener(name, changed);
+  #change(transport: Transport, progress: Progress): Transport {
+    const changed = this.#transports.change(transport, progress, this.#clock.now);
+    this.#listener(changed);
     if (isEnded(changed) && this.#transports.active.length === 0) {
       this.#whenEnded();
     }
+    return changed;
   }
 
   #transportOf({ transport }: Vehicle): Transport | undefined {

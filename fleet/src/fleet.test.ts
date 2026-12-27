@@ -2,7 +2,7 @@ import { RunClock } from "@estafet/common/clock";
 import { beforeEach, expect, test } from "vitest";
 
 import { dockNamed, exampleFleet, vehicleSize } from "./example.test-data.js";
-import { type EventName, Fleet } from "./fleet.js";
+import { Fleet } from "./fleet.js";
 import { distance } from "./geometry.js";
 import { MovingVehicles } from "./moving-vehicles.test-data.js";
 import type { Transport } from "./transports.js";
@@ -14,15 +14,15 @@ const plannedSpeed = 1 / settings.planned.perMeter;
 let clock: RunClock;
 let vehicles: MovingVehicles;
 let fleet: Fleet;
-let events: [EventName, Transport][];
+let events: Transport[];
 
 function makeFleet(speed = plannedSpeed): void {
   clock = new RunClock();
   clock.advanceTo(10);
   vehicles = new MovingVehicles(clock, settings.vehicles, speed);
   events = [];
-  fleet = new Fleet(clock, vehicles, settings, (name, transport) => {
-    events.push([name, transport]);
+  fleet = new Fleet(clock, vehicles, settings, (transport) => {
+    events.push(transport);
   });
   vehicles.listener = fleet;
 }
@@ -67,7 +67,7 @@ function useTray(order: number, load: string | undefined): void {
 }
 
 function eventsOf(order: number): string[] {
-  return events.flatMap(([name, transport]) => (transport.order === order ? [name] : []));
+  return events.flatMap((transport) => (transport.order === order ? [transport.state] : []));
 }
 
 test("a transport takes a part from one area to the other", () => {
@@ -84,13 +84,18 @@ test("a transport takes a part from one area to the other", () => {
   expect(fleet.reportUnloaded(7)).toMatchObject({ transport: { state: "unloaded" } });
   advanceUntil(7, "completed");
 
-  expect(eventsOf(7).filter((name) => name !== "expected_arrival")).toEqual([
+  // The expected arrival can change, so a state can come more than one time.
+  expect([...new Set(eventsOf(7))]).toEqual([
+    "accepted",
+    "to_start",
     "at_start",
-    "departed",
+    "loaded",
+    "to_end",
     "at_end",
+    "unloaded",
     "completed",
   ]);
-  expect(stateOf(7)).toMatchObject({ acceptedAt: 10, endedAt: clock.now });
+  expect(stateOf(7)).toMatchObject({ acceptedAt: 10, changedAt: clock.now });
 });
 
 test("the vehicle does not leave the dock before the part is loaded", () => {
@@ -161,8 +166,8 @@ test("the expected arrival is the planned time of the path, and a slow vehicle c
 
   advanceUntil(7, "at_end");
 
-  const corrections = events.flatMap(([name, transport]) =>
-    name === "expected_arrival" && transport.state === "to_end" ? [transport.expectedArrival] : [],
+  const corrections = events.flatMap((transport) =>
+    transport.state === "to_end" ? [transport.expectedArrival] : [],
   );
   expect(corrections.length).toBeGreaterThan(0);
   expect(Math.max(...corrections)).toBeGreaterThan(departedAt + 20);
@@ -182,7 +187,7 @@ test("a second message about the same tray changes nothing", () => {
   fleet.reportLoaded(7);
   advanceUntil(7, "to_end");
 
-  expect(fleet.reportLoaded(7)).toMatchObject({ kind: "found", transport: { state: "to_end" } });
+  expect(fleet.reportLoaded(7)).toMatchObject({ kind: "known", transport: { state: "to_end" } });
 });
 
 test.each([
@@ -217,7 +222,18 @@ test.each([
 
   advanceUntil(7, "failed");
 
-  expect(stateOf(7)).toMatchObject({ failure, endedAt: clock.now });
+  expect(stateOf(7)).toMatchObject({ failure, changedAt: clock.now });
+});
+
+test("a message about the tray of a failed transport gets the reason of the failure", () => {
+  fleet.start(toInspection);
+  advanceUntil(7, "at_start");
+  vehicles.report("vehicle-1", { problem: "A wheel is lost." });
+
+  expect(fleet.reportLoaded(7)).toMatchObject({
+    kind: "known",
+    transport: { state: "failed", failure: "A wheel is lost." },
+  });
 });
 
 test("the transport fails when the part falls from the vehicle on the road", () => {

@@ -8,7 +8,7 @@ import Fastify, {
 import { z } from "zod";
 
 import type { EventStream } from "./event-stream.js";
-import type { FindResult, Fleet, Refusal } from "./fleet.js";
+import type { FindResult, Fleet, Refusal, WorkResult } from "./fleet.js";
 import type { components } from "./generated/fleet-api.js";
 import type { Transport } from "./transports.js";
 
@@ -36,10 +36,11 @@ const statusOf: Readonly<Record<Refusal["reason"], number>> = {
 
 /** Returns the form of a transport in api/fleet/openapi.yaml. */
 export function toMessage(transport: Transport): TransportMessage {
-  const { order, part, startArea, endArea, acceptedAt, state } = transport;
+  const { order, part, startArea, endArea, acceptedAt, changedAt, state } = transport;
   const common = {
     ...{ order, part, start_area: startArea, end_area: endArea, state },
     accepted_at: acceptedAt,
+    changed_at: changedAt,
   };
   if (transport.state === "accepted") {
     return common;
@@ -58,11 +59,10 @@ export function toMessage(transport: Transport): TransportMessage {
     case "loaded":
     case "at_end":
     case "unloaded":
-      return used;
     case "completed":
-      return { ...used, ended_at: transport.endedAt };
+      return used;
     case "failed":
-      return { ...used, failure: transport.failure, ended_at: transport.endedAt };
+      return { ...used, failure: transport.failure };
   }
 }
 
@@ -121,16 +121,17 @@ export function createServer(
   const answer = async (
     request: FastifyRequest<{ Params: { order: string } }>,
     reply: FastifyReply,
-    act: (order: number) => FindResult,
+    act: (order: number) => FindResult | WorkResult,
   ): Promise<FastifyReply> => {
     const order = z.coerce.number().pipe(orderNumber).safeParse(request.params.order);
     if (!order.success) {
       return reply.status(400).send(notValid(order.error));
     }
     const result = act(order.data);
-    return result.kind === "refused"
-      ? refuse(request, reply, result)
-      : reply.send(toMessage(result.transport));
+    if (result.kind === "refused") {
+      return refuse(request, reply, result);
+    }
+    return reply.status(result.kind === "started" ? 202 : 200).send(toMessage(result.transport));
   };
 
   server.get<{ Params: { order: string } }>("/transports/:order", async (request, reply) =>

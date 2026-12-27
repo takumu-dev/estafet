@@ -6,5 +6,6 @@
   "state": "loaded",
   "vehicle": "vehicle-2",
   "dock": "machining-dock-2",
-  "accepted_at": 5
+  "accepted_at": 5,
+  "changed_at": 43
 }

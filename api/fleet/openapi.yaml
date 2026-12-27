@@ -24,13 +24,16 @@ paths:
             schema: { $ref: "#/components/schemas/NewTransport" }
       responses:
         "201":
-          description: The fleet manager accepted the transport.
+          description: >-
+            The fleet manager accepted the transport. Each change comes as an event, from the state
+            `accepted` on.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Transport" }
         "200":
           description: >-
-            The fleet manager knows the order number. The body is the state of the first transport.
+            The fleet manager knows the order number. The body is the state of the first transport,
+            and there is no event for it.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Transport" }
@@ -64,11 +67,18 @@ paths:
       operationId: reportLoaded
       summary: Say that the part is on the vehicle and that the arm is not near it
       description: >-
-        The vehicle can then leave the dock. A second request changes nothing and returns the
-        present state.
+        The vehicle can then leave the dock. A second request changes nothing.
       responses:
+        "202":
+          description: >-
+            The vehicle can go on. Each change comes as an event, from the state `loaded` on.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transport" }
         "200":
-          description: The fleet manager knows that the part is on the vehicle.
+          description: >-
+            The fleet manager got this message before. The body is the present state, and there is
+            no event for it.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Transport" }
@@ -83,11 +93,18 @@ paths:
       operationId: reportUnloaded
       summary: Say that the vehicle is empty and that the arm is not near it
       description: >-
-        The transport is then completed, and the vehicle is free. A second request changes nothing
-        and returns the present state.
+        The transport is then completed, and the vehicle is free. A second request changes nothing.
       responses:
+        "202":
+          description: >-
+            The vehicle can go on. Each change comes as an event, from the state `unloaded` on.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transport" }
         "200":
-          description: The fleet manager knows that the vehicle is empty.
+          description: >-
+            The fleet manager got this message before. The body is the present state, and there is
+            no event for it.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Transport" }
@@ -101,22 +118,9 @@ paths:
       summary: Get the changes of all transports
       description: >-
         A stream of server-sent events. It has only the changes after the connection, so a client
-        that connects again must read the state of its transports. The data of each event is the
-        transport after the change. The names of the events are:
-
-        - `expected_arrival`: there is a new expected time for the arrival at the next dock. With
-          the first event of this name, the fleet manager also says which vehicle comes to which
-          dock.
-
-        - `at_start`: the vehicle waits for the part at the start.
-
-        - `departed`: the vehicle drives to the end.
-
-        - `at_end`: the vehicle waits with the part at the end.
-
-        - `completed`: the vehicle is empty.
-
-        - `failed`: the transport is not possible.
+        that connects again must read the state of its transports. An event has the state of the
+        transport as its name, and the transport after the change as its data. The states `to_start`
+        and `to_end` come again when the expected arrival changes.
       responses:
         "200":
           description: The events, without an end.
@@ -178,7 +182,7 @@ components:
     Transport:
       type: object
       additionalProperties: false
-      required: [order, part, start_area, end_area, state, accepted_at]
+      required: [order, part, start_area, end_area, state, accepted_at, changed_at]
       properties:
         order: { $ref: "#/components/schemas/OrderNumber" }
         part: { type: string }
@@ -216,8 +220,8 @@ components:
         accepted_at:
           description: When the fleet manager accepted the transport.
           type: number
-        ended_at:
-          description: When the transport became completed or failed.
+        changed_at:
+          description: When the transport got its present state or expected arrival.
           type: number
     Refusal:
       type: object

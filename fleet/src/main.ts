@@ -47,12 +47,15 @@ async function serve(name: string): Promise<number> {
     warn(`No connection to the broker: ${error.message}`);
   });
   const link = new MqttVehicleLink({ client, vehicles: settings.vendors, clock, mailbox, warn });
-  const fleet = new Fleet(clock, link, settings.fleet, (event, transport) => {
+  const fleet = new Fleet(clock, link, settings.fleet, (transport) => {
     const { order, part } = transport;
     const message = toMessage(transport);
-    events.send(order, event, message);
     const { state, vehicle, dock, failure } = message;
-    server.log.info({ order, part, state, vehicle, dock, failure }, `The event is ${event}.`);
+    events.send(order, state, message);
+    server.log.info(
+      { order, part, state, vehicle, dock, failure },
+      `The transport has the state ${state}.`,
+    );
   });
   // The log lines have the same fields as those of the other programs.
   const server = createServer(fleet, events, {

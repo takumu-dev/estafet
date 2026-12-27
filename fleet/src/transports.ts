@@ -16,15 +16,14 @@ export interface Assignment {
 export type Progress =
   | { readonly state: "accepted" }
   | ({ readonly state: "to_start" | "to_end"; readonly expectedArrival: number } & Assignment)
-  | ({ readonly state: "at_start" | "loaded" | "at_end" | "unloaded" } & Assignment)
-  | ({ readonly state: "completed"; readonly endedAt: number } & Assignment)
-  | ({
-      readonly state: "failed";
-      readonly failure: string;
-      readonly endedAt: number;
-    } & Partial<Assignment>);
+  | ({ readonly state: "at_start" | "loaded" | "at_end" | "unloaded" | "completed" } & Assignment)
+  | ({ readonly state: "failed"; readonly failure: string } & Partial<Assignment>);
 
-export type Transport = NewTransport & { readonly acceptedAt: number } & Progress;
+export type Transport = NewTransport & {
+  readonly acceptedAt: number;
+  /** When the transport got its present data. */
+  readonly changedAt: number;
+} & Progress;
 
 export type TransportState = Transport["state"];
 
@@ -51,7 +50,12 @@ export class Transports {
   readonly #transports = new Map<number, Transport>();
 
   add(request: NewTransport, acceptedAt: number): Transport {
-    const transport: Transport = { ...request, acceptedAt, state: "accepted" };
+    const transport: Transport = {
+      ...request,
+      acceptedAt,
+      changedAt: acceptedAt,
+      state: "accepted",
+    };
     this.#transports.set(request.order, transport);
     return transport;
   }
@@ -65,13 +69,13 @@ export class Transports {
     return [...this.#transports.values()].filter((transport) => !isEnded(transport));
   }
 
-  change(transport: Transport, progress: Progress): Transport {
+  change(transport: Transport, progress: Progress, changedAt: number): Transport {
     const { order, part, startArea, endArea, acceptedAt } = transport;
     const state = this.#transports.get(order)?.state;
     if (state === undefined || !nextStates[state].includes(progress.state)) {
       throw new Error(`A transport cannot go from ${String(state)} to ${progress.state}.`);
     }
-    const next = { order, part, startArea, endArea, acceptedAt, ...progress };
+    const next = { order, part, startArea, endArea, acceptedAt, changedAt, ...progress };
     this.#transports.set(order, next);
     return next;
   }
