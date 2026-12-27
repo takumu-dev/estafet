@@ -677,6 +677,11 @@
           "Microsoft.Extensions.Compliance.Abstractions": "11.1.0"
         }
       },
+      "Microsoft.Toolkit.HighPerformance": {
+        "type": "Transitive",
+        "resolved": "7.1.2",
+        "contentHash": "cezzRky0BUJyYmSrcQUcX8qAv90JfUwCqWEbqfWZLHyeANo9/LWgW6y50pqbyc8r8SPXVsu2GNH98fB3VxrnvA=="
+      },
       "OPCFoundation.NetStandard.Opc.Ua.Configuration": {
         "type": "Transitive",
         "resolved": "2.0.4",
@@ -821,6 +826,14 @@
           "Polly.Core": "8.7.0"
         }
       },
+      "Rosidl.Runtime": {
+        "type": "Transitive",
+        "resolved": "3.0.1",
+        "contentHash": "RRQ5O0de7Yz8tkH92itLWRUHsEYortcTmxXofYRr7eqBojsu0JAery4kzmcyj1sp0crrJx0yf3+6UfG75rSELw==",
+        "dependencies": {
+          "Microsoft.Toolkit.HighPerformance": "7.1.2"
+        }
+      },
       "SQLitePCLRaw.bundle_e_sqlite3": {
         "type": "Transitive",
         "resolved": "2.1.14",
@@ -933,6 +946,13 @@
           "Estafet.Scheduler.Plugins": "[0.0.0, )",
           "Google.Protobuf": "[3.37.1, )",
           "Grpc.Net.Client": "[2.85.0, )"
+        }
+      },
+      "estafet.scheduler.plugins.armros2": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Rcl.NET": "[3.0.1, )"
         }
       },
       "estafet.scheduler.plugins.cncopcua": {
@@ -1053,6 +1073,16 @@
           "System.Text.Json": "11.0.1",
           "System.Threading.Channels": "11.0.1",
           "System.Threading.RateLimiting": "11.0.1"
+        }
+      },
+      "Rcl.NET": {
+        "type": "CentralTransitive",
+        "requested": "[3.0.1, )",
+        "resolved": "3.0.1",
+        "contentHash": "nTuKM4v88msZMKIAXijESvxhhuj8BQI2/XHiMZDmpX1X0Okx+N3adSqNWqjbTnSl40mUJgycXVRUZi+OIj/wEw==",
+        "dependencies": {
+          "Microsoft.Toolkit.HighPerformance": "7.1.2",
+          "Rosidl.Runtime": "3.0.1"
         }
       }
     }

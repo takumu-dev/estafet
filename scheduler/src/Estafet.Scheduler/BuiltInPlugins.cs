@@ -1,5 +1,6 @@
 using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Plugins.ArmGrpc;
+using Estafet.Scheduler.Plugins.ArmRos2;
 using Estafet.Scheduler.Plugins.CncOpcUa;
 using Estafet.Scheduler.Plugins.Inspection;
 
@@ -10,5 +11,5 @@ namespace Estafet.Scheduler;
 internal static class BuiltInPlugins
 {
     public static IReadOnlyList<IDevicePlugin> All { get; } =
-        [new ArmGrpcPlugin(), new CncOpcUaPlugin(), new InspectionPlugin()];
+        [new ArmGrpcPlugin(), new ArmRos2Plugin(), new CncOpcUaPlugin(), new InspectionPlugin()];
 }

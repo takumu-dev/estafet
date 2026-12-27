@@ -1,0 +1,33 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0": {
+      "Rcl.NET": {
+        "type": "Direct",
+        "requested": "[3.0.1, )",
+        "resolved": "3.0.1",
+        "contentHash": "nTuKM4v88msZMKIAXijESvxhhuj8BQI2/XHiMZDmpX1X0Okx+N3adSqNWqjbTnSl40mUJgycXVRUZi+OIj/wEw==",
+        "dependencies": {
+          "Microsoft.Toolkit.HighPerformance": "7.1.2",
+          "Rosidl.Runtime": "3.0.1"
+        }
+      },
+      "Microsoft.Toolkit.HighPerformance": {
+        "type": "Transitive",
+        "resolved": "7.1.2",
+        "contentHash": "cezzRky0BUJyYmSrcQUcX8qAv90JfUwCqWEbqfWZLHyeANo9/LWgW6y50pqbyc8r8SPXVsu2GNH98fB3VxrnvA=="
+      },
+      "Rosidl.Runtime": {
+        "type": "Transitive",
+        "resolved": "3.0.1",
+        "contentHash": "RRQ5O0de7Yz8tkH92itLWRUHsEYortcTmxXofYRr7eqBojsu0JAery4kzmcyj1sp0crrJx0yf3+6UfG75rSELw==",
+        "dependencies": {
+          "Microsoft.Toolkit.HighPerformance": "7.1.2"
+        }
+      },
+      "estafet.scheduler.plugins": {
+        "type": "Project"
+      }
+    }
+  }
+}
