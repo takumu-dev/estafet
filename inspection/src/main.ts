@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 
 import { createGrpcTransport } from "@connectrpc/connect-node";
 import { followClock, RunClock } from "@estafet/common/clock";
+import { loggerOptions, untilStopped } from "@estafet/common/rest";
 
 import { Inspections } from "./inspections.js";
 import { readSettingsFile } from "./run-file.js";
@@ -39,22 +40,10 @@ async function serve(machine: string): Promise<number> {
     machine,
   );
   const inspections = new Inspections(clock, place, settings.durations);
-  // The log lines have the same fields as those of the other programs.
-  const server = createServer(inspections, {
-    base: { program: machine, run: settings.run },
-    messageKey: "message",
-    timestamp: () => `,"time":"${new Date().toISOString()}"`,
-    formatters: { level: (level) => ({ level }) },
-  });
+  const server = createServer(inspections, loggerOptions(machine, settings.run));
 
   const stop = new AbortController();
-  const stopped = new Promise<void>((resolve) => {
-    for (const signal of ["SIGTERM", "SIGINT"] as const) {
-      process.once(signal, () => {
-        resolve();
-      });
-    }
-  });
+  const stopped = untilStopped();
   const following = followClock({
     transport: createGrpcTransport({ baseUrl: options["clock-address"] }),
     program: machine,

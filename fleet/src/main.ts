@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 
 import { createGrpcTransport } from "@connectrpc/connect-node";
 import { followClock, Mailbox, RunClock } from "@estafet/common/clock";
+import { loggerOptions, untilStopped } from "@estafet/common/rest";
 import { connect } from "mqtt";
 
 import { EventStream } from "./event-stream.js";
@@ -57,22 +58,10 @@ async function serve(name: string): Promise<number> {
       `The transport has the state ${state}.`,
     );
   });
-  // The log lines have the same fields as those of the other programs.
-  const server = createServer(fleet, events, {
-    base: { program: name, run: settings.run },
-    messageKey: "message",
-    timestamp: () => `,"time":"${new Date().toISOString()}"`,
-    formatters: { level: (level) => ({ level }) },
-  });
+  const server = createServer(fleet, events, loggerOptions(name, settings.run));
 
   const stop = new AbortController();
-  const stopped = new Promise<void>((resolve) => {
-    for (const signal of ["SIGTERM", "SIGINT"] as const) {
-      process.once(signal, () => {
-        resolve();
-      });
-    }
-  });
+  const stopped = untilStopped();
   const following = followClock({
     transport: createGrpcTransport({ baseUrl: options["clock-address"] }),
     program: name,

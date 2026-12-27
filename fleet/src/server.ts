@@ -1,10 +1,5 @@
-import Fastify, {
-  type FastifyInstance,
-  type FastifyReply,
-  type FastifyRequest,
-  type FastifyServerOptions,
-  LogController,
-} from "fastify";
+import { createRestServer, notValid, orderInPath, orderNumber } from "@estafet/common/rest";
+import type { FastifyInstance, FastifyReply, FastifyRequest, FastifyServerOptions } from "fastify";
 import { z } from "zod";
 
 import type { EventStream } from "./event-stream.js";
@@ -15,16 +10,12 @@ import type { Transport } from "./transports.js";
 type TransportMessage = components["schemas"]["Transport"];
 type RefusalMessage = components["schemas"]["Refusal"];
 
-const orderNumber = z.int().min(1).max(2_147_483_647);
 const newTransport = z.strictObject({
   order: orderNumber,
   part: z.string().min(1),
   start_area: z.string().min(1),
   end_area: z.string().min(1),
 }) satisfies z.ZodType<components["schemas"]["NewTransport"]>;
-
-/** An error of Fastify about a wrong request. */
-const httpError = z.object({ statusCode: z.int() });
 
 const statusOf: Readonly<Record<Refusal["reason"], number>> = {
   unknown_area: 409,
@@ -66,33 +57,13 @@ export function toMessage(transport: Transport): TransportMessage {
   }
 }
 
-function notValid(error: z.ZodError): RefusalMessage {
-  return { reason: "not_valid", message: z.prettifyError(error) };
-}
-
 /** Makes the REST server of the fleet manager. See api/fleet/openapi.yaml. */
 export function createServer(
   fleet: Fleet,
   events: EventStream,
   logger: NonNullable<FastifyServerOptions["logger"]> = false,
 ): FastifyInstance {
-  const server = Fastify({
-    logger,
-    logController: new LogController({ disableRequestLogging: true }),
-  });
-
-  server.setErrorHandler(async (error, request, reply) => {
-    const known = httpError.safeParse(error);
-    const status = known.success ? known.data.statusCode : 500;
-    if (status >= 500) {
-      request.log.error(error);
-    }
-    const refusal: RefusalMessage =
-      status < 500
-        ? { reason: "not_valid", message: "The body is not JSON." }
-        : { reason: "unavailable", message: "The fleet manager has an error." };
-    await reply.status(status < 500 ? 400 : 503).send(refusal);
-  });
+  const server = createRestServer("fleet manager", logger);
 
   const refuse = async (
     request: FastifyRequest,
@@ -123,7 +94,7 @@ export function createServer(
     reply: FastifyReply,
     act: (order: number) => FindResult | WorkResult,
   ): Promise<FastifyReply> => {
-    const order = z.coerce.number().pipe(orderNumber).safeParse(request.params.order);
+    const order = orderInPath.safeParse(request.params.order);
     if (!order.success) {
       return reply.status(400).send(notValid(order.error));
     }

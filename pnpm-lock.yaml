@@ -199,6 +199,12 @@ importers:
       '@connectrpc/connect':
         specifier: 2.4.2
         version: 2.4.2(@bufbuild/protobuf@2.17.0)
+      fastify:
+        specifier: 5.12.10
+        version: 5.12.10
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@bufbuild/buf':
         specifier: 1.76.0
@@ -2214,7 +2220,7 @@ snapshots:
   '@fastify/ajv-compiler@4.0.9':
     dependencies:
       ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
+      ajv-formats: 3.0.1
       fast-uri: 4.2.4
 
   '@fastify/deepmerge@3.2.4': {}
@@ -2582,8 +2588,8 @@ snapshots:
 
   agent-base@7.1.4: {}
 
-  ajv-formats@3.0.1(ajv@8.20.0):
-    optionalDependencies:
+  ajv-formats@3.0.1:
+    dependencies:
       ajv: 8.20.0
 
   ajv@6.15.1:
@@ -2835,7 +2841,7 @@ snapshots:
     dependencies:
       '@fastify/merge-json-schemas': 0.2.2
       ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
+      ajv-formats: 3.0.1
       fast-uri: 4.2.4
       json-schema-ref-resolver: 3.0.1
       rfdc: 1.4.1
