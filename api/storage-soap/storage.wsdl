@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions
+  name="Storage"
+  targetNamespace="urn:estafet:storage:1"
+  xmlns="http://schemas.xmlsoap.org/wsdl/"
+  xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+  xmlns:storage="urn:estafet:storage:1"
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+>
+  <documentation>
+    The API of a storage robot, with SOAP 1.1. The robot is attached to a rack with cells. It moves
+    one part at a time between a cell and the two transfer places in front of the rack. One transfer
+    place is for parts that go into the rack, and the other one is for parts that come out. All times
+    are in seconds on the clock of the run.
+
+    The robot sends no events. A client reads the state of its order with GetOrder.
+
+    A request that the robot refuses gets a SOAP fault. Its detail has a Refusal with the reason, and
+    its faultstring is a sentence for people. The number of a refused order stays free, so a later
+    request can use it.
+  </documentation>
+
+  <types>
+    <xsd:schema
+      targetNamespace="urn:estafet:storage:1"
+      elementFormDefault="qualified"
+      xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+      xmlns:storage="urn:estafet:storage:1"
+    >
+      <xsd:simpleType name="OrderNumber">
+        <xsd:annotation>
+          <xsd:documentation>
+            The number of the order. It is unique, also in later runs.
+          </xsd:documentation>
+        </xsd:annotation>
+        <xsd:restriction base="xsd:int">
+          <xsd:minInclusive value="1" />
+        </xsd:restriction>
+      </xsd:simpleType>
+
+      <xsd:simpleType name="PartName">
+        <xsd:annotation>
+          <xsd:documentation>The name of the part, for example "B1".</xsd:documentation>
+        </xsd:annotation>
+        <xsd:restriction base="xsd:string">
+          <xsd:minLength value="1" />
+        </xsd:restriction>
+      </xsd:simpleType>
+
+      <xsd:simpleType name="CellNumber">
+        <xsd:annotation>
+          <xsd:documentation>The number of a row or a column of the rack.</xsd:documentation>
+        </xsd:annotation>
+        <xsd:restriction base="xsd:int">
+          <xsd:minInclusive value="1" />
+        </xsd:restriction>
+      </xsd:simpleType>
+
+      <xsd:simpleType name="Task">
+        <xsd:restriction base="xsd:string">
+          <xsd:enumeration value="store" />
+          <xsd:enumeration value="retrieve" />
+        </xsd:restriction>
+      </xsd:simpleType>
+
+      <xsd:simpleType name="State">
+        <xsd:restriction base="xsd:string">
+          <xsd:enumeration value="accepted" />
+          <xsd:enumeration value="running" />
+          <xsd:enumeration value="done" />
+          <xsd:enumeration value="failed" />
+        </xsd:restriction>
+      </xsd:simpleType>
+
+      <xsd:complexType name="NewOrder">
+        <xsd:sequence>
+          <xsd:element name="order" type="storage:OrderNumber" />
+          <xsd:element name="part" type="storage:PartName" />
+          <xsd:element name="row" type="storage:CellNumber">
+            <xsd:annotation>
+              <xsd:documentation>The row of the cell. The lowest row is 1.</xsd:documentation>
+            </xsd:annotation>
+          </xsd:element>
+          <xsd:element name="column" type="storage:CellNumber">
+            <xsd:annotation>
+              <xsd:documentation>
+                The column of the cell. Seen from the transfer places, the left column is 1.
+              </xsd:documentation>
+            </xsd:annotation>
+          </xsd:element>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:complexType name="Order">
+        <xsd:sequence>
+          <xsd:element name="order" type="storage:OrderNumber" />
+          <xsd:element name="task" type="storage:Task" />
+          <xsd:element name="part" type="storage:PartName" />
+          <xsd:element name="row" type="storage:CellNumber" />
+          <xsd:element name="column" type="storage:CellNumber" />
+          <xsd:element name="state" type="storage:State" />
+          <xsd:element name="acceptedAt" type="xsd:double" />
+          <xsd:element name="endedAt" type="xsd:double" minOccurs="0">
+            <xsd:annotation>
+              <xsd:documentation>Only an order that is done or failed has it.</xsd:documentation>
+            </xsd:annotation>
+          </xsd:element>
+          <xsd:element name="failure" type="xsd:string" minOccurs="0">
+            <xsd:annotation>
+              <xsd:documentation>
+                Why the order is failed, as a sentence. Only a failed order has it.
+              </xsd:documentation>
+            </xsd:annotation>
+          </xsd:element>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <xsd:simpleType name="Reason">
+        <xsd:restriction base="xsd:string">
+          <xsd:enumeration value="busy">
+            <xsd:annotation>
+              <xsd:documentation>The robot does a different order.</xsd:documentation>
+            </xsd:annotation>
+          </xsd:enumeration>
+          <xsd:enumeration value="unknown_cell">
+            <xsd:annotation>
+              <xsd:documentation>The rack has no cell in this row and column.</xsd:documentation>
+            </xsd:annotation>
+          </xsd:enumeration>
+          <xsd:enumeration value="cell_full" />
+          <xsd:enumeration value="cell_empty" />
+          <xsd:enumeration value="transfer_place_full" />
+          <xsd:enumeration value="transfer_place_empty" />
+          <xsd:enumeration value="different_part">
+            <xsd:annotation>
+              <xsd:documentation>
+                The place where the move starts has a part with a different name.
+              </xsd:documentation>
+            </xsd:annotation>
+          </xsd:enumeration>
+          <xsd:enumeration value="unknown_order" />
+          <xsd:enumeration value="not_valid">
+            <xsd:annotation>
+              <xsd:documentation>The request does not have the correct form.</xsd:documentation>
+            </xsd:annotation>
+          </xsd:enumeration>
+          <xsd:enumeration value="unavailable">
+            <xsd:annotation>
+              <xsd:documentation>
+                The robot cannot look for the part now, or its program stops. A later request can be
+                successful.
+              </xsd:documentation>
+            </xsd:annotation>
+          </xsd:enumeration>
+        </xsd:restriction>
+      </xsd:simpleType>
+
+      <xsd:element name="Store" type="storage:NewOrder" />
+      <xsd:element name="StoreResponse" type="storage:Order" />
+      <xsd:element name="Retrieve" type="storage:NewOrder" />
+      <xsd:element name="RetrieveResponse" type="storage:Order" />
+      <xsd:element name="GetOrder">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="order" type="storage:OrderNumber" />
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="GetOrderResponse" type="storage:Order" />
+      <xsd:element name="Refusal">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="reason" type="storage:Reason" />
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </types>
+
+  <message name="StoreInput"><part name="body" element="storage:Store" /></message>
+  <message name="StoreOutput"><part name="body" element="storage:StoreResponse" /></message>
+  <message name="RetrieveInput"><part name="body" element="storage:Retrieve" /></message>
+  <message name="RetrieveOutput"><part name="body" element="storage:RetrieveResponse" /></message>
+  <message name="GetOrderInput"><part name="body" element="storage:GetOrder" /></message>
+  <message name="GetOrderOutput"><part name="body" element="storage:GetOrderResponse" /></message>
+  <message name="Refusal"><part name="detail" element="storage:Refusal" /></message>
+
+  <portType name="Storage">
+    <operation name="Store">
+      <documentation>
+        Moves the part from the transfer place for incoming parts into a cell. A second request with
+        the same order number does not start a second move. It returns the state of the first order.
+      </documentation>
+      <input message="storage:StoreInput" />
+      <output message="storage:StoreOutput" />
+      <fault name="Refusal" message="storage:Refusal" />
+    </operation>
+    <operation name="Retrieve">
+      <documentation>
+        Moves the part from a cell to the transfer place for outgoing parts. The order number has the
+        same rules as in Store.
+      </documentation>
+      <input message="storage:RetrieveInput" />
+      <output message="storage:RetrieveOutput" />
+      <fault name="Refusal" message="storage:Refusal" />
+    </operation>
+    <operation name="GetOrder">
+      <documentation>Reads the last state of an order.</documentation>
+      <input message="storage:GetOrderInput" />
+      <output message="storage:GetOrderOutput" />
+      <fault name="Refusal" message="storage:Refusal" />
+    </operation>
+  </portType>
+
+  <binding name="StorageSoap" type="storage:Storage">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http" />
+    <operation name="Store">
+      <soap:operation soapAction="urn:estafet:storage:1/Store" />
+      <input><soap:body use="literal" /></input>
+      <output><soap:body use="literal" /></output>
+      <fault name="Refusal"><soap:fault name="Refusal" use="literal" /></fault>
+    </operation>
+    <operation name="Retrieve">
+      <soap:operation soapAction="urn:estafet:storage:1/Retrieve" />
+      <input><soap:body use="literal" /></input>
+      <output><soap:body use="literal" /></output>
+      <fault name="Refusal"><soap:fault name="Refusal" use="literal" /></fault>
+    </operation>
+    <operation name="GetOrder">
+      <soap:operation soapAction="urn:estafet:storage:1/GetOrder" />
+      <input><soap:body use="literal" /></input>
+      <output><soap:body use="literal" /></output>
+      <fault name="Refusal"><soap:fault name="Refusal" use="literal" /></fault>
+    </operation>
+  </binding>
+
+  <service name="StorageService">
+    <port name="StoragePort" binding="storage:StorageSoap">
+      <!-- The factory file has the real address. -->
+      <soap:address location="http://storage-robot:8080/storage" />
+    </port>
+  </service>
+</definitions>

@@ -57,6 +57,7 @@
       "type": "cnc"
     }
   ],
+  "storage_robots": [],
   "places": [
     {
       "name": "waiting-1",

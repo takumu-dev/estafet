@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetOrderResponse xmlns="urn:estafet:storage:1">
+      <order>7</order>
+      <task>store</task>
+      <part>B1</part>
+      <row>2</row>
+      <column>3</column>
+      <state>failed</state>
+      <acceptedAt>5</acceptedAt>
+      <endedAt>9</endedAt>
+      <failure>The part B1 is not on the fork.</failure>
+    </GetOrderResponse>
+  </soap:Body>
+</soap:Envelope>

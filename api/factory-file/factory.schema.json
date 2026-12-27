@@ -16,6 +16,12 @@
       "required": ["arm_move"],
       "properties": {
         "arm_move": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 },
+        "storage_move": {
+          "description": "The time of one move between a cell and a transfer place. A factory with a storage rack must have it.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 86400
+        },
         "vehicle_trip": {
           "description": "The time of a trip: a fixed part, and a part for each metre. A factory with vehicles must have it.",
           "type": "object",
@@ -29,7 +35,7 @@
       }
     },
     "areas": {
-      "description": "Each area has one arm. The machines and the places are in reach of this arm.",
+      "description": "Each area has one arm. The machines, the places and the transfer places of a storage rack are in reach of this arm.",
       "type": "object",
       "minProperties": 1,
       "propertyNames": { "$ref": "#/$defs/name" },
@@ -193,6 +199,46 @@
               "count": { "type": "integer", "minimum": 1, "maximum": 20 },
               "position": { "$ref": "#/$defs/position" },
               "turn": { "$ref": "#/$defs/turn" }
+            }
+          }
+        },
+        "storage": {
+          "description": "A rack with cells for one part each, and the robot that is attached to it. The robot moves in a lane between the cells and two transfer places, where it meets the arm. The position is the middle between the two transfer places, and they are at the front side.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "rows", "columns", "position", "robot"],
+          "properties": {
+            "name": {
+              "description": "The name of a cell also has its row and its column, for example storage-2-3. The transfer place for incoming parts ends with -in, and the one for outgoing parts ends with -out.",
+              "$ref": "#/$defs/name"
+            },
+            "rows": {
+              "description": "The number of cells one above the other.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6
+            },
+            "columns": {
+              "description": "The number of cells side by side.",
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 12
+            },
+            "position": { "$ref": "#/$defs/position" },
+            "turn": { "$ref": "#/$defs/turn" },
+            "robot": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "plugin", "vendor", "model", "address"],
+              "properties": {
+                "name": { "$ref": "#/$defs/name" },
+                "plugin": { "$ref": "#/$defs/plugin" },
+                "vendor": { "$ref": "#/$defs/vendor" },
+                "model": { "$ref": "#/$defs/model" },
+                "address": { "$ref": "#/$defs/address" },
+                "settings": { "$ref": "#/$defs/settings" },
+                "accepts": { "$ref": "#/$defs/accepts" }
+              }
             }
           }
         },

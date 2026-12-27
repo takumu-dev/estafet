@@ -3,6 +3,7 @@ packages:
   - common/typescript
   - fleet
   - inspection
+  - storage-soap
   - web
 
 # Packages that want to run a script when pnpm installs them. The answer is no when a package works

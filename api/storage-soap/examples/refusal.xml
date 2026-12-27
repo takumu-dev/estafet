@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <soap:Fault>
+      <faultcode>soap:Client</faultcode>
+      <faultstring>The cell in row 2 and column 3 has the part A1.</faultstring>
+      <detail>
+        <Refusal xmlns="urn:estafet:storage:1">
+          <reason>cell_full</reason>
+        </Refusal>
+      </detail>
+    </soap:Fault>
+  </soap:Body>
+</soap:Envelope>

@@ -1,0 +1,259 @@
+// The robot obeys api/storage-soap/storage.wsdl and the rules that are the same for all devices.
+import { readFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+
+import { RunClock } from "@estafet/common/clock";
+import type { FastifyInstance } from "fastify";
+import { afterEach, beforeEach, expect, test } from "vitest";
+
+import { createServer } from "./server.js";
+import { type PlaceContent, Storage, type Unavailable } from "./storage.js";
+
+const rack = {
+  incoming: "storage-in",
+  outgoing: "storage-out",
+  cells: [
+    { place: "storage-2-3", row: 2, column: 3 },
+    { place: "storage-1-1", row: 1, column: 1 },
+  ],
+};
+
+let clock: RunClock;
+let parts: Map<string, string>;
+let away: Unavailable | undefined;
+let moves: string[];
+let storage: Storage;
+let server: FastifyInstance;
+let address: string;
+
+beforeEach(async () => {
+  clock = new RunClock();
+  clock.advanceTo(5);
+  parts = new Map([["storage-in", "B1"]]);
+  away = undefined;
+  moves = [];
+  const places = {
+    readPart: (place: string): Promise<PlaceContent | Unavailable> => {
+      const name = parts.get(place);
+      return Promise.resolve(
+        away ?? (name === undefined ? { kind: "empty" } : { kind: "part", name }),
+      );
+    },
+  };
+  storage = new Storage(clock, rack, places, async (part, origin, target, hold) => {
+    moves.push(`${part}: ${origin} to ${target}`);
+    await hold.waitUntil(25);
+    return { state: "done" };
+  });
+  server = createServer(storage);
+  await server.listen({ host: "127.0.0.1", port: 0 });
+  address = `http://127.0.0.1:${(server.server.address() as AddressInfo).port.toString()}/storage`;
+});
+
+afterEach(async () => {
+  await server.close();
+});
+
+function example(name: string): string {
+  return readFileSync(
+    new URL(`../../api/storage-soap/examples/${name}.xml`, import.meta.url),
+    "utf8",
+  );
+}
+
+/** The text without the spaces between the elements and without the prefixes, which have no meaning. */
+function meaning(xml: string): string {
+  return xml
+    .replace(/<\?xml.*?\?>/, "")
+    .replaceAll(/\s+xmlns(:\w+)?="[^"]*"/g, "")
+    .replaceAll(/(<\/?)\w+:/g, "$1")
+    .replaceAll(/>\s+</g, "><")
+    .trim();
+}
+
+async function send(operation: string, body: string): Promise<{ status: number; body: string }> {
+  const response = await fetch(address, {
+    method: "POST",
+    headers: {
+      "content-type": "text/xml; charset=utf-8",
+      soapaction: `"urn:estafet:storage:1/${operation}"`,
+    },
+    body,
+  });
+  return { status: response.status, body: await response.text() };
+}
+
+/** The reason and the sentence of a refusal. */
+async function refusal(operation: string, body: string): Promise<(string | undefined)[]> {
+  const answer = await send(operation, body);
+  expect(answer.status).toBe(500);
+  return [
+    /<(?:\w+:)?reason>(.*?)</.exec(answer.body)?.[1],
+    /<faultstring>(.*?)</.exec(answer.body)?.[1],
+  ];
+}
+
+async function moveClockTo(time: number): Promise<void> {
+  clock.advanceTo(time);
+  await new Promise(setImmediate);
+}
+
+test("a part goes from the transfer place into the cell of the order", async () => {
+  const answer = await send("Store", example("store"));
+
+  expect(answer.status).toBe(200);
+  expect(meaning(answer.body)).toBe(meaning(example("store-accepted")));
+  expect(moves).toEqual(["B1: storage-in to storage-2-3"]);
+  expect(meaning((await send("GetOrder", example("get-order"))).body)).toBe(
+    meaning(example("running")),
+  );
+
+  await moveClockTo(25);
+  expect(meaning((await send("GetOrder", example("get-order"))).body)).toBe(
+    meaning(example("done")),
+  );
+});
+
+test("a part goes out of its cell to the transfer place for outgoing parts", async () => {
+  parts = new Map([["storage-2-3", "B1"]]);
+
+  expect(meaning((await send("Retrieve", example("retrieve"))).body)).toBe(
+    meaning(example("retrieve-accepted")),
+  );
+  expect(moves).toEqual(["B1: storage-2-3 to storage-out"]);
+});
+
+test("a refusal is a fault with the reason", async () => {
+  parts.set("storage-2-3", "A1");
+
+  const answer = await send("Store", example("store"));
+
+  expect(answer.status).toBe(500);
+  expect(meaning(answer.body)).toBe(meaning(example("refusal")));
+  expect(moves).toEqual([]);
+});
+
+const full = "The cell in row 2 and column 3";
+const incoming = "The transfer place for incoming parts";
+const outgoing = "The transfer place for outgoing parts";
+
+test.each<[string, string, Record<string, string>, string, string]>([
+  [
+    "a full cell",
+    "Store",
+    { "storage-in": "B1", "storage-2-3": "A1" },
+    "cell_full",
+    `${full} has the part A1.`,
+  ],
+  ["an empty transfer place", "Store", {}, "transfer_place_empty", `${incoming} is empty.`],
+  [
+    "a different part in the transfer place",
+    "Store",
+    { "storage-in": "A1" },
+    "different_part",
+    `${incoming} has the part A1.`,
+  ],
+  ["an empty cell", "Retrieve", {}, "cell_empty", `${full} is empty.`],
+  [
+    "a different part in the cell",
+    "Retrieve",
+    { "storage-2-3": "A1" },
+    "different_part",
+    `${full} has the part A1.`,
+  ],
+  [
+    "a full transfer place",
+    "Retrieve",
+    { "storage-2-3": "B1", "storage-out": "A1" },
+    "transfer_place_full",
+    `${outgoing} has the part A1.`,
+  ],
+])("the robot refuses %s", async (_, operation, content, reason, message) => {
+  parts = new Map(Object.entries(content));
+
+  expect(await refusal(operation, example(operation.toLowerCase()))).toEqual([reason, message]);
+  expect(moves).toEqual([]);
+  // The number of the refused order stays free.
+  expect((await refusal("GetOrder", example("get-order")))[0]).toBe("unknown_order");
+});
+
+test.each(["Store", "Retrieve"])("%s refuses an unknown cell", async (operation) => {
+  const body = example(operation.toLowerCase()).replace("<row>2<", "<row>9<");
+
+  expect(await refusal(operation, body)).toEqual([
+    "unknown_cell",
+    "The rack has no cell in row 9 and column 3.",
+  ]);
+});
+
+test("the robot says when it cannot look for the part", async () => {
+  away = { kind: "unavailable", message: "The world program did not answer." };
+
+  expect(await refusal("Store", example("store"))).toEqual([
+    "unavailable",
+    "The world program did not answer.",
+  ]);
+});
+
+test("the same order number does not start a second move", async () => {
+  const [first, second] = await Promise.all([
+    send("Store", example("store")),
+    send("Store", example("store")),
+  ]);
+  await moveClockTo(25);
+  const third = await send("Store", example("store"));
+
+  expect([first.status, second.status, third.status]).toEqual([200, 200, 200]);
+  expect(third.body).toContain("<storage:state>done</storage:state>");
+  expect(moves).toHaveLength(1);
+});
+
+test("the robot refuses a second order while it is busy", async () => {
+  await send("Store", example("store"));
+
+  const second = example("store").replace("<order>7<", "<order>8<");
+
+  expect(await refusal("Store", second)).toEqual([
+    "busy",
+    "The storage robot is busy with the order 7.",
+  ]);
+});
+
+test.each([
+  ["<order>7</order>", "<order>0</order>"],
+  ["<order>7</order>", "<order>2147483648</order>"],
+  ["<order>7</order>", "<order>seven</order>"],
+  ["<order>7</order>", ""],
+  ["<part>B1</part>", "<part></part>"],
+  ["<row>2</row>", "<row>1.5</row>"],
+  ["<column>3</column>", "<column>3</column><speed>2</speed>"],
+])("a request with a mistake is not valid: %s to %s", async (text, mistake) => {
+  const [reason] = await refusal("Store", example("store").replace(text, mistake));
+
+  expect(reason).toBe("not_valid");
+  expect(moves).toEqual([]);
+});
+
+test("text with special characters stays the same", async () => {
+  parts = new Map([["storage-in", "<A&1>"]]);
+
+  expect(await refusal("Store", example("store"))).toEqual([
+    "different_part",
+    `${incoming} has the part &lt;A&amp;1&gt;.`,
+  ]);
+});
+
+test.each(["no XML", "<a><b></a>", ""])("the body %j gets a fault and no details", async (body) => {
+  const answer = await send("Store", body);
+
+  expect(answer.status).toBeGreaterThanOrEqual(400);
+  expect(answer.body).not.toContain(".js");
+  // The robot still operates.
+  expect((await send("Store", example("store"))).status).toBe(200);
+});
+
+test("the robot gives its definition to a client", async () => {
+  const response = await fetch(`${address}?wsdl`);
+
+  expect(await response.text()).toContain('targetNamespace="urn:estafet:storage:1"');
+});
