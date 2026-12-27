@@ -8,7 +8,8 @@ export DOTNET_NOLOGO=1 DOTNET_CLI_TELEMETRY_OPTOUT=1
 dotnet restore --locked-mode
 dotnet format --no-restore --verify-no-changes
 dotnet build --no-restore --configuration Release
-dotnet test --no-build --configuration Release
+# With the time limit, a test that waits without an end is an error.
+dotnet test --no-build --configuration Release --timeout 10m
 
 # The tests above skip the tests of the ROS 2 plugin on a computer without ROS 2. Here they are in the
 # image of the scheduler. They have no network, and a skipped test is an error.
