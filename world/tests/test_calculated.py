@@ -10,6 +10,7 @@ from estafet_api import world_pb2, world_pb2_grpc
 from estafet_common.problems_file import Problem
 from estafet_common.run_file import RunFile, read_run_file
 from estafet_world.calculated import CalculatedWorld
+from estafet_world.machines import Machines
 from estafet_world.processes import Processes
 from estafet_world.refusals import PlaceIsFull
 from estafet_world.service import CalculatedMovesService, WorldLinkService
@@ -27,8 +28,10 @@ async def channel() -> AsyncIterator[grpc.aio.Channel]:
     assert isinstance(run, RunFile)
     world = CalculatedWorld(run)
     server = grpc.aio.server()
+    processes = Processes(["inspection-1"], world, PROBLEMS)
+    machines = Machines(["inspection-1"], lambda _machine, _state: None)
     world_pb2_grpc.add_WorldLinkServicer_to_server(
-        WorldLinkService(world, Processes(["inspection-1"], world, PROBLEMS)), server
+        WorldLinkService(world, processes, machines), server
     )
     world_pb2_grpc.add_CalculatedMovesServicer_to_server(CalculatedMovesService(world), server)
     port = server.add_insecure_port("127.0.0.1:0")

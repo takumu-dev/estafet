@@ -2,7 +2,8 @@
 
 import asyncio
 import math
-from collections.abc import AsyncIterator, Collection
+from collections.abc import AsyncIterator, Collection, Mapping
+from types import MappingProxyType
 from typing import Never, cast
 
 import grpc
@@ -11,6 +12,7 @@ from estafet_common import RunClock
 from estafet_common.arm_kinematics import JOINT_NAMES, Joints
 
 from estafet_world.calculated import CalculatedWorld
+from estafet_world.machines import Machines, MachineState
 from estafet_world.processes import Places, Processes
 from estafet_world.refusals import (
     ArmIsMoving,
@@ -27,6 +29,15 @@ CLOCK_INTERVAL = 0.1
 _MIN_DURATION = 0.1
 # How often a vehicle that drives gets its position, in seconds.
 _POSE_INTERVAL = 0.02
+# After this time without a message, a machine has no program, in seconds of real time.
+_SILENT_SECONDS = 5.0
+_MACHINE_STATES: Mapping[int, MachineState] = MappingProxyType(
+    {
+        world_pb2.MACHINE_STATE_WAITS: MachineState.WAITS,
+        world_pb2.MACHINE_STATE_WORKS: MachineState.WORKS,
+        world_pb2.MACHINE_STATE_ERROR: MachineState.ERROR,
+    }
+)
 
 
 type _FollowContext = grpc.aio.ServicerContext[clock_pb2.FollowRequest, clock_pb2.FollowResponse]
@@ -126,13 +137,36 @@ async def _refuse[Request, Response](
     await context.abort(grpc.StatusCode.FAILED_PRECONDITION, text)
 
 
+async def _read_state(
+    request: world_pb2.ShowMachineStateRequest,
+    context: grpc.aio.ServicerContext[
+        world_pb2.ShowMachineStateRequest, world_pb2.ShowMachineStateResponse
+    ],
+) -> MachineState:
+    """Return the state that a machine must show."""
+    state = _MACHINE_STATES.get(request.state)
+    if state is None:
+        await context.abort(
+            grpc.StatusCode.INVALID_ARGUMENT, "A machine waits, works or has an error."
+        )
+    return state
+
+
 class WorldLinkService(world_pb2_grpc.WorldLinkServicer):
     """What all device programs need from the world."""
 
-    def __init__(self, places: Places, processes: Processes) -> None:
-        """Use the places of one of the two worlds."""
+    def __init__(
+        self,
+        places: Places,
+        processes: Processes,
+        machines: Machines,
+        silent_seconds: float = _SILENT_SECONDS,
+    ) -> None:
+        """Use the places and the machines of one of the two worlds."""
+        self._silent_seconds = silent_seconds
         self._places = places
         self._processes = processes
+        self._machines = machines
 
     async def GetPlace(
         self,
@@ -159,6 +193,36 @@ class WorldLinkService(world_pb2_grpc.WorldLinkServicer):
         return world_pb2.StartProcessResponse(
             extra_seconds=problem.extra_seconds, rejected=problem.rejected
         )
+
+    async def ShowMachineState(
+        self,
+        request_iterator: AsyncIterator[world_pb2.ShowMachineStateRequest],
+        context: grpc.aio.ServicerContext[
+            world_pb2.ShowMachineStateRequest, world_pb2.ShowMachineStateResponse
+        ],
+    ) -> world_pb2.ShowMachineStateResponse:
+        """Show each state of a machine until its program ends the call or is lost."""
+        first = await anext(request_iterator, world_pb2.ShowMachineStateRequest())
+        # A call that is not valid must not take the control from the program of the machine.
+        state = await _read_state(first, context)
+        control = self._machines.take(first.machine)
+        if isinstance(control, UnknownName):
+            await _refuse(context, control)
+        try:
+            while True:
+                control.show(state)
+                # A program that stands still does not always close its connection.
+                async with asyncio.timeout(self._silent_seconds):
+                    request = await anext(request_iterator, None)
+                if request is None:
+                    return world_pb2.ShowMachineStateResponse()
+                state = await _read_state(request, context)
+        except TimeoutError:
+            await context.abort(
+                grpc.StatusCode.DEADLINE_EXCEEDED, "The program of the machine is silent."
+            )
+        finally:
+            control.release()
 
 
 class CalculatedMovesService(world_pb2_grpc.CalculatedMovesServicer):

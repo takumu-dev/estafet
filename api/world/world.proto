@@ -20,6 +20,17 @@ service WorldLink {
   // Tells that a machine starts the next step of the part that it has, and answers with the problems
   // that the scenario file plans for this step. A machine without a part gets FAILED_PRECONDITION.
   rpc StartProcess(StartProcessRequest) returns (StartProcessResponse);
+
+  // Shows what a machine does. The first request has the name of the machine, and each request sets
+  // the state until the next one. The program of the machine keeps the call open, and sends the state
+  // at each change and again every 2 seconds of real time. After 5 seconds without a request, the
+  // call gets DEADLINE_EXCEEDED. When the call ends, also when the connection is lost, no program
+  // controls the machine, and it shows an error. After a new call for the same machine, the earlier
+  // call has no effect.
+  //
+  // In the 3D world, the signal light has the color of the state, and the machine moves its parts
+  // while it works. This changes no time and no part. The calculated world shows nothing.
+  rpc ShowMachineState(stream ShowMachineStateRequest) returns (ShowMachineStateResponse);
 }
 
 // The hardware of the arms. Only the 3D world has it.
@@ -142,3 +153,23 @@ message StartProcessResponse {
   // The inspection finds that the part is not good.
   bool rejected = 2;
 }
+
+enum MachineState {
+  // Not a state. A request with it gets INVALID_ARGUMENT.
+  MACHINE_STATE_UNSPECIFIED = 0;
+  // The machine is ready for an order. The light is yellow.
+  MACHINE_STATE_WAITS = 1;
+  // The machine works on a part. The light is green.
+  MACHINE_STATE_WORKS = 2;
+  // The last order failed. The light is red.
+  MACHINE_STATE_ERROR = 3;
+}
+
+message ShowMachineStateRequest {
+  // The name of the machine in the factory file. Only the first request needs it. An unknown name
+  // gets NOT_FOUND.
+  string machine = 1;
+  MachineState state = 2;
+}
+
+message ShowMachineStateResponse {}

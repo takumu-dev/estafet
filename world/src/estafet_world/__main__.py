@@ -6,7 +6,7 @@ import logging
 import os
 import sys
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -18,6 +18,8 @@ from estafet_common.program import READY_FILE, start_log, stop_event
 from estafet_common.run_file import RunFile, RunFileError, read_run_file
 
 from estafet_world.calculated import CalculatedWorld
+from estafet_world.machine_hardware import MachineHardware
+from estafet_world.machines import Machines, MachineState
 from estafet_world.processes import Places, Processes
 from estafet_world.service import (
     ArmHardwareService,
@@ -77,12 +79,23 @@ def _programs(run: RunFile) -> list[str]:
     return [*_devices(run), SCHEDULER]
 
 
-def _link_server(run: RunFile, places: Places, problems: ProblemsFile) -> grpc.aio.Server:
+def _link_server(
+    run: RunFile,
+    places: Places,
+    problems: ProblemsFile,
+    show_state: Callable[[str, MachineState], None],
+) -> grpc.aio.Server:
     """Make the server with the functions that both worlds have."""
-    processes = Processes([machine.name for machine in run.machines], places, problems.problems)
+    names = [machine.name for machine in run.machines]
+    processes = Processes(names, places, problems.problems)
+    link = WorldLinkService(places, processes, Machines(names, show_state))
     server = grpc.aio.server()
-    world_pb2_grpc.add_WorldLinkServicer_to_server(WorldLinkService(places, processes), server)
+    world_pb2_grpc.add_WorldLinkServicer_to_server(link, server)
     return server
+
+
+def _show_nothing(_machine: str, _state: MachineState) -> None:
+    """Do nothing, because the calculated world has no lights and no moving parts."""
 
 
 async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Namespace) -> int:
@@ -101,7 +114,8 @@ async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Name
             return 1
 
         world = World(run, gazebo)
-        link_server = _link_server(run, world, problems)
+        machines = MachineHardware(run.machines, gazebo)
+        link_server = _link_server(run, world, problems, machines.show_state)
         world_pb2_grpc.add_ArmHardwareServicer_to_server(ArmHardwareService(world), link_server)
         world_pb2_grpc.add_VehicleHardwareServicer_to_server(
             VehicleHardwareService(world), link_server
@@ -125,7 +139,7 @@ async def _calculate(run: RunFile, problems: ProblemsFile, options: argparse.Nam
     stop = stop_event()
     clock = SteppedClock(_devices(run))
     world = CalculatedWorld(run)
-    link_server = _link_server(run, world, problems)
+    link_server = _link_server(run, world, problems, _show_nothing)
     world_pb2_grpc.add_CalculatedMovesServicer_to_server(CalculatedMovesService(world), link_server)
     async with _serve(options, SteppedClockService(clock), link_server):
         moving = asyncio.create_task(clock.run())

@@ -11,6 +11,7 @@ from estafet_common import RunClock
 from estafet_common.arm_kinematics import REST_JOINTS, Joints
 from estafet_common.problems_file import Problem
 from estafet_common.run_file import RunFile, read_run_file
+from estafet_world.machines import Machines
 from estafet_world.processes import Processes
 from estafet_world.service import (
     ArmHardwareService,
@@ -83,7 +84,10 @@ async def channel(simulation: FakeSimulation) -> AsyncIterator[grpc.aio.Channel]
     clock_pb2_grpc.add_ClockServicer_to_server(ClockService(simulation.clock, ["arm-2"]), server)
     world = World(run, simulation)
     processes = Processes(["inspection-1"], world, [Problem("B1", 1, 12.5, rejected=False)])
-    world_pb2_grpc.add_WorldLinkServicer_to_server(WorldLinkService(world, processes), server)
+    machines = Machines(["inspection-1"], lambda _machine, _state: None)
+    world_pb2_grpc.add_WorldLinkServicer_to_server(
+        WorldLinkService(world, processes, machines), server
+    )
     world_pb2_grpc.add_ArmHardwareServicer_to_server(ArmHardwareService(world), server)
     world_pb2_grpc.add_VehicleHardwareServicer_to_server(VehicleHardwareService(world), server)
     port = server.add_insecure_port("127.0.0.1:0")

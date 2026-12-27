@@ -1,6 +1,7 @@
 """What the world program needs from a simulator."""
 
 from dataclasses import dataclass
+from enum import Enum, auto
 from typing import Protocol
 
 from estafet_common import RunClock
@@ -26,8 +27,16 @@ class VehiclePose:
     turn: float
 
 
+class LightColor(Enum):
+    """The colors of a signal light."""
+
+    GREEN = auto()
+    YELLOW = auto()
+    RED = auto()
+
+
 class Simulation(Protocol):
-    """The simulated hardware. The names of its objects are those of the run file."""
+    """The simulated arms, vehicles and parts. Their names are those of the run file."""
 
     @property
     def clock(self) -> RunClock:
@@ -50,3 +59,17 @@ class Simulation(Protocol):
 
     def vehicle_pose(self, vehicle: str) -> VehiclePose:
         """Return the real position of a vehicle."""
+
+
+class MachineSimulation(Protocol):
+    """The simulated machines. Their names are those of the run file."""
+
+    @property
+    def clock(self) -> RunClock:
+        """The clock of the run. The simulator moves it."""
+
+    def command_machine_part(self, machine: str, part: str, position: float) -> None:
+        """Set where a moving part of a machine goes. The part goes there with its own speed."""
+
+    def command_light(self, machine: str, color: LightColor) -> None:
+        """Set the color of the signal light of a machine."""
