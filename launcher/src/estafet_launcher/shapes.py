@@ -9,6 +9,9 @@ TABLE_FRICTION = 0.8
 GRAY = "0.30 0.30 0.33"
 DARK = "0.08 0.08 0.09"
 
+# The pose of a shape at the origin of its object, with no turn.
+ORIGIN = "0 0 0 0 0 0"
+
 type Size = tuple[float, float, float]
 
 
@@ -53,7 +56,7 @@ def mesh(uri: str) -> str:
     return f"<mesh><uri>{uri}</uri></mesh>"
 
 
-def visual(name: str, geometry: str, color: str | None, pose: str = "0 0 0 0 0 0") -> Shapes:
+def visual(name: str, geometry: str, color: str | None, pose: str = ORIGIN) -> Shapes:
     """Return a shape that people see, and that nothing touches.
 
     Without a color, the shape has the colors of its file.
@@ -70,7 +73,7 @@ def visual(name: str, geometry: str, color: str | None, pose: str = "0 0 0 0 0 0
     )
 
 
-def contact(name: str, geometry: str, pose: str = "0 0 0 0 0 0", friction: float = 0.8) -> Shapes:
+def contact(name: str, geometry: str, pose: str = ORIGIN, friction: float = 0.8) -> Shapes:
     """Return a shape that other objects touch, and that nobody sees."""
     return Shapes(
         touched=f"<collision name='{name}_collision'><pose>{pose}</pose>"
@@ -81,17 +84,17 @@ def contact(name: str, geometry: str, pose: str = "0 0 0 0 0 0", friction: float
 
 
 def solid(
-    name: str, geometry: str, color: str, pose: str = "0 0 0 0 0 0", friction: float = 0.8
+    name: str, geometry: str, color: str, pose: str = ORIGIN, friction: float = 0.8
 ) -> Shapes:
     """Return a shape that people see and that other objects touch."""
     return contact(name, geometry, pose, friction) + visual(name, geometry, color, pose)
 
 
-def fixed_model(name: str, pose: str, shapes: Shapes) -> str:
-    """Return an object that never moves."""
+def fixed_model(name: str, pose: str, shapes: Shapes, links: str = "") -> str:
+    """Return an object that never moves. It can have more links than its body."""
     return (
         f"<model name='{name}'><static>true</static><pose>{pose}</pose>"
-        f"<link name='body'>{shapes}</link></model>"
+        f"<link name='body'>{shapes}</link>{links}</model>"
     )
 
 

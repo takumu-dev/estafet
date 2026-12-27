@@ -11,6 +11,7 @@ from estafet_common.vehicle_shape import (
     WIDTH,
 )
 
+from estafet_launcher.detailed_models import DetailedModel
 from estafet_launcher.shapes import (
     DARK,
     GRAY,
@@ -38,7 +39,7 @@ _WHITE = "0.86 0.88 0.90"
 _GREEN = "0.20 0.80 0.35"
 
 
-def _body() -> str:
+def _body(detailed: DetailedModel) -> str:
     top = _GROUND + _BODY_HEIGHT
     column = TRAY_HEIGHT - _TRAY_THICKNESS - top
     body = (
@@ -91,32 +92,37 @@ def _body() -> str:
     mass = inertia(40, (LENGTH, WIDTH, _BODY_HEIGHT)).replace(
         "<inertial>", "<inertial><pose>0 0 0.10 0 0 0</pose>"
     )
-    return f"<link name='body'>{mass}{body}</link>"
+    return f"<link name='body'>{mass}{detailed.look('body', body)}</link>"
 
 
-def _wheel(side: str, sign: int) -> str:
+def _wheel(side: str, sign: int, detailed: DetailedModel) -> str:
     # A cylinder touches the floor only at one of its two edges, and the vehicle then turns around a
     # point beside its center. A ball touches the floor in the middle of the wheel.
     wheel = contact("tire", sphere(WHEEL_RADIUS), friction=1.0)
     wheel += visual("tire", cylinder(WHEEL_RADIUS, _WHEEL_WIDTH), DARK)
     wheel += visual("hub", cylinder(WHEEL_RADIUS / 2, _WHEEL_WIDTH + 0.002), GRAY)
     size = (2 * WHEEL_RADIUS, 2 * WHEEL_RADIUS, _WHEEL_WIDTH)
+    y = sign * WHEEL_DISTANCE / 2
+    # The wheel lies on its side in the frame of the vehicle, so the frame lies on its side in the
+    # wheel.
+    vehicle = f"0 {WHEEL_RADIUS:g} {-y:g} {math.pi / 2:.6f} 0 0"
+    wheel = detailed.look(f"{side}_wheel", wheel, origin=vehicle)
     return (
         f"<link name='{side}_wheel'>"
-        f"<pose>0 {sign * WHEEL_DISTANCE / 2:g} {WHEEL_RADIUS:g} {-math.pi / 2:.6f} 0 0</pose>"
+        f"<pose>0 {y:g} {WHEEL_RADIUS:g} {-math.pi / 2:.6f} 0 0</pose>"
         f"{inertia(1.5, size)}{wheel}</link>"
         f"<joint name='{side}' type='revolute'><parent>body</parent><child>{side}_wheel</child>"
         "<axis><xyz>0 0 1</xyz></axis></joint>"
     )
 
 
-def vehicle_model(name: str, dock: Place) -> str:
+def vehicle_model(name: str, dock: Place, detailed: DetailedModel) -> str:
     """Return a vehicle that stands in a dock."""
     return (
         f"<model name='{name}'><pose>{dock.x:g} {dock.y:g} 0 0 0 {dock.turn:g}</pose>"
-        + _body()
-        + _wheel("left", 1)
-        + _wheel("right", -1)
+        + _body(detailed)
+        + _wheel("left", 1, detailed)
+        + _wheel("right", -1, detailed)
         + system(
             "diff-drive",
             "DiffDrive",
