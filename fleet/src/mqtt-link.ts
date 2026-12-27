@@ -15,13 +15,14 @@ import {
   vehicleState,
   type VehicleState,
 } from "./vda5050.js";
+import { realTimer, type StopTimer, type Timer } from "./timer.js";
 import type { VehicleLink, VehicleListener, VehicleOrder } from "./vehicles.js";
 
 /** The time between two tries to send the same message, in milliseconds of real time. */
-const REPEAT_MS = 2000;
+export const REPEAT_MS = 2000;
 
 /** How long a vehicle can be silent when it must answer, in milliseconds of real time. */
-const LOST_MS = 30_000;
+export const LOST_MS = 30_000;
 
 export interface MqttLinkSettings {
   readonly client: MqttClient;
@@ -30,8 +31,8 @@ export interface MqttLinkSettings {
   readonly clock: RunClock;
   readonly mailbox: Mailbox;
   readonly warn: (message: string) => void;
-  readonly repeatMs?: number;
-  readonly lostMs?: number;
+  /** The tests use a different timer. */
+  readonly timer?: Timer;
 }
 
 /** What the link knows about one vehicle. */
@@ -41,15 +42,16 @@ interface Peer {
   readonly vendor: string;
   order?: VehicleOrder;
   /** Sends the last message again until the vehicle has it. */
-  repeat?: NodeJS.Timeout;
+  stopRepeat?: StopTimer;
   isReceived?: (state: VehicleState) => boolean;
-  /** Ends when the vehicle is silent for too long. */
-  silence?: NodeJS.Timeout;
+  /** Ends when the vehicle is silent for too long. Not there when no answer is necessary. */
+  stopSilence?: StopTimer;
 }
 
 /** The connection to all vehicles through the MQTT broker. See api/vda5050/README.md. */
 export class MqttVehicleLink implements VehicleLink {
   readonly #settings: MqttLinkSettings;
+  readonly #timer: Timer;
   readonly #peers: ReadonlyMap<string, Peer>;
   /** How many messages each topic had. */
   readonly #headerIds = new Map<string, number>();
@@ -57,6 +59,7 @@ export class MqttVehicleLink implements VehicleLink {
 
   constructor(settings: MqttLinkSettings) {
     this.#settings = settings;
+    this.#timer = settings.timer ?? realTimer;
     this.#peers = new Map(
       [...settings.vehicles].map(([name, vendor]) => {
         const topic = `vda5050/v3/${vendor}/${name}`;
@@ -72,6 +75,7 @@ export class MqttVehicleLink implements VehicleLink {
     client.on("message", (topic, payload) => {
       this.#onMessage(topic, payload);
     });
+    client.on("close", this.#onClosed);
     for (const peer of this.#peers.values()) {
       this.#expectAnswer(peer, "The vehicle is not connected.");
       await client.subscribeAsync(`${peer.topic}/connection`, { qos: 1 });
@@ -81,11 +85,24 @@ export class MqttVehicleLink implements VehicleLink {
 
   close(): void {
     this.#listener = undefined;
+    this.#settings.client.off("close", this.#onClosed);
     for (const peer of this.#peers.values()) {
-      clearInterval(peer.repeat);
-      clearTimeout(peer.silence);
+      peer.stopRepeat?.();
+      peer.stopSilence?.();
     }
   }
+
+  /**
+   * Without the broker, no message says that a vehicle has a problem. The client also closes after
+   * each try to connect again, and this does not give the vehicles more time.
+   */
+  readonly #onClosed = (): void => {
+    for (const peer of this.#peers.values()) {
+      if (peer.stopSilence === undefined) {
+        this.#expectAnswer(peer, "The connection to the broker is lost.");
+      }
+    }
+  };
 
   drive(vehicle: string, order: VehicleOrder): void {
     const peer = this.#peerOf(vehicle);
@@ -113,7 +130,7 @@ export class MqttVehicleLink implements VehicleLink {
     contentWith: (header: Header) => object,
     isReceived: (state: VehicleState) => boolean,
   ): void {
-    const { client, clock, mailbox, repeatMs = REPEAT_MS } = this.#settings;
+    const { client, clock, mailbox } = this.#settings;
     const topic = `${peer.topic}/${name}`;
     const publish = (): void => {
       const headerId = (this.#headerIds.get(topic) ?? 0) + 1;
@@ -128,19 +145,19 @@ export class MqttVehicleLink implements VehicleLink {
       mailbox.countSent(peer.name);
       client.publish(topic, JSON.stringify(content), { qos: 0 });
     };
-    clearInterval(peer.repeat);
+    peer.stopRepeat?.();
     peer.isReceived = isReceived;
-    peer.repeat = setInterval(publish, repeatMs);
+    peer.stopRepeat = this.#timer.every(REPEAT_MS, publish);
     this.#expectAnswer(peer, "The vehicle does not answer.");
     publish();
   }
 
   #expectAnswer(peer: Peer, problem: string): void {
-    clearTimeout(peer.silence);
-    peer.silence = setTimeout(() => {
-      clearInterval(peer.repeat);
+    peer.stopSilence?.();
+    peer.stopSilence = this.#timer.after(LOST_MS, () => {
+      peer.stopRepeat?.();
       this.#listener?.onLost(peer.name, problem);
-    }, this.#settings.lostMs ?? LOST_MS);
+    });
   }
 
   #onMessage(topic: string, payload: Buffer): void {
@@ -183,8 +200,9 @@ export class MqttVehicleLink implements VehicleLink {
 
   #onState(peer: Peer, state: VehicleState): void {
     if (peer.isReceived === undefined || peer.isReceived(state)) {
-      clearInterval(peer.repeat);
-      clearTimeout(peer.silence);
+      peer.stopRepeat?.();
+      peer.stopSilence?.();
+      delete peer.stopSilence;
       delete peer.isReceived;
     }
     this.#listener?.onReport(peer.name, reportOf(state, peer.order));

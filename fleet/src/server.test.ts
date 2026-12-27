@@ -28,6 +28,7 @@ const settings = exampleFleet();
 let clock: RunClock;
 let vehicles: MovingVehicles;
 let events: EventStream;
+let fleet: Fleet;
 let server: FastifyInstance;
 
 beforeEach(() => {
@@ -35,7 +36,7 @@ beforeEach(() => {
   clock.advanceTo(5);
   vehicles = new MovingVehicles(clock, settings.vehicles, 1);
   events = new EventStream();
-  const fleet = new Fleet(clock, vehicles, settings, (transport) => {
+  fleet = new Fleet(clock, vehicles, settings, (transport) => {
     events.send(transport.order, transport.state, toMessage(transport));
   });
   vehicles.listener = fleet;
@@ -194,6 +195,15 @@ test("a body that is not JSON and a wrong number are not valid", async () => {
     { reason: "not_valid", message: "The body is not JSON." },
   ]);
   expect((await send("GET", "/transports/seven")).status).toBe(400);
+});
+
+test("the fleet manager is not available for new transports when it stops", async () => {
+  await fleet.stop(Promise.resolve());
+
+  expect(await send("POST", "/transports", order7)).toMatchObject({
+    status: 503,
+    body: { reason: "unavailable" },
+  });
 });
 
 test("a client gets each change as an event, and the events are counted", async () => {

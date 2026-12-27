@@ -279,6 +279,54 @@ test("all transports fail when no vehicle can work", () => {
   expect(stateOf(9)).toMatchObject({ state: "failed", failure: "No vehicle can work." });
 });
 
+test("a transport fails when it starts after all vehicles are lost", () => {
+  fleet.onLost("vehicle-1", "The vehicle lost its connection.");
+  fleet.onLost("vehicle-2", "The vehicle lost its connection.");
+
+  fleet.start(toInspection);
+
+  expect(stateOf(7)).toMatchObject({ state: "failed", failure: "No vehicle can work." });
+});
+
+/** Two transports in the same time. The first vehicle breaks after some seconds on its way. */
+function breakOnRoad(second: typeof toInspection, seconds: number): Transport {
+  makeFleet();
+  vehicles.report("vehicle-1");
+  vehicles.report("vehicle-2");
+  fleet.start(toInspection);
+  advanceUntil(7, "at_start");
+  useTray(7, "B1");
+  fleet.reportLoaded(7);
+  advanceUntil(7, "to_end");
+  fleet.start(second);
+  for (let step = 0; step < seconds * 10; step += 1) {
+    const { state } = stateOf(second.order);
+    if (state === "at_start") {
+      useTray(second.order, second.part);
+      fleet.reportLoaded(second.order);
+    }
+    vehicles.advance(0.1);
+  }
+  fleet.onLost("vehicle-1", "A wheel is lost.");
+  // Now nobody starts a new step.
+  vehicles.advance(100);
+  return stateOf(second.order);
+}
+
+test.each([toMachining, { ...toInspection, order: 9, part: "A1" }])(
+  "no transport waits forever for the way of a vehicle that is lost on the road",
+  (second) => {
+    const ends = [1, 3, 5, 8, 12].map((seconds) => breakOnRoad(second, seconds));
+
+    expect(ends.map(({ state }) => state)).not.toContain("accepted");
+    expect(ends.map(({ state }) => state)).not.toContain("loaded");
+    const failures = ends.flatMap((end) => (end.state === "failed" ? [end.failure] : []));
+    expect(new Set(failures)).toEqual(
+      new Set([expect.stringMatching(/^There is no free way .* vehicle-1 cannot drive any more/)]),
+    );
+  },
+);
+
 test("a transport waits until a vehicle sends its first state", () => {
   makeFleet();
   fleet.start(toInspection);

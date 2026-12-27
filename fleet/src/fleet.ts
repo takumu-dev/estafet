@@ -173,11 +173,6 @@ export class Fleet implements VehicleListener {
     if (transport !== undefined) {
       this.#fail(transport, problem);
     }
-    if ([...this.#vehicles.values()].every((other) => other.problem !== undefined)) {
-      for (const waiting of this.#transports.active) {
-        this.#fail(waiting, "No vehicle can work.");
-      }
-    }
     this.#dispatch();
   }
 
@@ -292,8 +287,41 @@ export class Fleet implements VehicleListener {
     return share * durationOf(this.#settings.planned, order.way);
   }
 
-  /** Starts all trips that are possible now. */
   #dispatch(): void {
+    this.#startTrips();
+    if ([...this.#vehicles.values()].some((vehicle) => this.#isBusy(vehicle))) {
+      return;
+    }
+    // No vehicle will move now, so a transport that still waits would wait forever.
+    for (const transport of this.#transports.active) {
+      this.#fail(transport, this.#blockadeOf(transport));
+    }
+  }
+
+  /** Tells if the vehicle will send news without a new trip. */
+  #isBusy(vehicle: Vehicle): boolean {
+    if (vehicle.problem !== undefined) {
+      return false;
+    }
+    const state = this.#transportOf(vehicle)?.state;
+    const waitsForWay = vehicle.order === undefined && (state === undefined || state === "loaded");
+    return vehicle.report === undefined || !waitsForWay;
+  }
+
+  /** Says why no vehicle can do the next trip of a transport. */
+  #blockadeOf({ state, startArea, endArea }: Transport): string {
+    const vehicles = [...this.#vehicles.values()];
+    const lost = vehicles.filter(({ problem }) => problem !== undefined);
+    if (lost.length === vehicles.length) {
+      return "No vehicle can work.";
+    }
+    const area = state === "loaded" ? endArea : startArea;
+    const reasons = lost.map(({ name }) => ` The vehicle ${name} cannot drive any more.`);
+    return `There is no free way to the area ${area}.${reasons.join("")}`;
+  }
+
+  /** Starts all trips that are possible now. */
+  #startTrips(): void {
     for (const vehicle of this.#vehicles.values()) {
       const transport = this.#transportOf(vehicle);
       // The vehicle has its part, and it waits for a free path.

@@ -73,7 +73,7 @@ test("there is no path out of a closed room", () => {
   expect(new Roads(room, [left, right], vehicleSize).find(left, right)).toBeUndefined();
 });
 
-test("a second path stays away from the first one", () => {
+test("there is no second path when the first one is in the way", () => {
   const [one, two] = [
     dockNamed(settings, "machining-dock-1"),
     dockNamed(settings, "inspection-dock-2"),
@@ -87,9 +87,8 @@ test("a second path stays away from the first one", () => {
 
   const second = roads.find(otherStart, otherEnd, [first]);
 
-  if (second !== undefined) {
-    expect(roads.areNear(first, second)).toBe(false);
-  }
+  expect(second).toBeUndefined();
+  expect(roads.find(otherStart, otherEnd)).toBeDefined();
   expect(roads.areNear(first, first)).toBe(true);
 });
 

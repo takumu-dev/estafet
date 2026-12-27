@@ -9,7 +9,8 @@ import { connectAsync, type MqttClient } from "mqtt";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { dockNamed, exampleFleet } from "./example.test-data.js";
-import { MqttVehicleLink } from "./mqtt-link.js";
+import { ManualTimer } from "./manual-timer.test-data.js";
+import { LOST_MS, MqttVehicleLink, REPEAT_MS } from "./mqtt-link.js";
 import type { VehicleOrder, VehicleReport } from "./vehicles.js";
 
 const topic = "vda5050/v3/Trolvanti/vehicle-2";
@@ -29,6 +30,7 @@ let client: MqttClient;
 let vehicle: MqttClient;
 let clock: RunClock;
 let mailbox: Mailbox;
+let timer: ManualTimer;
 let link: MqttVehicleLink;
 let received: { topic: string; message: Record<string, unknown> }[];
 let reports: VehicleReport[];
@@ -58,6 +60,7 @@ beforeEach(async () => {
   clock = new RunClock();
   clock.advanceTo(5);
   mailbox = new Mailbox();
+  timer = new ManualTimer();
   [reports, problems, warnings] = [[], [], []];
   link = new MqttVehicleLink({
     client,
@@ -65,8 +68,7 @@ beforeEach(async () => {
     clock,
     mailbox,
     warn: (message) => warnings.push(message),
-    repeatMs: 50,
-    lostMs: 400,
+    timer,
   });
   await link.open({
     onReport: (_, report) => {
@@ -94,18 +96,19 @@ function send(name: "state" | "connection", message: object): void {
 
 test("the vehicle gets the order again until its state shows it", async () => {
   link.drive("vehicle-2", order);
+  timer.advance(2 * REPEAT_MS);
   await vi.waitFor(() => {
-    expect(received.length).toBeGreaterThan(1);
+    expect(received).toHaveLength(3);
   });
 
   send("state", example("state-drives"));
   await vi.waitFor(() => {
     expect(reports).toHaveLength(1);
   });
-  const count = received.length;
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  timer.advance(LOST_MS);
 
-  expect(received).toHaveLength(count);
+  expect(mailbox.sent.get("vehicle-2")).toBe(3);
+  expect(problems).toEqual([]);
   expect(received.map(({ message }) => message["headerId"])).toEqual(
     received.map((_, index) => index + 1),
   );
@@ -113,7 +116,6 @@ test("the vehicle gets the order again until its state shows it", async () => {
     topic: `${topic}/order`,
     message: { orderId: "7-end", manufacturer: "Trolvanti", serialNumber: "vehicle-2" },
   });
-  expect(mailbox.sent.get("vehicle-2")).toBe(count);
   expect(reports).toMatchObject([{ order: "7-end", load: "B1", isIdle: false }]);
 });
 
@@ -126,8 +128,9 @@ test("the vehicle gets the trigger again until its state shows it", async () => 
   link.release("vehicle-2", order);
   const triggers = (): unknown[] =>
     received.filter((message) => message.topic === `${topic}/instantActions`);
+  timer.advance(REPEAT_MS);
   await vi.waitFor(() => {
-    expect(triggers().length).toBeGreaterThan(1);
+    expect(triggers()).toHaveLength(2);
   });
 
   const trigger = { actionId: "7-end-trigger", actionType: "trigger", actionStatus: "FINISHED" };
@@ -135,10 +138,10 @@ test("the vehicle gets the trigger again until its state shows it", async () => 
   await vi.waitFor(() => {
     expect(reports).toHaveLength(2);
   });
-  const count = triggers().length;
-  await new Promise((resolve) => setTimeout(resolve, 150));
+  const count = mailbox.sent.get("vehicle-2");
+  timer.advance(LOST_MS);
 
-  expect(triggers()).toHaveLength(count);
+  expect(mailbox.sent.get("vehicle-2")).toBe(count);
   expect(reports[1]).toMatchObject({ isIdle: true });
 });
 
@@ -155,9 +158,9 @@ test("a vehicle that connects gets a request for its state", async () => {
   await vi.waitFor(() => {
     expect(reports).toHaveLength(1);
   });
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  timer.advance(LOST_MS);
 
-  expect(received).toHaveLength(1);
+  expect(mailbox.sent.get("vehicle-2")).toBe(1);
   expect(problems).toEqual([]);
 });
 
@@ -169,10 +172,13 @@ test("each state is counted, so that the clock can wait for it", async () => {
   expect(reports).toHaveLength(2);
 });
 
-test("a vehicle that never connects is lost", async () => {
-  await vi.waitFor(() => {
-    expect(problems).toEqual(["The vehicle is not connected."]);
-  });
+test("a vehicle that never connects is lost", () => {
+  timer.advance(LOST_MS - 1);
+  expect(problems).toEqual([]);
+
+  timer.advance(1);
+
+  expect(problems).toEqual(["The vehicle is not connected."]);
 });
 
 test("a vehicle that does not answer is lost", async () => {
@@ -182,10 +188,9 @@ test("a vehicle that does not answer is lost", async () => {
   });
 
   link.drive("vehicle-2", order);
+  timer.advance(LOST_MS);
 
-  await vi.waitFor(() => {
-    expect(problems).toEqual(["The vehicle does not answer."]);
-  });
+  expect(problems).toEqual(["The vehicle does not answer."]);
 });
 
 test("a vehicle with a broken connection is lost, but not when it connects again", async () => {
@@ -196,14 +201,59 @@ test("a vehicle with a broken connection is lost, but not when it connects again
   });
   send("connection", example("connection-online"));
   send("state", example("state-idle"));
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  await vi.waitFor(() => {
+    expect(reports).toHaveLength(2);
+  });
+  timer.advance(LOST_MS);
   expect(problems).toEqual([]);
 
   send("connection", example("connection-broken"));
-
   await vi.waitFor(() => {
-    expect(problems).toEqual(["The vehicle lost its connection."]);
+    expect(warnings).toHaveLength(2);
   });
+  timer.advance(LOST_MS);
+
+  expect(problems).toEqual(["The vehicle lost its connection."]);
+});
+
+/** Sends the state of a vehicle that drives, and then breaks the connection to the broker. */
+async function loseBroker(): Promise<void> {
+  link.drive("vehicle-2", order);
+  send("state", example("state-drives"));
+  await vi.waitFor(() => {
+    expect(reports).toHaveLength(1);
+  });
+  const closed = once(client, "close");
+  client.stream.destroy();
+  await closed;
+}
+
+test("a vehicle that drives is lost when the broker stays away", async () => {
+  await loseBroker();
+
+  timer.advance(LOST_MS / 2);
+  // The client tries to connect again and again.
+  client.emit("close");
+  timer.advance(LOST_MS / 2);
+
+  expect(problems).toEqual(["The connection to the broker is lost."]);
+});
+
+test("a vehicle that drives is not lost when the broker comes back", async () => {
+  await loseBroker();
+
+  await once(client, "connect");
+  await vi.waitFor(() => {
+    send("connection", example("connection-online"));
+    expect(received.at(-1)?.message).toMatchObject({ actions: [{ actionType: "stateRequest" }] });
+  });
+  send("state", example("state-drives"));
+  await vi.waitFor(() => {
+    expect(reports.length).toBeGreaterThan(1);
+  });
+  timer.advance(LOST_MS);
+
+  expect(problems).toEqual([]);
 });
 
 test("a state that is not valid gives a warning, and it is counted", async () => {

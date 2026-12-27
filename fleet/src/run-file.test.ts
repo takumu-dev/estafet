@@ -28,6 +28,9 @@ test("the docks, the vehicles and the planned times come from the run file", () 
   });
 });
 
+/** An object where a vehicle must be before it can drive into the first inspection dock. */
+const boxBeforeDock = '{ "name": "box", "corners": [[3.5, -1.4], [3.8, -1.4], [3.8, -1.2]] }';
+
 test.each([
   [exampleText, "fleet-7", "The run has no fleet manager fleet-7."],
   [
@@ -39,6 +42,11 @@ test.each([
     exampleText.replace('"name": "machining-dock-1", "approach_x"', '"name": "moon", "approach_x"'),
     "fleet-1",
     "The run has no place for the dock moon.",
+  ],
+  [
+    exampleText.replace('"obstacles": [', `"obstacles": [${boxBeforeDock},`),
+    "fleet-1",
+    "The vehicles have no way from the dock inspection-dock-1 to the dock machining-dock-1.",
   ],
   ["{", "fleet-1", "The run file is not JSON"],
   ['{"run": "a"}', "fleet-1", "places"],

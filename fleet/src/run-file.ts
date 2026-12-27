@@ -88,11 +88,19 @@ export function readSettings(text: string, name: string): RunSettings {
   }
   const allDocks = [...docks.values()];
   const objects = obstacles.map(({ corners }) => corners);
+  const roads = new Roads(objects, allDocks, fleet.vehicle_size);
+  for (const from of allDocks) {
+    const end = allDocks.find((to) => to.area !== from.area && roads.find(from, to) === undefined);
+    if (end !== undefined) {
+      const message = `The vehicles have no way from the dock ${from.name} to the dock ${end.name}.`;
+      return { kind: "not_valid", message };
+    }
+  }
   return {
     kind: "settings",
     run,
     fleet: {
-      roads: new Roads(objects, allDocks, fleet.vehicle_size),
+      roads,
       docks: allDocks,
       planned: { fixed: fleet.planned_trip.fixed, perMeter: fleet.planned_trip.per_meter },
       vehicles,
