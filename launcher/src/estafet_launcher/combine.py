@@ -135,9 +135,11 @@ def _parts(scenario: Scenario, factory: Factory, places: list[Place]) -> list[Pa
 
     free = [place for place in places if place.type != "machine"]
     parts = []
-    for type_name, count in sorted(scenario.parts.items()):
+    areas_for = {name: _areas_for(scenario.routes[name], factory) for name in scenario.parts}
+    # A part type with only one possible area comes first, so that no other type takes its places.
+    for type_name in sorted(scenario.parts, key=lambda name: (len(areas_for[name]), name)):
+        count, areas = scenario.parts[type_name], areas_for[type_name]
         kind, route = scenario.types[type_name], scenario.routes[type_name]
-        areas = _areas_for(route, factory)
         for number in range(1, count + 1):
             start = next(
                 (place for place in free if place.type == route.start and place.area in areas),

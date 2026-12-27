@@ -121,6 +121,34 @@ def test_the_parts_start_in_the_area_that_has_their_machines(root: Path) -> None
     assert [part.start for part in _run(root).parts] == ["rack-1", "rack-2", "rack-3"]
 
 
+def test_a_part_with_only_one_possible_area_gets_its_places_first(root: Path) -> None:
+    factory, scenario = root / "factories/standard.yaml", root / "scenarios/machining.yaml"
+    second = """    machines:
+      - name: cnc-2
+        type: cnc
+        vendor: Frasmark
+        model: M5
+        plugin: cnc-opcua
+        address: opc.tcp://cnc-2:4840
+        position: [3.3, 0.0]
+        turn: 90
+      - name: inspection-1"""
+    _change(factory, "    machines:\n      - name: inspection-1", second)
+    _change(
+        factory, "name: waiting, type: waiting, count: 6", "name: waiting, type: waiting, count: 1"
+    )
+    _change(
+        scenario, "cnc: { 1: 30, 2: 45, 3: 20 }", "{ cnc: { 1: 30, 3: 20 }, inspection: { 1: 20 } }"
+    )
+    _change(scenario, "programs:\n  {", "programs: {")
+    _change(scenario, "steps: [cnc/2]", "steps: [inspection/1]")
+
+    assert _launch(root, "machining") == 0
+
+    starts = {part.name: part.start for part in _run(root).parts}
+    assert starts == {"A1": "rack-1", "B1": "waiting-1", "C1": "rack-2"}
+
+
 def test_the_type_of_a_machine_selects_its_model(root: Path) -> None:
     assert _launch(root) == 0
 
@@ -147,7 +175,7 @@ def test_each_object_stands_where_the_factory_file_says(root: Path) -> None:
 def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(root: Path) -> None:
     factory = root / "factories/standard.yaml"
     _change(factory, "[4.7, 0.0]\n        turn: 270", "[4.6, 0.1]\n        turn: 280")
-    _change(factory, "count: 6, position: [4.0, 0.55]", "count: 3, position: [4.1, 0.6], turn: 90")
+    _change(factory, "count: 6, position: [4.0, 0.55]", "count: 3, position: [4.1, 0.5], turn: 90")
 
     assert _launch(root) == 0
 
@@ -156,8 +184,8 @@ def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(roo
         [4.6, 0.1, 0, 0, 0, math.radians(280)], abs=1e-4
     )
     # The row turned by 90 degrees, so its first place is now in front of the middle.
-    assert _pose(models["waiting"]) == pytest.approx([4.1, 0.6, 0, 0, 0, math.pi / 2], abs=1e-4)
-    assert _pose(models["B1"])[:2] == pytest.approx([4.1, 0.6 - 0.15])
+    assert _pose(models["waiting"]) == pytest.approx([4.1, 0.5, 0, 0, 0, math.pi / 2], abs=1e-4)
+    assert _pose(models["B1"])[:2] == pytest.approx([4.1, 0.5 - 0.15])
     machine = next(place for place in _run(root).places if place.name == "inspection-1")
     assert (machine.x, machine.y) == (4.6, 0.1)
 

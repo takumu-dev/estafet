@@ -8,6 +8,7 @@ from typing import Protocol
 from estafet_common import RunClock
 from estafet_common.arm_kinematics import (
     GRIP_HEIGHT,
+    PLACE_TOLERANCE,
     REST_JOINTS,
     TRAVEL_HEIGHT,
     HandPose,
@@ -34,8 +35,7 @@ _MIN_DURATION = 0.3
 _PEAK_TO_AVERAGE = 1.875
 # The part falls the last 3 mm, so that the arm does not push it into the surface.
 _RELEASE_HEIGHT = 0.058
-# How far a part can be from the center of its place, and from the correct point in the hand.
-_PLACE_TOLERANCE = 0.05
+# How far a part can be from the correct point in the hand.
 _HOLD_TOLERANCE = 0.03
 # How far the lower side of a part can be from the surface.
 _HEIGHT_TOLERANCE = 0.02
@@ -151,7 +151,7 @@ class Mover:
             return pose
         distance = math.dist((pose.x, pose.y), (place.x, place.y))
         height = pose.z - pose.height / 2 - place.z
-        if distance > _PLACE_TOLERANCE or abs(height) > _HEIGHT_TOLERANCE:
+        if distance > PLACE_TOLERANCE or abs(height) > _HEIGHT_TOLERANCE:
             return MoveFailure(f"The part {part} is not in the place {place.name}.")
         return pose
 

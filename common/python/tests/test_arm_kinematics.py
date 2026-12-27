@@ -62,6 +62,8 @@ def test_a_point_that_is_too_far_is_out_of_reach() -> None:
     ("x", "surface", "is_in_reach"),
     [
         (0.7, 0.45, True),
+        # The arm can reach the center of the place, but not a part at its far side.
+        (0.77, 0.45, False),
         # The arm can take the part, but not lift it above the other parts.
         (0.82, 0.45, False),
         # The arm can go above the place, but not down to the part.

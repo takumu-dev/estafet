@@ -28,7 +28,7 @@ def window_layout(run: RunFile) -> str:
     machines = [places[machine.name] for machine in run.machines if machine.area == area]
     side = 1 if sum(machine.x - arm.x for machine in machines) < 0 else -1
     turn = math.pi / 2 + side * 0.69
-    camera = f"{arm.x + side * 0.95:g} {arm.y - 1.35:g} 1.75 0 0.52 {turn:.2f}"
+    camera = f"{arm.x + side * 0.95:g} {arm.y - 1.35:g} 1.75 0 0.48 {turn:.2f}"
     return (
         _WINDOW + "<plugin filename='MinimalScene' name='3D View'><gz-gui><title>3D View</title>"
         "<property type='bool' key='showTitleBar'>false</property>"

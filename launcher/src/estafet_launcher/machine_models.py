@@ -38,8 +38,8 @@ class MachineModel:
 
     width: float
     depth: float
-    # Returns all shapes for a table with this height.
-    shapes: Callable[[float], str]
+    # Returns the table with this width, depth and height, and all shapes on it.
+    shapes: Callable[[float, float, float], str]
 
     @property
     def offset(self) -> float:
@@ -49,7 +49,7 @@ class MachineModel:
     def in_place(self, place: Place) -> str:
         """Return the machine at its position in the factory."""
         pose = f"{place.x:g} {place.y:g} 0 0 0 {place.turn - math.pi / 2:g}"
-        return fixed_model(place.name, pose, self.shapes(place.z))
+        return fixed_model(place.name, pose, self.shapes(self.width, self.depth, place.z))
 
 
 def _table(width: float, depth: float, height: float, color: str) -> str:
@@ -59,10 +59,10 @@ def _table(width: float, depth: float, height: float, color: str) -> str:
     return solid("table", box((width, depth, height)), color, pose, TABLE_FRICTION)
 
 
-def _inspection(height: float) -> str:
+def _inspection(width: float, depth: float, height: float) -> str:
     """Return a table with a camera above the place."""
     return (
-        _table(0.5, 0.55, height, _PURPLE)
+        _table(width, depth, height, _PURPLE)
         + visual("mark", box((0.09, 0.16, 0.002)), GRAY, f"0 0 {height:g} 0 0 0")
         + solid("column", box((0.12, 0.10, 0.90)), GRAY, f"0 0.28 {height + 0.45:g} 0 0 0")
         + solid("beam", box((0.08, 0.32, 0.06)), GRAY, f"0 0.12 {height + 0.87:g} 0 0 0")
@@ -71,7 +71,7 @@ def _inspection(height: float) -> str:
     )
 
 
-def _cnc(height: float) -> str:
+def _cnc(width: float, depth: float, height: float) -> str:
     """Return a milling machine: a cabin behind the place, and a spindle above it."""
     slots = "".join(
         visual(f"slot_{index}", box((0.36, 0.012, 0.004)), DARK, f"0 {y:g} {height:g} 0 0 0")
@@ -84,8 +84,13 @@ def _cnc(height: float) -> str:
         for side, x in (("left", -0.30), ("right", 0.30))
     )
     return (
-        _table(0.64, 0.70, height, _WHITE)
-        + visual("stripe", box((0.642, 0.702, 0.06)), _TEAL, f"0 0.15 {height - 0.08:g} 0 0 0")
+        _table(width, depth, height, _WHITE)
+        + visual(
+            "stripe",
+            box((width + 0.002, depth + 0.002, 0.06)),
+            _TEAL,
+            f"0 0.15 {height - 0.08:g} 0 0 0",
+        )
         + visual("mark", box((0.40, 0.26, 0.002)), GRAY, f"0 0 {height:g} 0 0 0")
         + slots
         + walls
