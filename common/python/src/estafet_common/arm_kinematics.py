@@ -20,6 +20,10 @@ TOOL_LENGTH = 0.20
 GRIP_HEIGHT = 0.055
 # A part in the hand must go over the parts in the other places.
 TRAVEL_HEIGHT = 0.25
+# The yaw joint can turn a little more than half a turn. Directly behind the arm, a small change of
+# the position would otherwise change the angle from half a turn to the opposite, and the arm would
+# go around its other side.
+_MORE_THAN_HALF_A_TURN = 0.1
 
 
 type Joints = tuple[float, float, float, float, float]
@@ -64,6 +68,8 @@ def joints_for(pose: HandPose) -> Joints | OutOfReach:
     )
     wrist = math.pi - shoulder - elbow
     yaw = math.atan2(pose.y, pose.x)
+    if yaw < _MORE_THAN_HALF_A_TURN - math.pi:
+        yaw += 2 * math.pi
     # The hand points down, so the roll joint turns it in the opposite direction.
     roll = math.remainder(yaw - pose.turn, math.pi)
     return (yaw, shoulder, elbow, wrist, roll)

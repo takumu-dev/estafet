@@ -12,6 +12,10 @@ constexpr double upper_arm_length = 0.45;
 constexpr double forearm_length = 0.40;
 // From the wrist joint to the point between the fingers that holds a part.
 constexpr double tool_length = 0.20;
+// The yaw joint can turn a little more than half a turn. Directly behind the arm, a small change of
+// the position would otherwise change the angle from half a turn to the opposite, and the arm would
+// go around its other side.
+constexpr double more_than_half_a_turn = 0.1;
 
 } // namespace
 
@@ -31,7 +35,10 @@ std::expected<Joints, OutOfReach> joints_for(const HandPose& pose) {
                             std::atan2(forearm_length * std::sin(elbow),
                                        upper_arm_length + (forearm_length * std::cos(elbow)));
     const double wrist = std::numbers::pi - shoulder - elbow;
-    const double yaw = std::atan2(pose.y, pose.x);
+    const double direction = std::atan2(pose.y, pose.x);
+    const double yaw = direction < more_than_half_a_turn - std::numbers::pi
+                           ? direction + (2 * std::numbers::pi)
+                           : direction;
     // The hand points down, so the roll joint turns it in the opposite direction.
     const double roll = std::remainder(yaw - pose.turn, std::numbers::pi);
     return Joints{yaw, shoulder, elbow, wrist, roll};
