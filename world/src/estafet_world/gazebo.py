@@ -2,6 +2,7 @@
 
 import asyncio
 import functools
+import itertools
 import math
 import time
 from typing import cast
@@ -29,6 +30,10 @@ _LIGHT_COLORS = {
     LightColor.YELLOW: (1.00, 0.75, 0.05),
     LightColor.RED: (0.95, 0.10, 0.08),
 }
+# Gazebo sends the color of a light to its window only when it changes, and the window sometimes
+# misses it. The devices repeat their state every 2 seconds. With this small difference, nobody sees
+# that each repeat has a new color, but the window gets it.
+_LIGHT_SHADES = (0.0, 0.01)
 
 
 class Gazebo:
@@ -71,6 +76,9 @@ class Gazebo:
             (machine.name, part.name): self._node.advertise(f"/{machine.name}/{part.name}", Double)
             for machine in run.machines
             for part in MACHINE_MOVEMENTS.get(machine.type, ())
+        }
+        self._light_shades = {
+            machine.name: itertools.cycle(_LIGHT_SHADES) for machine in run.machines
         }
         self._light_publisher = self._node.advertise("/world/estafet/material_color", MaterialColor)
         self._node.subscribe(Clock, "/world/estafet/clock", self._on_clock)
@@ -132,9 +140,10 @@ class Gazebo:
         """Set the color of the signal light of a machine."""
         command = MaterialColor()
         command.entity.name = f"{machine}::body::light_visual"
+        shade = next(self._light_shades[machine])
         # The light also shines in the shadow of the machine.
         for value in (command.ambient, command.diffuse, command.emissive):
-            value.r, value.g, value.b = _LIGHT_COLORS[color]
+            value.r, value.g, value.b = (part + shade for part in _LIGHT_COLORS[color])
             value.a = 1.0
         self._light_publisher.publish(command)
 
