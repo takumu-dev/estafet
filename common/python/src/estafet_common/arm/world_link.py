@@ -4,10 +4,10 @@ from typing import cast
 
 import grpc
 from estafet_api import world_pb2, world_pb2_grpc
-from estafet_common.arm_kinematics import Joints
 
-from estafet_arm_grpc.mover import PartPose
-from estafet_arm_grpc.orders import MoveFailure
+from estafet_common.arm.mover import PartPose
+from estafet_common.arm.orders import FailureKind, MoveFailure
+from estafet_common.arm_kinematics import Joints
 
 # The longest time for an answer of the world program, in seconds of real time. A movement gets more
 # time, because the 3D world can be slower than real time.
@@ -85,4 +85,9 @@ class GrpcWorldLink:
 
 
 def _problem(error: grpc.aio.AioRpcError) -> MoveFailure:
-    return MoveFailure(f"The world program did not do a request: {error.details()}")
+    # The world program does not know a part of a different run.
+    is_unknown = error.code() is grpc.StatusCode.NOT_FOUND
+    return MoveFailure(
+        FailureKind.NO_PART if is_unknown else FailureKind.FAULT,
+        f"The world program did not do a request: {error.details()}",
+    )

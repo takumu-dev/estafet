@@ -1,6 +1,6 @@
 # The root of the Python workspace. Each Python program is a member and has its own pyproject.toml.
 [tool.uv.workspace]
-members = ["arm-grpc", "cnc-opcua", "common/python", "common/python-api", "launcher", "vehicle", "world"]
+members = ["arm-grpc", "arm-text", "cnc-opcua", "common/python", "common/python-api", "launcher", "vehicle", "world"]
 
 # The format and lint tools have the same version on each computer and in the automatic checks.
 [dependency-groups]
@@ -9,6 +9,7 @@ cpp = ["clang-format==23.1.8", "clang-tidy==23.1.8"]
 dev = [
   "estafet-api",
   "estafet-arm-grpc",
+  "estafet-arm-text",
   "estafet-cnc-opcua",
   "estafet-common",
   "estafet-launcher",
@@ -27,6 +28,7 @@ dev = [
 [tool.uv.sources]
 estafet-api = { workspace = true }
 estafet-arm-grpc = { workspace = true }
+estafet-arm-text = { workspace = true }
 estafet-cnc-opcua = { workspace = true }
 estafet-common = { workspace = true }
 estafet-launcher = { workspace = true }
@@ -61,7 +63,7 @@ ignore = [
 "**/service.py" = ["N802"]
 "**/test_clock_link.py" = ["N802"]
 "**/test_part_place.py" = ["N802"]
-"**/test_world_link.py" = ["N802"]
+"**/test_*world_link.py" = ["N802"]
 
 "**/hatch_build.py" = ["INP001"] # Hatch runs this file, and it is in no package.
 

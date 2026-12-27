@@ -5,12 +5,20 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
 import pytest
-from estafet_arm_grpc.orders import MoveFailure, MoveOrder, MoveReport, Orders, State
-from estafet_arm_grpc.planned_mover import PlannedMover
 from estafet_common import RunClock
+from estafet_common.arm.orders import (
+    FailureKind,
+    MoveFailure,
+    MoveOrder,
+    MoveReport,
+    Orders,
+    State,
+)
+from estafet_common.arm.planned_mover import PlannedMover
 from estafet_common.clock_link import OrderReports
 
 PLANNED = 17.0
+AWAY = MoveFailure(FailureKind.FAULT, "The world is away.")
 
 
 @dataclass
@@ -21,11 +29,11 @@ class FakePlaces:
     away: bool = False
 
     async def part_in(self, place: str) -> str | MoveFailure:
-        return MoveFailure("The world is away.") if self.away else self.parts.get(place, "")
+        return AWAY if self.away else self.parts.get(place, "")
 
     async def put_part(self, part: str, place: str) -> MoveFailure | None:
         if self.away:
-            return MoveFailure("The world is away.")
+            return AWAY
         self.parts = {name: other for name, other in self.parts.items() if other != part}
         self.parts[place] = part
         return None
@@ -91,7 +99,9 @@ async def test_a_part_that_is_not_there_is_a_failure(clock: RunClock, orders: Or
 
     last = orders.report(1)
     assert last is not None
-    assert last.failure == "The part B2 is not in the place waiting-1."
+    assert last.failure == MoveFailure(
+        FailureKind.NO_PART, "The part B2 is not in the place waiting-1."
+    )
 
 
 async def test_a_world_without_an_answer_is_a_failure(
@@ -105,7 +115,7 @@ async def test_a_world_without_an_answer_is_a_failure(
 
     last = orders.report(1)
     assert last is not None
-    assert (last.state, last.failure) == (State.FAILED, "The world is away.")
+    assert (last.state, last.failure) == (State.FAILED, AWAY)
 
 
 async def test_the_clock_gets_the_number_of_reports_of_the_last_order(

@@ -1,16 +1,23 @@
 import math
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
 import pytest
-from estafet_arm_grpc.mover import Mover
-from estafet_arm_grpc.orders import MoveFailure, MoveOrder, Phase
+from estafet_common.arm.mover import Mover
+from estafet_common.arm.orders import FailureKind, MoveFailure, MoveOrder, Phase
+from estafet_common.arm.testing import FakeHardware, make_clock, make_mover
 from estafet_common.arm_kinematics import REST_JOINTS
 
-if TYPE_CHECKING:
-    from conftest import FakeHardware
-
 ORDER = MoveOrder(1, "B1", "waiting-1", "inspection-1")
+
+
+@pytest.fixture
+def hardware() -> FakeHardware:
+    return FakeHardware(make_clock())
+
+
+@pytest.fixture
+def mover(hardware: FakeHardware) -> Mover:
+    return make_mover(hardware)
 
 
 async def _move(mover: Mover, order: MoveOrder = ORDER) -> tuple[MoveFailure | None, list[object]]:
@@ -63,7 +70,9 @@ async def test_the_order_fails_after_three_picks_that_miss(
 
     failure, _ = await _move(mover)
 
-    assert failure == MoveFailure("The arm did not get the part B1 with 3 picks.")
+    assert failure == MoveFailure(
+        FailureKind.PICK_MISSED, "The arm did not get the part B1 with 3 picks."
+    )
     assert hardware.closes == 3
     assert hardware.joints == REST_JOINTS
 
@@ -75,7 +84,7 @@ async def test_the_order_fails_when_the_part_falls_on_the_way(
 
     failure, _ = await _move(mover)
 
-    assert failure == MoveFailure("The arm lost the part B1.")
+    assert failure == MoveFailure(FailureKind.PART_LOST, "The arm lost the part B1.")
     assert hardware.joints == REST_JOINTS
 
 
@@ -86,27 +95,37 @@ async def test_the_order_fails_when_the_part_stays_in_the_hand(
 
     failure, _ = await _move(mover)
 
-    assert failure == MoveFailure("The part B1 is not in the place inspection-1.")
+    assert failure == MoveFailure(
+        FailureKind.NOT_IN_PLACE, "The part B1 is not in the place inspection-1."
+    )
 
 
 @pytest.mark.parametrize(
-    ("order", "reason"),
+    ("order", "kind", "reason"),
     [
         (
             MoveOrder(1, "B1", "waiting-2", "inspection-1"),
+            FailureKind.NO_PART,
             "The part B1 is not in the place waiting-2.",
         ),
         (
             MoveOrder(1, "B1", "waiting-1", "far-away"),
+            FailureKind.OUT_OF_REACH,
             "The point (9.00, 0.00) is out of the reach of arm-2.",
         ),
-        (MoveOrder(1, "X9", "waiting-1", "inspection-1"), "The run has no part X9."),
+        (
+            MoveOrder(1, "X9", "waiting-1", "inspection-1"),
+            FailureKind.NO_PART,
+            "The run has no part X9.",
+        ),
     ],
 )
-async def test_the_order_fails_with_the_reason(mover: Mover, order: MoveOrder, reason: str) -> None:
+async def test_the_order_fails_with_the_reason(
+    mover: Mover, order: MoveOrder, kind: FailureKind, reason: str
+) -> None:
     failure, _ = await _move(mover, order)
 
-    assert failure == MoveFailure(reason)
+    assert failure == MoveFailure(kind, reason)
 
 
 async def test_the_order_fails_when_the_world_program_is_away(
@@ -116,4 +135,4 @@ async def test_the_order_fails_when_the_world_program_is_away(
 
     failure, _ = await _move(mover)
 
-    assert failure == MoveFailure("The world program is away.")
+    assert failure == MoveFailure(FailureKind.FAULT, "The world program is away.")
