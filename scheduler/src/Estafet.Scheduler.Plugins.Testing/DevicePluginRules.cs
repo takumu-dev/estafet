@@ -5,15 +5,15 @@ namespace Estafet.Scheduler.Plugins.Testing;
 
 /// <summary>
 /// The standard tests for all plugins. A test class of a plugin gets them when it inherits from
-/// <see cref="ArmPluginRules{TPlugin}"/> or <see cref="MachinePluginRules{TPlugin}"/>. The plugin
-/// needs more tests for the words of its own API.
+/// <see cref="ArmPluginRules{TPlugin}"/>, <see cref="MachinePluginRules{TPlugin}"/> or
+/// <see cref="FleetManagerPluginRules{TPlugin}"/>. The plugin needs more tests for the words of its
+/// own API.
 /// </summary>
 /// <typeparam name="TDevice">What the plugin connects to.</typeparam>
 public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
     where TDevice : IDevice
 {
     private const int _order = 7;
-    private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan _connectionLimit = TimeSpan.FromSeconds(30);
     private readonly FakeTimeProvider _realTime = new();
     private readonly JumpingClock _clock = new();
@@ -24,11 +24,15 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
     private protected DevicePluginRules(IDevicePlugin plugin) => _plugin = plugin;
 
-    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+    private protected static CancellationToken Cancellation =>
+        TestContext.Current.CancellationToken;
 
-    private TestDevice Program => _program ?? throw new InvalidOperationException("Not started.");
+    private protected TestDevice Program => _program ?? throw new InvalidOperationException("Not started.");
 
-    private TDevice Device => _device ?? throw new InvalidOperationException("Not connected.");
+    private protected TDevice Device => _device ?? throw new InvalidOperationException("Not connected.");
+
+    /// <summary>How much real time a step of a test can need.</summary>
+    private protected static TimeSpan Patience { get; } = TimeSpan.FromSeconds(10);
 
     /// <summary>Starts a device program and connects the plugin to it.</summary>
     public async ValueTask InitializeAsync()
@@ -96,7 +100,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
         Program.Reconnect();
 
         await LetTimePassAsync(ready, seconds: 100);
-        await ready.WaitAsync(_patience, Cancellation);
+        await ready.WaitAsync(Patience, Cancellation);
     }
 
     /// <summary>The scheduler needs each state, and exactly one last state.</summary>
@@ -107,7 +111,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
         Program.Show(OrderState.Done);
 
-        OrderReport last = await order.WaitAsync(_patience, Cancellation);
+        OrderReport last = await order.WaitAsync(Patience, Cancellation);
         Assert.Equal(OrderState.Done, last.State);
         AssertOneLastReport(last);
     }
@@ -120,7 +124,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
         Program.Show(OrderState.Done);
 
-        _ = await order.WaitAsync(_patience, Cancellation);
+        _ = await order.WaitAsync(Patience, Cancellation);
         Assert.Equal(0, _clock.Holds);
     }
 
@@ -132,7 +136,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
         Program.Show(OrderState.Failed);
 
-        OrderReport last = await order.WaitAsync(_patience, Cancellation);
+        OrderReport last = await order.WaitAsync(Patience, Cancellation);
         AssertFailed(last);
         AssertOneLastReport(last);
     }
@@ -143,7 +147,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
     {
         Program.RefuseOrders();
 
-        AssertFailed(await SendAsync(Cancellation).WaitAsync(_patience, Cancellation));
+        AssertFailed(await SendAsync(Cancellation).WaitAsync(Patience, Cancellation));
 
         Assert.Equal([_order], Program.OrderNumbers);
     }
@@ -161,7 +165,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
         Program.Reconnect();
 
         await LetTimePassAsync(order, seconds: 100);
-        OrderReport last = await order.WaitAsync(_patience, Cancellation);
+        OrderReport last = await order.WaitAsync(Patience, Cancellation);
         Assert.Equal(OrderState.Done, last.State);
         AssertOneLastReport(last);
         Assert.All(Program.OrderNumbers, number => Assert.Equal(_order, number));
@@ -177,7 +181,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
         Program.Disconnect();
 
         await LetTimePassAsync(order, seconds: 500);
-        AssertFailed(await order.WaitAsync(_patience, Cancellation));
+        AssertFailed(await order.WaitAsync(Patience, Cancellation));
         // A plugin needs some more time to see the problem, and between two tries.
         Assert.InRange(
             _realTime.GetUtcNow() - start, _connectionLimit, 2 * _connectionLimit);
@@ -193,7 +197,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
         await abort.CancelAsync();
 
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => order.WaitAsync(_patience, Cancellation));
+            () => order.WaitAsync(Patience, Cancellation));
     }
 
     /// <summary>Starts a program that speaks the API of the device. Each test gets a new one.
@@ -232,7 +236,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
         {
             Assert.False(order.IsCompleted, "The order ended before it was running.");
             Assert.True(
-                TimeProvider.System.GetElapsedTime(start) < _patience,
+                TimeProvider.System.GetElapsedTime(start) < Patience,
                 "The plugin did not report that the order runs.");
             await Task.Delay(1, Cancellation);
         }
@@ -313,4 +317,75 @@ public abstract class MachinePluginRules<TPlugin>() : DevicePluginRules<IMachine
         Action<OrderReport> onReport,
         CancellationToken cancellationToken) =>
         device.ProcessAsync(new ProcessOrder(order, "B1", 1), onReport, cancellationToken);
+}
+
+/// <summary>The standard tests for the plugin of a fleet manager. The tests that are the same for all
+/// devices use the first step of a transport.</summary>
+/// <typeparam name="TPlugin">The plugin.</typeparam>
+public abstract class FleetManagerPluginRules<TPlugin>()
+    : DevicePluginRules<IFleetManager>(new TPlugin())
+    where TPlugin : IFleetManagerPlugin, new()
+{
+    private static readonly TransportOrder _transport = new(7, "B1", "machining", "inspection");
+    private readonly TPlugin _plugin = new();
+
+    /// <summary>The arm needs the place of the vehicle, and people want to know which one it is.
+    /// </summary>
+    [Fact]
+    public async Task A_transport_has_three_steps_and_the_vehicle_waits_at_a_place_after_two_of_them()
+    {
+        Program.Show(OrderState.Done);
+
+        OrderReport start = await EndOf(Device.BringVehicleAsync);
+        OrderReport end = await EndOf(Device.DriveAsync);
+        _ = await EndOf(Device.ReleaseVehicleAsync);
+
+        Assert.All([start.Vehicle, start.Place, end.Vehicle, end.Place], Assert.NotNull);
+        Assert.Equal(start.Vehicle, end.Vehicle);
+        Assert.NotEqual(start.Place, end.Place);
+        Assert.All(Program.OrderNumbers, number => Assert.Equal(_transport.Number, number));
+    }
+
+    /// <summary>People see on the web page when the part arrives.</summary>
+    [Fact]
+    public async Task A_vehicle_that_drives_has_an_expected_arrival()
+    {
+        Program.Show(OrderState.Running);
+        TaskCompletionSource<OrderReport> running = new();
+        using CancellationTokenSource abort = new();
+
+        Task<OrderReport> order = Device.BringVehicleAsync(
+            _transport,
+            report =>
+            {
+                if (report.State is OrderState.Running)
+                {
+                    _ = running.TrySetResult(report);
+                }
+            },
+            abort.Token);
+
+        Assert.NotNull((await running.Task.WaitAsync(Patience, Cancellation)).ExpectedEnd);
+        await abort.CancelAsync();
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => order);
+    }
+
+    private protected override Checked<IFleetManager> Connect(
+        DeviceEntry device, PluginServices services) => _plugin.Connect(device, services);
+
+    private protected override Task<OrderReport> SendAsync(
+        IFleetManager device,
+        int order,
+        Action<OrderReport> onReport,
+        CancellationToken cancellationToken) =>
+        device.BringVehicleAsync(_transport with { Number = order }, onReport, cancellationToken);
+
+    private static async Task<OrderReport> EndOf(
+        Func<TransportOrder, Action<OrderReport>, CancellationToken, Task<OrderReport>> step)
+    {
+        OrderReport last =
+            await step(_transport, _ => { }, Cancellation).WaitAsync(Patience, Cancellation);
+        Assert.Equal(OrderState.Done, last.State);
+        return last;
+    }
 }

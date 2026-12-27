@@ -963,7 +963,21 @@
           "OPCFoundation.NetStandard.Opc.Ua.ISA95": "[2.0.4, )"
         }
       },
+      "estafet.scheduler.plugins.fleet": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.RestConnections": "[0.0.0, )"
+        }
+      },
       "estafet.scheduler.plugins.inspection": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.RestConnections": "[0.0.0, )"
+        }
+      },
+      "estafet.scheduler.restconnections": {
         "type": "Project",
         "dependencies": {
           "Estafet.Scheduler.Plugins": "[0.0.0, )"

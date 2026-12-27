@@ -1,3 +1,5 @@
+using Estafet.Scheduler.RestConnections;
+
 namespace Estafet.Scheduler.Plugins.Inspection;
 
 /// <summary>
@@ -6,8 +8,6 @@ namespace Estafet.Scheduler.Plugins.Inspection;
 /// </summary>
 public sealed class InspectionPlugin : IMachinePlugin
 {
-    private static readonly TimeSpan _requestLimit = TimeSpan.FromSeconds(5);
-
     /// <inheritdoc/>
     public string Name => "inspection";
 
@@ -23,7 +23,7 @@ public sealed class InspectionPlugin : IMachinePlugin
 #pragma warning disable CA2000 // The scheduler gets the machine, and disposes it.
                     ? new Checked<IMachine>.Valid(new RestInspectionMachine(
                         device.Name,
-                        new HttpClient { BaseAddress = address, Timeout = _requestLimit },
+                        RestConnection.Open(address),
                         new ConnectionKeeper(services.RealTime),
                         services.Clock,
                         settings.AskInterval))

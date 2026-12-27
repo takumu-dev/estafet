@@ -122,7 +122,8 @@
       "estafet.scheduler.plugins.inspection": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )"
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.RestConnections": "[0.0.0, )"
         }
       },
       "estafet.scheduler.plugins.testing": {
@@ -132,6 +133,12 @@
           "Microsoft.Extensions.TimeProvider.Testing": "[10.11.1, )",
           "xunit.v3.assert": "[4.0.4, )",
           "xunit.v3.extensibility.core": "[4.0.4, )"
+        }
+      },
+      "estafet.scheduler.restconnections": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )"
         }
       },
       "Microsoft.Extensions.TimeProvider.Testing": {

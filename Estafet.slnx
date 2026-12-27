@@ -12,8 +12,10 @@
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.ArmGrpc/Estafet.Scheduler.Plugins.ArmGrpc.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.ArmRos2/Estafet.Scheduler.Plugins.ArmRos2.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.CncOpcUa/Estafet.Scheduler.Plugins.CncOpcUa.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Fleet/Estafet.Scheduler.Plugins.Fleet.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Inspection/Estafet.Scheduler.Plugins.Inspection.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.RestConnections/Estafet.Scheduler.RestConnections.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Tests/Estafet.Scheduler.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Clocks.Simulated.Tests/Estafet.Scheduler.Clocks.Simulated.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Core.Tests/Estafet.Scheduler.Core.Tests.csproj" />
@@ -21,6 +23,7 @@
     <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.ArmGrpc.Tests/Estafet.Scheduler.Plugins.ArmGrpc.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.ArmRos2.Tests/Estafet.Scheduler.Plugins.ArmRos2.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.CncOpcUa.Tests/Estafet.Scheduler.Plugins.CncOpcUa.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Fleet.Tests/Estafet.Scheduler.Plugins.Fleet.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Inspection.Tests/Estafet.Scheduler.Plugins.Inspection.Tests.csproj" />
   </Folder>
 </Solution>

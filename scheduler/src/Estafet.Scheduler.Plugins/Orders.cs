@@ -13,6 +13,16 @@ public sealed record MoveOrder(int Number, string Part, string From, string To);
 /// <param name="Program">The number of the process program.</param>
 public sealed record ProcessOrder(int Number, string Part, int Program);
 
+/// <summary>
+/// Take a part from one area to a different one. A transport has three steps with the same number: a
+/// vehicle comes, it drives with the part, and it is free again.
+/// </summary>
+/// <param name="Number">A positive number that is unique, also in later runs.</param>
+/// <param name="Part">The name of the part.</param>
+/// <param name="StartArea">The area where the part is.</param>
+/// <param name="EndArea">The area where the part must go.</param>
+public sealed record TransportOrder(int Number, string Part, string StartArea, string EndArea);
+
 /// <summary>The states of an order. Each plugin translates the words of its API into these.</summary>
 public enum OrderState
 {
@@ -51,13 +61,21 @@ public enum PartResult
 /// <param name="Detail">What the device does now, in its own words.</param>
 /// <param name="Failure">Why the order failed.</param>
 /// <param name="Result">What an inspection found.</param>
+/// <param name="ExpectedEnd">When the device expects the end of the order. This time can change.
+/// </param>
+/// <param name="Vehicle">The name of the vehicle that does a transport.</param>
+/// <param name="Place">The place where the vehicle is, or where it goes now. An arm can take a part
+/// from this place, or put it there, when the vehicle waits.</param>
 public sealed record OrderReport(
     OrderState State,
     TimeSpan? AcceptedAt = null,
     TimeSpan? EndedAt = null,
     string? Detail = null,
     string? Failure = null,
-    PartResult? Result = null)
+    PartResult? Result = null,
+    TimeSpan? ExpectedEnd = null,
+    string? Vehicle = null,
+    string? Place = null)
 {
     /// <summary>The order has no more states after this one.</summary>
     public bool IsFinal => State is OrderState.Done or OrderState.Failed;

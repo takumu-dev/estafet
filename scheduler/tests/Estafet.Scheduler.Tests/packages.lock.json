@@ -1099,6 +1099,7 @@
           "Estafet.Scheduler.Plugins.ArmGrpc": "[0.0.0, )",
           "Estafet.Scheduler.Plugins.ArmRos2": "[0.0.0, )",
           "Estafet.Scheduler.Plugins.CncOpcUa": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.Fleet": "[0.0.0, )",
           "Estafet.Scheduler.Plugins.Inspection": "[0.0.0, )"
         }
       },
@@ -1152,10 +1153,18 @@
           "OPCFoundation.NetStandard.Opc.Ua.ISA95": "[2.0.4, )"
         }
       },
+      "estafet.scheduler.plugins.fleet": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.RestConnections": "[0.0.0, )"
+        }
+      },
       "estafet.scheduler.plugins.inspection": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )"
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.RestConnections": "[0.0.0, )"
         }
       },
       "estafet.scheduler.plugins.testing": {
@@ -1165,6 +1174,12 @@
           "Microsoft.Extensions.TimeProvider.Testing": "[10.11.1, )",
           "xunit.v3.assert": "[4.0.4, )",
           "xunit.v3.extensibility.core": "[4.0.4, )"
+        }
+      },
+      "estafet.scheduler.restconnections": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )"
         }
       },
       "Google.Protobuf": {

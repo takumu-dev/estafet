@@ -71,10 +71,15 @@ public sealed class BuiltInPluginsTests
                 reference => reference.Name == _interface.Name).Version));
 
     [Fact]
-    public void A_plugin_uses_only_the_interface_and_the_common_rules_for_grpc() =>
+    public void A_plugin_uses_only_the_interface_and_the_common_rules_for_connections() =>
         Assert.All(BuiltInPlugins.All, plugin => Assert.Empty(
             plugin.GetType().Assembly.GetReferencedAssemblies()
                 .Select(reference => reference.Name)
                 .Where(name => name?.StartsWith("Estafet.Scheduler", StringComparison.Ordinal) == true)
-                .Except([_interface.Name, "Estafet.Scheduler.GrpcConnections"])));
+                .Except(
+                [
+                    _interface.Name,
+                    "Estafet.Scheduler.GrpcConnections",
+                    "Estafet.Scheduler.RestConnections",
+                ])));
 }
