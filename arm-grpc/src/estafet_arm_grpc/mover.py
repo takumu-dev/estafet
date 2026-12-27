@@ -14,6 +14,7 @@ from estafet_common.arm_kinematics import (
     HandPose,
     Joints,
     OutOfReach,
+    Side,
     hand_pose,
     joints_for,
 )
@@ -78,10 +79,12 @@ class Mover:
         self._clock = clock
         self._target = REST_JOINTS
         self._hand = hand_pose(REST_JOINTS)
+        self._side = Side.LEFT
 
     async def move(self, order: MoveOrder, progress: Progress) -> MoveFailure | None:
         """Do one order. The places in the order must exist."""
         origin, target = self._places[order.origin], self._places[order.target]
+        self._side = self._side_of(origin, target)
         picks = await self._pick(order.part, origin, progress)
         failure = (
             picks
@@ -93,6 +96,15 @@ class Mover:
             await self._open()
         way_back = await self._go(REST_JOINTS, _TRAVEL_SPEED)
         return failure or way_back
+
+    def _side_of(self, origin: Place, target: Place) -> Side:
+        """Return the side of the arm where the two places are.
+
+        For a place behind the arm, the arm turns to this side, and then it does not go around its
+        front with the part.
+        """
+        sideways = (origin.y - self._arm.y) + (target.y - self._arm.y)
+        return Side.RIGHT if sideways < 0 else Side.LEFT
 
     async def _pick(self, part: str, origin: Place, progress: Progress) -> int | MoveFailure:
         """Try to take a part. Return how many picks were necessary."""
@@ -179,7 +191,8 @@ class Mover:
 
     async def _go_to(self, point: PartPose | Place, z: float, speed: float) -> MoveFailure | None:
         """Put the hand at a point. The fingers close across the long side of the part."""
-        joints = joints_for(HandPose(point.x - self._arm.x, point.y - self._arm.y, z, point.turn))
+        pose = HandPose(point.x - self._arm.x, point.y - self._arm.y, z, point.turn)
+        joints = joints_for(pose, self._side)
         if isinstance(joints, OutOfReach):
             return MoveFailure(
                 f"The point ({point.x:.2f}, {point.y:.2f}) is out of the reach of {self._arm.name}."

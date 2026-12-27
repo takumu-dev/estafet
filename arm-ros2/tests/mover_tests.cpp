@@ -58,6 +58,18 @@ TEST_CASE("the part goes to the target, and the arm goes back to its rest positi
               {Phase::pick, 1}, {Phase::carry, 1}, {Phase::place, 1}, {Phase::go_back, 1}});
 }
 
+TEST_CASE("the arm does not go around its front from a place behind it") {
+    const std::string dock = GENERATE("dock-1", "dock-2");
+    Arm arm;
+    arm.hardware.part_pose.x = -0.7;
+    arm.hardware.part_pose.y = 4.0;
+
+    CHECK(arm.move({.number = 1, .part = "B1", .origin = "cnc-1", .target = dock}));
+
+    // With the long way, dock-2 needs more than 18 seconds and dock-1 more than 21 seconds.
+    CHECK(arm.clock.now() < 17.0);
+}
+
 TEST_CASE("the arm tries again when a pick misses") {
     Arm arm;
     arm.hardware.misses = 2;

@@ -56,8 +56,8 @@ double lower_side(const PartPose& part) { return part.z - (part.height / 2); }
 /// The steps of one order. Each step after a failure gives the same failure back.
 class Mover::Movement {
   public:
-    Movement(Mover& mover, ClockHold& hold, std::stop_token stop)
-        : mover_{&mover}, hold_{&hold}, stop_{std::move(stop)} {}
+    Movement(Mover& mover, Side side, ClockHold& hold, std::stop_token stop)
+        : mover_{&mover}, side_{side}, hold_{&hold}, stop_{std::move(stop)} {}
 
     /// Tries to take a part. Returns how many picks were necessary.
     [[nodiscard]] Result<int> pick(const std::string& part, const std::string& origin,
@@ -156,12 +156,14 @@ class Mover::Movement {
 
     /// Puts the hand at a point. The fingers close across the long side of the part.
     [[nodiscard]] Result<void> go_to(const Target& target, double z, double speed) {
-        const auto joints = joints_for({
-            .x = target.x - mover_->arm_.x,
-            .y = target.y - mover_->arm_.y,
-            .z = z,
-            .turn = target.turn,
-        });
+        const auto joints = joints_for(
+            {
+                .x = target.x - mover_->arm_.x,
+                .y = target.y - mover_->arm_.y,
+                .z = z,
+                .turn = target.turn,
+            },
+            side_);
         if (!joints) {
             return std::unexpected{Failure{
                 std::format("The point ({:.2f}, {:.2f}) is out of the reach of {}.", target.x,
@@ -181,6 +183,7 @@ class Mover::Movement {
     }
 
     Mover* mover_;
+    Side side_;
     ClockHold* hold_;
     std::stop_token stop_;
 };
@@ -188,9 +191,15 @@ class Mover::Movement {
 Mover::Mover(ArmBase arm, Places places, WorldLink& link)
     : arm_{std::move(arm)}, places_{std::move(places)}, link_{&link}, target_{rest_joints()} {}
 
+Side Mover::side_of(const MoveOrder& order) const {
+    const double origin = places_.at(order.origin).y - arm_.y;
+    const double target = places_.at(order.target).y - arm_.y;
+    return origin + target < 0.0 ? Side::right : Side::left;
+}
+
 Result<void> Mover::move(const MoveOrder& order, const Orders::Progress& progress, ClockHold& hold,
                          const std::stop_token& stop) {
-    Movement movement{*this, hold, stop};
+    Movement movement{*this, side_of(order), hold, stop};
     const Result<void> result =
         movement.pick(order.part, order.origin, progress).and_then([&](int picks) {
             return movement.put(order.part, order.target,

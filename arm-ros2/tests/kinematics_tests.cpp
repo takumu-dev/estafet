@@ -2,6 +2,7 @@
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <nlohmann/json.hpp>
@@ -31,6 +32,19 @@ TEST_CASE("the joints are the same as in the examples of the world program") {
                        WithinAbs(example.at("joints").at(joint).get<double>(), 1e-6));
         }
     }
+}
+
+TEST_CASE("the arm turns to the given side for a point behind it") {
+    const HandPose behind{.x = -0.7, .y = GENERATE(-0.01, 0.0, 0.01), .z = 0.6, .turn = 0.0};
+
+    CHECK_THAT(joints_for(behind, Side::left).value().front(), WithinAbs(std::numbers::pi, 0.02));
+    CHECK_THAT(joints_for(behind, Side::right).value().front(), WithinAbs(-std::numbers::pi, 0.02));
+}
+
+TEST_CASE("the side has no effect for other points") {
+    const HandPose dock{.x = -0.35, .y = -0.65, .z = 0.6, .turn = 0.0};
+
+    CHECK(joints_for(dock, Side::left) == joints_for(dock, Side::right));
 }
 
 TEST_CASE("the hand is where the joints put it") {

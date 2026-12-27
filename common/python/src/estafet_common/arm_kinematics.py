@@ -7,6 +7,7 @@ under the arm.
 
 import math
 from dataclasses import dataclass
+from enum import Enum
 
 JOINT_NAMES = ("yaw", "shoulder", "elbow", "wrist", "roll")
 
@@ -41,6 +42,13 @@ class HandPose:
     turn: float
 
 
+class Side(Enum):
+    """The side to which the yaw joint turns for a point directly behind the arm."""
+
+    LEFT = "left"
+    RIGHT = "right"
+
+
 @dataclass(frozen=True, slots=True)
 class OutOfReach:
     """The arm cannot put its hand at this point."""
@@ -50,7 +58,7 @@ class OutOfReach:
     z: float
 
 
-def joints_for(pose: HandPose) -> Joints | OutOfReach:
+def joints_for(pose: HandPose, side: Side = Side.LEFT) -> Joints | OutOfReach:
     """Return the joint positions that put the hand at a pose, with the elbow up.
 
     The hand is the same after half a turn, so the roll joint uses the smaller angle.
@@ -69,12 +77,20 @@ def joints_for(pose: HandPose) -> Joints | OutOfReach:
         UPPER_ARM_LENGTH + FOREARM_LENGTH * math.cos(elbow),
     )
     wrist = math.pi - shoulder - elbow
-    yaw = math.atan2(pose.y, pose.x)
-    if yaw < _MORE_THAN_HALF_A_TURN - math.pi:
-        yaw += 2 * math.pi
+    yaw = _yaw_for(pose, side)
     # The hand points down, so the roll joint turns it in the opposite direction.
     roll = math.remainder(yaw - pose.turn, math.pi)
     return (yaw, shoulder, elbow, wrist, roll)
+
+
+def _yaw_for(pose: HandPose, side: Side) -> float:
+    start_of_behind = math.pi - _MORE_THAN_HALF_A_TURN
+    direction = math.atan2(pose.y, pose.x)
+    if side is Side.LEFT and direction < -start_of_behind:
+        return direction + 2 * math.pi
+    if side is Side.RIGHT and direction > start_of_behind:
+        return direction - 2 * math.pi
+    return direction
 
 
 def reaches(x: float, y: float, surface: float) -> bool:

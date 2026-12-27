@@ -25,6 +25,8 @@ inline Places places() {
         {"waiting-1", {.x = -0.075, .y = 4.7, .z = surface, .turn = 0.0}},
         {"waiting-2", {.x = 0.075, .y = 4.7, .z = surface, .turn = 0.0}},
         {"cnc-1", {.x = -0.7, .y = 4.0, .z = surface, .turn = 1.5708}},
+        {"dock-1", {.x = -0.35, .y = 3.35, .z = surface, .turn = 1.5708}},
+        {"dock-2", {.x = 0.35, .y = 3.35, .z = surface, .turn = 1.5708}},
         {"far-away", {.x = 9.0, .y = 4.0, .z = surface, .turn = 0.0}},
     };
 }
