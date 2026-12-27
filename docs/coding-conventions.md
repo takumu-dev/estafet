@@ -48,8 +48,8 @@ The five SOLID principles apply to all code:
   interface operates with each implementation of it, also with the one of a
   test. It does not ask which one it has.
 - **Small interfaces.** A caller sees only what it uses. For example, an arm can
-  move a part, and a machine can process a part, but there is no interface with
-  both.
+  move a part, a machine can process a part, and a fleet manager can bring a
+  vehicle, but there is no interface with all of them.
 - **Logic does not depend on technology.** The logic owns its interfaces, and
   the code for a network, a file or a simulator implements them.
 
@@ -63,8 +63,9 @@ of a test counts.
   the program selects the adapter.
 - **Device plugins.** The adapters of the scheduler for the devices are plugins,
   and each one is a separate project. A plugin uses only the interface project
-  `Estafet.Scheduler.Plugins`, and for gRPC also the common rules for connections
-  in `Estafet.Scheduler.GrpcConnections`. The core uses no plugin. Only
+  `Estafet.Scheduler.Plugins`, and for gRPC or REST also the common rules for
+  connections in `Estafet.Scheduler.GrpcConnections` or
+  `Estafet.Scheduler.RestConnections`. The core uses no plugin. Only
   the plugin reads the address and the settings of its device. A plugin does not
   know if the device is real or simulated.
 - **Simulated or real.** The scheduler gets its clock from a setting, and only the

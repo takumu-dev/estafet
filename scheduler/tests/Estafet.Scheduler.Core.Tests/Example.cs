@@ -14,6 +14,9 @@ internal static class Example
 
     public static string RunFilePath => Path.Combine(AppContext.BaseDirectory, "example.json");
 
+    public static string RunFileWithVehiclesPath =>
+        Path.Combine(AppContext.BaseDirectory, "example-with-vehicles.json");
+
     /// <summary>The first number is 1, and no file keeps the numbers.</summary>
     public static OrderNumbers OrderNumbers() => Assert.IsType<Checked<OrderNumbers>.Valid>(
         Execution.OrderNumbers.Open("", new FakeTimeProvider())).Value;
@@ -69,4 +72,61 @@ internal static class Example
                 ],
                 PlaceType.Waiting)),
         ]);
+
+    /// <summary>Two areas with two vehicles. Each part goes to the CNC, and then to the inspection
+    /// machine in the other area.</summary>
+    public static RunFile RunInTwoAreas(int parts = 1, int vehicles = 2)
+    {
+        RunFile run = Run(parts, places: parts);
+        return run with
+        {
+            Arms =
+            [
+                run.Arms[0],
+                run.Arms[0] with { Name = "arm-1", Area = "machining", Address = "http://arm-1" },
+            ],
+            Machines =
+            [
+                run.Machines[0],
+                run.Machines[0] with
+                {
+                    Name = "cnc-1", Area = "machining", Type = "cnc", Address = "http://cnc-1",
+                },
+            ],
+            Places =
+            [
+                .. run.Places,
+                new Place("inspection-dock-1", "inspection", PlaceType.Dock),
+                new Place("inspection-dock-2", "inspection", PlaceType.Dock),
+                .. Enumerable.Range(1, parts).Select(
+                    number => new Place($"rack-{number}", "machining", PlaceType.Waiting)),
+                new Place("cnc-1", "machining", PlaceType.Machine),
+                new Place("machining-dock-1", "machining", PlaceType.Dock),
+                new Place("machining-dock-2", "machining", PlaceType.Dock),
+            ],
+            Programs = [.. run.Programs, new ProcessProgram("cnc", 1, TimeSpan.FromSeconds(30))],
+            Parts =
+            [
+                .. run.Parts.Select((part, index) => part with
+                {
+                    Start = $"rack-{index + 1}",
+                    Steps = [new RouteStep("cnc", 1), .. part.Steps],
+                }),
+            ],
+            Fleet = new Fleet(
+                new FleetManager(
+                    "fleet-1", "test-fleet", "Acme", "Fleet 1", "http://fleet-1", NoSettings),
+                [
+                    .. new[]
+                    {
+                        new Vehicle("vehicle-1", "Acme", "Car 1", "machining-dock-1"),
+                        new Vehicle("vehicle-2", "Acme", "Car 1", "inspection-dock-2"),
+                    }.Take(vehicles),
+                ],
+                [
+                    new PlannedTransport("machining", "inspection", TimeSpan.FromSeconds(20)),
+                    new PlannedTransport("inspection", "machining", TimeSpan.FromSeconds(25)),
+                ]),
+        };
+    }
 }

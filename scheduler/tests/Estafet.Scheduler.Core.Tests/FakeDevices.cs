@@ -5,7 +5,7 @@ namespace Estafet.Scheduler.Tests;
 
 /// <summary>A device that writes down its orders, and ends each one when the test permits it.
 /// </summary>
-internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine
+internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine, IFleetManager
 {
     /// <summary>Nobody waits when this is complete.</summary>
     private TaskCompletionSource? _permit;
@@ -32,6 +32,12 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine
 
     public void Permit() => _permit?.SetResult();
 
+    /// <summary>The vehicle of all transports.</summary>
+    public string Vehicle { get; set; } = "vehicle-1";
+
+    /// <summary>A plugin with an error does not say where the vehicle is.</summary>
+    public bool DocksAreKnown { get; set; } = true;
+
     public bool IsClosed { get; private set; }
 
     public ValueTask DisposeAsync()
@@ -51,6 +57,41 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine
         ProcessOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
         DoAsync(order.Number, order, onReport, cancellationToken);
 
+    /// <summary>The fleet manager has one vehicle for each order number, so it is never busy.</summary>
+    public Task<OrderReport> BringVehicleAsync(
+        TransportOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
+        TransportAsync("bring", order, order.StartArea, onReport, cancellationToken);
+
+    public Task<OrderReport> DriveAsync(
+        TransportOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
+        TransportAsync("drive", order, order.EndArea, onReport, cancellationToken);
+
+    public Task<OrderReport> ReleaseVehicleAsync(
+        TransportOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
+        TransportAsync("release", order, order.EndArea, onReport, cancellationToken);
+
+    private async Task<OrderReport> TransportAsync(
+        string task,
+        TransportOrder order,
+        string area,
+        Action<OrderReport> onReport,
+        CancellationToken cancellationToken)
+    {
+        lock (Orders)
+        {
+            Orders.Add($"{task} {order}");
+        }
+
+        OrderReport running = new(
+            OrderState.Running,
+            AcceptedAt: ClockStart + clock.Now,
+            ExpectedEnd: ClockStart + clock.Now + TimeSpan.FromSeconds(10),
+            Vehicle: Vehicle,
+            Place: DocksAreKnown ? $"{area}-dock-1" : null);
+        return await FollowAsync(
+            running, running with { ExpectedEnd = null }, onReport, cancellationToken);
+    }
+
     private async Task<OrderReport> DoAsync(
         int number,
         object order,
@@ -67,8 +108,21 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine
             Orders.Add(order);
         }
 
+        return await FollowAsync(
+            new OrderReport(OrderState.Running, AcceptedAt: ClockStart + clock.Now),
+            End,
+            onReport,
+            cancellationToken);
+    }
+
+    private async Task<OrderReport> FollowAsync(
+        OrderReport running,
+        OrderReport end,
+        Action<OrderReport> onReport,
+        CancellationToken cancellationToken)
+    {
         TimeSpan start = clock.Now;
-        onReport(new OrderReport(OrderState.Running, AcceptedAt: ClockStart + start));
+        onReport(running);
         if (_permit is not null)
         {
             await _permit.Task.WaitAsync(cancellationToken);
@@ -76,8 +130,10 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine
 
         using IClockHold hold = clock.Hold();
         await hold.WaitUntilAsync(start + TimeSpan.FromSeconds(10), cancellationToken);
-        OrderReport last = End with
+        OrderReport last = end with
         {
+            State = End.State,
+            Failure = End.Failure,
             AcceptedAt = ClockStart + start,
             EndedAt = ClockStart + clock.Now,
         };

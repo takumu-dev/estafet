@@ -78,6 +78,10 @@ class Mover {
   private:
     class Movement;
 
+    /// Returns the side of the arm where the two places are. For a place behind the arm, the arm
+    /// turns to this side, and then it does not go around its front with the part.
+    [[nodiscard]] Side side_of(const MoveOrder& order) const;
+
     ArmBase arm_;
     Places places_;
     WorldLink* link_;

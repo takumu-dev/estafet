@@ -134,6 +134,18 @@ async def _start(
     return response.extra_seconds, response.rejected
 
 
+async def test_a_vehicle_that_drives_is_a_place() -> None:
+    run = read_run_file(EXAMPLE.with_name("example-with-vehicles.json"))
+    assert isinstance(run, RunFile)
+    world = CalculatedWorld(run)
+
+    assert world.put_part("B1", "inspection-dock-2") is None
+    assert world.put_part("B1", "vehicle-2") is None
+
+    assert world.part_in_place("inspection-dock-2") is None
+    assert world.part_in_place("vehicle-2") == "B1"
+
+
 async def test_a_place_can_have_only_one_part() -> None:
     run = read_run_file(EXAMPLE)
     assert isinstance(run, RunFile)

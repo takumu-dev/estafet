@@ -12,10 +12,17 @@ namespace Estafet.Scheduler.Execution;
 /// <param name="devices">The devices of the run.</param>
 /// <param name="clock">The clock of the run.</param>
 /// <param name="numbers">Gives the numbers of the orders.</param>
+/// <param name="vehicles">How many vehicles the fleet manager has.</param>
 /// <param name="events">Gets the events of the run.</param>
 internal sealed class Executor(
-    DeviceSet devices, IRunningClock clock, OrderNumbers numbers, RunEventPublisher events)
+    DeviceSet devices,
+    IRunningClock clock,
+    OrderNumbers numbers,
+    int vehicles,
+    RunEventPublisher events)
 {
+    private readonly ActiveTransports _transports = new();
+
     /// <summary>Does all steps of a plan. The first steps start before the first wait.</summary>
     /// <param name="plan">The steps, in the sequence of their start.</param>
     /// <param name="stop">Stops the start of more steps. The active orders continue.</param>
@@ -26,7 +33,7 @@ internal sealed class Executor(
         Dictionary<PlannedStep, PlannedStep[]> before = [];
         foreach (PlannedStep step in plan.Steps)
         {
-            before[step] = [.. StepSequence.StepsBefore(step, [.. before.Keys])];
+            before[step] = [.. StepSequence.StepsBefore(step, [.. before.Keys], vehicles)];
         }
 
         List<PlannedStep> waiting = [.. plan.Steps];
@@ -43,7 +50,8 @@ internal sealed class Executor(
             _ = active.Remove(next);
             StepResult result = await next;
             using IClockHold hold = result.Hold;
-            failure ??= result.Failure;
+            failure ??= FailureOf(result.Step, result.Report);
+            _transports.End(result.Step, result.Report);
             _ = done.Add(result.Step);
             StartReadySteps();
             end = clock.Now;
@@ -64,9 +72,10 @@ internal sealed class Executor(
                     return;
                 }
 
-                switch (numbers.Next())
+                switch (NumberFor(step))
                 {
                     case Checked<int>.Valid(int number):
+                        _transports.Start(step, number);
                         _ = waiting.Remove(step);
                         active.Add(ExecuteStepAsync(number, step, abort));
                         break;
@@ -79,6 +88,11 @@ internal sealed class Executor(
             }
         }
     }
+
+    private Checked<int> NumberFor(PlannedStep step) =>
+        _transports.NumberOf(step) is int number
+            ? new Checked<int>.Valid(number)
+            : numbers.Next();
 
     private async Task<StepResult> ExecuteStepAsync(
         int number, PlannedStep step, CancellationToken abort)
@@ -125,7 +139,7 @@ internal sealed class Executor(
 
         events.Publish(new OrderReported(clock.Now, number, step, last));
         events.Publish(new StepEnded(last.EndedAt ?? clock.Now, number, step, last));
-        return new StepResult(step, FailureOf(step, last), hold);
+        return new StepResult(step, last, hold);
     }
 
     private Task<OrderReport> SendOrderAsync(
@@ -133,27 +147,53 @@ internal sealed class Executor(
         step switch
         {
             MoveStep move => devices.Arms[move.Device].MoveAsync(
-                new MoveOrder(number, move.Part, move.From, move.To), onReport, abort),
+                new MoveOrder(
+                    number,
+                    move.Part,
+                    move.From ?? _transports.DockOf(move.Part),
+                    move.To ?? _transports.DockOf(move.Part)),
+                onReport,
+                abort),
             ProcessStep process => devices.Machines[process.Device].ProcessAsync(
                 new ProcessOrder(number, process.Part, process.Program), onReport, abort),
+            TransportStep transport => SendTransportAsync(number, transport, onReport, abort),
             _ => throw new NotSupportedException($"No device can do the step {step}."),
         };
 
-    private static RunOutcome.Failed? FailureOf(PlannedStep step, OrderReport report) =>
-        report switch
+    private Task<OrderReport> SendTransportAsync(
+        int number, TransportStep step, Action<OrderReport> onReport, CancellationToken abort)
+    {
+        IFleetManager fleet = devices.FleetManagers[step.Device];
+        TransportOrder order = new(number, step.Part, step.StartArea, step.EndArea);
+        return step.Task switch
         {
-            { State: OrderState.Failed } => new RunOutcome.Failed(
+            TransportTask.BringVehicle => fleet.BringVehicleAsync(order, onReport, abort),
+            TransportTask.Drive => fleet.DriveAsync(order, onReport, abort),
+            TransportTask.ReleaseVehicle => fleet.ReleaseVehicleAsync(order, onReport, abort),
+            _ => throw new NotSupportedException($"No device can do the task {step.Task}."),
+        };
+    }
+
+    private static RunOutcome.Failed? FailureOf(PlannedStep step, OrderReport report) =>
+        (step, report) switch
+        {
+            (_, { State: OrderState.Failed }) => new RunOutcome.Failed(
                 step.Device, report.Failure ?? "The device gave no reason."),
-            { Result: PartResult.Rejected } => new RunOutcome.Failed(
+            (_, { Result: PartResult.Rejected }) => new RunOutcome.Failed(
                 step.Device,
                 $"The part {step.Part} is rejected, and this factory has no place for it."),
+            // The next step is for an arm, which must know the place.
+            (TransportStep { Task: not TransportTask.ReleaseVehicle }, { Place: null }) =>
+                new RunOutcome.Failed(step.Device, "The device did not say where the vehicle is."),
             _ => null,
         };
 
     /// <summary>Removes the times of a different clock from a report.</summary>
     private OrderReport InTimeOfRun(OrderReport report) =>
-        clock.DevicesUseIt ? report : report with { AcceptedAt = null, EndedAt = null };
+        clock.DevicesUseIt
+            ? report
+            : report with { AcceptedAt = null, EndedAt = null, ExpectedEnd = null };
 
     /// <summary>The end of a step. The hold ends when the next steps are active.</summary>
-    private sealed record StepResult(PlannedStep Step, RunOutcome.Failed? Failure, IClockHold Hold);
+    private sealed record StepResult(PlannedStep Step, OrderReport Report, IClockHold Hold);
 }

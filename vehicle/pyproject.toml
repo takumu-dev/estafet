@@ -1,0 +1,23 @@
+[project]
+name = "estafet-vehicle"
+description = "A vehicle with one tray, which obeys VDA 5050"
+requires-python = ">=3.14"
+license = "Apache-2.0"
+dynamic = ["version"]
+dependencies = [
+  "aiomqtt==2.5.1",
+  "estafet-api",
+  "estafet-common[grpc]",
+  "msgspec==0.23.0",
+]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "../VERSION"
+pattern = "(?P<version>[0-9.]+)"
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "../VERSION" }]

@@ -7,7 +7,7 @@ from typing import Literal
 import msgspec
 
 type WaitingType = Literal["waiting"]
-type PlaceType = Literal["waiting", "machine"]
+type PlaceType = Literal["waiting", "machine", "dock"]
 type Shape = Literal["plate", "block", "tube"]
 type Material = Literal["aluminum", "steel", "plastic"]
 
@@ -47,7 +47,10 @@ class Machine(Device):
 
 @dataclass(frozen=True, slots=True)
 class Place:
-    """A place for one part. z is the height of the surface, and turn is in radians."""
+    """A place for one part. z is the height of the surface, and turn is in radians.
+
+    The place at a dock is the tray of the vehicle that stands there.
+    """
 
     name: str
     area: str
@@ -93,6 +96,94 @@ class Part:
 
 
 @dataclass(frozen=True, slots=True)
+class FleetManager:
+    """The program that selects the vehicles. The scheduler has a plugin for it."""
+
+    name: str
+    plugin: str
+    vendor: str
+    model: str
+    address: str
+    settings: dict[str, object]
+
+
+@dataclass(frozen=True, slots=True)
+class Vehicle:
+    """A vehicle with one tray, and the dock where it is at the start.
+
+    Only the fleet manager speaks to it.
+    """
+
+    name: str
+    vendor: str
+    model: str
+    start: str
+
+
+@dataclass(frozen=True, slots=True)
+class Dock:
+    """The way into a dock.
+
+    A vehicle turns at the approach point and drives straight into the dock. The place with the same
+    name has the position of the dock.
+    """
+
+    name: str
+    approach_x: float
+    approach_y: float
+
+
+@dataclass(frozen=True, slots=True)
+class VehicleTrip:
+    """The planned time of a trip: a fixed part, and a part for each metre. In seconds."""
+
+    fixed: float
+    per_meter: float
+
+    def duration(self, length: float) -> float:
+        """Return the planned time for a trip with this length."""
+        return self.fixed + self.per_meter * length
+
+
+@dataclass(frozen=True, slots=True)
+class VehicleSize:
+    """The outline of a vehicle, and the free space around it when it drives. In metres."""
+
+    length: float
+    width: float
+    clearance: float
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedTransport:
+    """How long a vehicle needs from one area to a different one, in seconds."""
+
+    start_area: str
+    end_area: str
+    duration: float
+
+
+@dataclass(frozen=True, slots=True)
+class Fleet:
+    """The vehicles, and all that is necessary to move them."""
+
+    manager: FleetManager
+    vehicles: tuple[Vehicle, ...]
+    vehicle_size: VehicleSize
+    docks: tuple[Dock, ...]
+    planned_trip: VehicleTrip
+    planned_transports: tuple[PlannedTransport, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Obstacle:
+    """The area of an object on the floor, as a polygon. The corners go counterclockwise."""
+
+    name: str
+    corners: tuple[tuple[float, float], ...]
+
+
+@dataclass(frozen=True, slots=True)
 class RunFile:
     """The data of one run.
 
@@ -112,6 +203,15 @@ class RunFile:
     places: tuple[Place, ...]
     programs: tuple[Program, ...]
     parts: tuple[Part, ...]
+    # The vehicles drive around these objects.
+    obstacles: tuple[Obstacle, ...]
+    # A factory without vehicles has none.
+    fleet: Fleet | None
+
+    @property
+    def vehicles(self) -> tuple[Vehicle, ...]:
+        """All vehicles. A factory can have none."""
+        return self.fleet.vehicles if self.fleet else ()
 
     def to_json(self) -> str:
         """Return the text of the file."""

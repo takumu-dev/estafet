@@ -1,4 +1,4 @@
-import type { RunClock } from "./run-clock.js";
+import type { RunClock } from "@estafet/common/clock";
 
 /** What the scheduler asks for. */
 export interface NewInspection {

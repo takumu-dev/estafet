@@ -16,10 +16,24 @@ constexpr double tool_length = 0.20;
 // the position would otherwise change the angle from half a turn to the opposite, and the arm would
 // go around its other side.
 constexpr double more_than_half_a_turn = 0.1;
+// Two turns are the same when they differ only because of rounded numbers.
+constexpr double rounding = 1e-6;
+
+double yaw_for(const HandPose& pose, Side side) {
+    constexpr double start_of_behind = std::numbers::pi - more_than_half_a_turn;
+    const double direction = std::atan2(pose.y, pose.x);
+    if (side == Side::left && direction < -start_of_behind) {
+        return direction + (2 * std::numbers::pi);
+    }
+    if (side == Side::right && direction > start_of_behind) {
+        return direction - (2 * std::numbers::pi);
+    }
+    return direction;
+}
 
 } // namespace
 
-std::expected<Joints, OutOfReach> joints_for(const HandPose& pose) {
+std::expected<Joints, OutOfReach> joints_for(const HandPose& pose, Side side) {
     const double radius = std::hypot(pose.x, pose.y);
     const double height = pose.z + tool_length - shoulder_height;
     const double cos_elbow =
@@ -35,13 +49,17 @@ std::expected<Joints, OutOfReach> joints_for(const HandPose& pose) {
                             std::atan2(forearm_length * std::sin(elbow),
                                        upper_arm_length + (forearm_length * std::cos(elbow)));
     const double wrist = std::numbers::pi - shoulder - elbow;
-    const double direction = std::atan2(pose.y, pose.x);
-    const double yaw = direction < more_than_half_a_turn - std::numbers::pi
-                           ? direction + (2 * std::numbers::pi)
-                           : direction;
+    const double yaw = yaw_for(pose, side);
     // The hand points down, so the roll joint turns it in the opposite direction.
     const double roll = std::remainder(yaw - pose.turn, std::numbers::pi);
     return Joints{yaw, shoulder, elbow, wrist, roll};
+}
+
+Side side_between(const HandPose& origin, const HandPose& target) {
+    const auto turn = [&](Side side) {
+        return std::abs(yaw_for(origin, side) - yaw_for(target, side));
+    };
+    return turn(Side::right) < turn(Side::left) - rounding ? Side::right : Side::left;
 }
 
 HandPose hand_pose(const Joints& joints) {

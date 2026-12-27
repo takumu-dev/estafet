@@ -69,7 +69,85 @@ public sealed class SequencePlannerTests
             RunFile run = Example.Run(parts, parts + random.Next(0, 3), random.Next(0, 5));
 
             PlanRules.Check(run, Plan(run).Steps);
+            RunFile twoAreas = Example.RunInTwoAreas(parts, random.Next(1, 3));
+            PlanRules.Check(twoAreas, Plan(twoAreas).Steps);
         }
+    }
+
+    [Fact]
+    public void A_vehicle_takes_a_part_to_the_area_that_has_the_next_machine()
+    {
+        Assert.Equal(
+            [
+                new MoveStep(1, "B1", "arm-1", Seconds(0), Seconds(17), "rack-1", "cnc-1"),
+                new ProcessStep(2, "B1", "cnc-1", Seconds(17), Seconds(47), 1),
+                // The first vehicle is in the area at the start.
+                Transport(3, TransportTask.BringVehicle, 47, 47),
+                new MoveStep(4, "B1", "arm-1", Seconds(47), Seconds(64), "cnc-1", null),
+                Transport(5, TransportTask.Drive, 64, 84),
+                new MoveStep(6, "B1", "arm-2", Seconds(84), Seconds(101), null, "inspection-1"),
+                Transport(7, TransportTask.ReleaseVehicle, 101, 101),
+                new ProcessStep(8, "B1", "inspection-1", Seconds(101), Seconds(121), 1),
+                new MoveStep(
+                    9, "B1", "arm-2", Seconds(121), Seconds(138), "inspection-1", "waiting-1"),
+            ],
+            Plan(Example.RunInTwoAreas()).Steps);
+
+        static TransportStep Transport(int number, TransportTask task, int start, int end) => new(
+            number, "B1", "fleet-1", Seconds(start), Seconds(end), task, "machining", "inspection");
+    }
+
+    [Fact]
+    public void A_vehicle_that_comes_from_the_other_area_needs_the_time_of_a_trip()
+    {
+        PlanningResult.Found plan = Plan(Example.RunInTwoAreas(parts: 2, vehicles: 1));
+
+        Assert.Equal(
+            [Seconds(0), Seconds(25)],
+            plan.Steps.OfType<TransportStep>()
+                .Where(step => step.Task is TransportTask.BringVehicle)
+                .Select(step => step.End - step.Start));
+    }
+
+    [Fact]
+    public void A_part_stays_in_its_area_when_the_machine_is_there()
+    {
+        RunFile run = Example.RunInTwoAreas();
+        run = run with
+        {
+            Machines = [.. run.Machines, run.Machines[0] with { Name = "eye-2", Area = "machining" }],
+            Places = [.. run.Places, new Place("eye-2", "machining", PlaceType.Machine)],
+        };
+
+        Assert.DoesNotContain(Plan(run).Steps, step => step is TransportStep);
+    }
+
+    [Fact]
+    public void A_part_goes_only_to_an_area_with_an_arm_that_accepts_it()
+    {
+        RunFile run = Example.RunInTwoAreas();
+
+        Assert.Equal(
+            "No machine can do the step inspection 1 of the part B1.",
+            ReasonOfNoPlan(run with
+            {
+                Arms = [run.Arms[0] with { AcceptedTypes = ["A"] }, run.Arms[1]],
+            }));
+    }
+
+    [Fact]
+    public void A_part_cannot_leave_its_area_without_vehicles() => Assert.Equal(
+        "No machine can do the step inspection 1 of the part B1.",
+        ReasonOfNoPlan(Example.RunInTwoAreas() with { Fleet = null }));
+
+    [Fact]
+    public void A_transport_without_a_planned_time_has_no_plan()
+    {
+        RunFile run = Example.RunInTwoAreas();
+
+        Assert.Equal(
+            "No vehicle can take the part B1 from the area machining to the area inspection.",
+            ReasonOfNoPlan(run with { Fleet = run.Fleet! with { PlannedTransports = [] } }));
     }
 
     [Fact]

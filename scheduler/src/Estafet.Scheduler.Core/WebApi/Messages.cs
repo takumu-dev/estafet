@@ -20,7 +20,9 @@ public sealed record RunMessage(
     [property: GraphQLDescription("The steps of the active plan, with what really happened.")]
     IReadOnlyList<StepMessage> Steps,
     IReadOnlyList<PartMessage> Parts,
-    IReadOnlyList<DeviceMessage> Devices);
+    IReadOnlyList<DeviceMessage> Devices,
+    [property: GraphQLDescription("The vehicles of the fleet manager. It is one of the devices.")]
+    IReadOnlyList<VehicleMessage> Vehicles);
 
 public enum RunState
 {
@@ -51,14 +53,30 @@ public sealed record PlannedStepMessage(
     int Number,
     string Part,
     string Device,
-    [property: GraphQLDescription("The start of a movement. A process has no such place.")]
+    StepTask Task,
+    [property: GraphQLDescription("The start of a movement. It is null for a vehicle.")]
     string? From,
-    [property: GraphQLDescription("The end of a movement. A process has no such place.")]
+    [property: GraphQLDescription("The end of a movement. It is null for a vehicle.")]
     string? To,
-    [property: GraphQLDescription("The program of a process. A movement has no program.")]
-    int? Program,
+    [property: GraphQLDescription("The program of a process.")] int? Program,
+    [property: GraphQLDescription("Where a transport starts.")] string? StartArea,
+    [property: GraphQLDescription("Where a transport ends.")] string? EndArea,
     double Start,
     double End);
+
+public enum StepTask
+{
+    [Description("An arm moves the part from one place to another, or to or from a vehicle.")]
+    Move,
+    [Description("A machine does a program on the part.")]
+    Process,
+    [Description("An empty vehicle comes to a dock in the start area of a transport.")]
+    BringVehicle,
+    [Description("The vehicle takes the part to a dock in the end area.")]
+    Drive,
+    [Description("The empty vehicle is free for the next transport.")]
+    ReleaseVehicle,
+}
 
 [GraphQLName("Step")]
 public sealed record StepMessage(
@@ -66,7 +84,11 @@ public sealed record StepMessage(
     StepState State,
     double? StartedAt,
     double? EndedAt,
-    [property: GraphQLDescription("Why the step failed.")] string? Failure);
+    [property: GraphQLDescription("Why the step failed.")] string? Failure,
+    [property: GraphQLDescription("When the device expects the end of an active step, if it knows it.")]
+    double? ExpectedEnd = null,
+    [property: GraphQLDescription("The vehicle that does the step of a transport.")]
+    string? Vehicle = null);
 
 public enum StepState
 {
@@ -80,7 +102,7 @@ public enum StepState
 public sealed record PartMessage(
     string Name,
     string Type,
-    [property: GraphQLDescription("The place of the part, or the arm that moves it.")] string Place);
+    [property: GraphQLDescription("The place of the part, or the arm or vehicle that moves it.")] string Place);
 
 [GraphQLName("Device")]
 public sealed record DeviceMessage(
@@ -88,6 +110,18 @@ public sealed record DeviceMessage(
     [property: GraphQLDescription("The company that makes the device.")] string Vendor,
     string Model,
     DeviceState State);
+
+[GraphQLName("Vehicle")]
+public sealed record VehicleMessage(
+    string Name,
+    [property: GraphQLDescription("The company that makes the vehicle.")] string Vendor,
+    string Model,
+    DeviceState State,
+    [property: GraphQLDescription("The dock where the vehicle is, or where it goes now.")]
+    string Place,
+    [property: GraphQLDescription("The part of the transport that the vehicle does.")] string? Part,
+    [property: GraphQLDescription("When the vehicle will be at the dock. Only one that drives has it, or one that stopped on the way.")]
+    double? ExpectedArrival);
 
 public enum DeviceState
 {
@@ -103,7 +137,7 @@ public enum DeviceState
 public sealed record RunEventMessage(
     RunEventKind Kind,
     double Time,
-    [property: GraphQLDescription("The number of the step that started or ended.")] int? Step = null);
+    [property: GraphQLDescription("The number of the step that started, changed or ended.")] int? Step = null);
 
 public enum RunEventKind
 {
@@ -113,6 +147,8 @@ public enum RunEventKind
     NewPlan,
     RunStarted,
     StepStarted,
+    [Description("An active step has a vehicle or a different expected end.")]
+    StepChanged,
     StepEnded,
     [Description("The run is done or stopped.")]
     RunEnded,

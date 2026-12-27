@@ -1,4 +1,4 @@
-import type { DeviceState, RunState, Step, StepState } from "./run.js";
+import type { DeviceState, RunState, Step, StepState, Vehicle } from "./run.js";
 
 export const runStateText: Record<RunState, string> = {
   WAITING: "Waiting for the devices",
@@ -29,12 +29,36 @@ export function formatTime(seconds: number): string {
 
 /** Gives the time between two times, for example "13.4 s". */
 export function formatDuration(from: number, to: number): string {
-  return `${(to - from).toFixed(1)} s`;
+  // A device can end a step before it gets the newest time.
+  return `${Math.max(0, to - from).toFixed(1)} s`;
 }
 
 /** Says what a step does, for example "Move from waiting-1 to inspection-1". */
-export function describeStep({ planned }: Step): string {
-  return planned.from !== null && planned.to !== null
-    ? `Move from ${planned.from} to ${planned.to}`
-    : `Do program ${String(planned.program)}`;
+export function describeStep({ planned, vehicle }: Step): string {
+  switch (planned.task) {
+    case "MOVE":
+      return `Move from ${planned.from ?? "the vehicle"} to ${planned.to ?? "the vehicle"}`;
+    case "PROCESS":
+      return `Do program ${String(planned.program)}`;
+    case "BRING_VEHICLE":
+      return `Bring ${vehicle ?? "a vehicle"} to ${String(planned.startArea)}`;
+    case "DRIVE":
+      return `Drive ${vehicle ?? "the vehicle"} to ${String(planned.endArea)}`;
+    case "RELEASE_VEHICLE":
+      return `Release ${vehicle ?? "the vehicle"}`;
+  }
+}
+
+/** Says where a vehicle is and what it does, for example "At dock-1, free". */
+export function describeVehicle(
+  { place, part, expectedArrival }: Vehicle,
+  hasFailedTrip: boolean,
+): string {
+  const task = part === null ? "free" : `for ${part}`;
+  if (expectedArrival === null) {
+    return `At ${place}, ${task}`;
+  }
+  return hasFailedTrip
+    ? `On the way to ${place}, ${task}`
+    : `To ${place}, ${task}, arrives at ${formatTime(expectedArrival)}`;
 }

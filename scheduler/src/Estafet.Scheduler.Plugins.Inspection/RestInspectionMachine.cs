@@ -1,13 +1,11 @@
-using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json;
+using Estafet.Scheduler.RestConnections;
 
 namespace Estafet.Scheduler.Plugins.Inspection;
 
 /// <summary>An inspection machine with the API in api/inspection/openapi.yaml.</summary>
 internal sealed class RestInspectionMachine(
     string name,
-    HttpClient http,
+    RestConnection rest,
     ConnectionKeeper connections,
     IRunClock clock,
     TimeSpan askInterval) : IMachine
@@ -16,12 +14,14 @@ internal sealed class RestInspectionMachine(
 
     public ValueTask DisposeAsync()
     {
-        http.Dispose();
+        rest.Dispose();
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>The machine is ready when it says that it does not know this order.</summary>
     public Task WaitUntilReadyAsync(CancellationToken cancellationToken) =>
-        connections.WaitUntilAnswerAsync(AnswersAsync, cancellationToken);
+        connections.WaitUntilAnswerAsync(
+            cancellation => rest.AnswersAsync("inspections/1", cancellation), cancellationToken);
 
     public async Task<OrderReport> ProcessAsync(
         ProcessOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken)
@@ -34,85 +34,47 @@ internal sealed class RestInspectionMachine(
             cancellationToken);
     }
 
-    private static Uri OrderAddress(int number) => new($"inspections/{number}", UriKind.Relative);
-
-    private async Task<bool> AnswersAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            using HttpResponseMessage response =
-                await http.GetAsync(OrderAddress(1), cancellationToken);
-            // The machine is ready when it says that it does not know this order.
-            return response.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotFound;
-        }
-        catch (Exception error) when (IsConnectionProblem(error, cancellationToken))
-        {
-            return false;
-        }
-    }
-
     private async Task<ConnectionEnd> ConnectAsync(
         ProcessOrder order,
         IClockHold hold,
         Action<OrderReport> receive,
         CancellationToken cancellationToken)
     {
-        try
+        RestAnswer<Inspection> answer = await rest.PostAsync<Inspection>(
+            "inspections",
+            new NewInspection(order.Number, order.Part, order.Program),
+            cancellationToken);
+        while (true)
         {
-            using HttpResponseMessage start = await http.PostAsJsonAsync(
-                new Uri("inspections", UriKind.Relative),
-                new NewInspection(order.Number, order.Part, order.Program),
-                JsonForm.Options,
-                cancellationToken);
-            ConnectionEnd answer = await ReadAsync(start, cancellationToken);
-            while (answer is ConnectionEnd.Ended({ IsFinal: false } report))
+            switch (answer)
             {
-                receive(report);
-                await hold.WaitUntilAsync(clock.Now + askInterval, cancellationToken);
-                using HttpResponseMessage next =
-                    await http.GetAsync(OrderAddress(order.Number), cancellationToken);
-                answer = await ReadAsync(next, cancellationToken);
+                case RestAnswer<Inspection>.Received(Inspection inspection, _):
+                    OrderReport report = Translate(inspection);
+                    if (report.IsFinal)
+                    {
+                        return new ConnectionEnd.Ended(report);
+                    }
+
+                    receive(report);
+                    break;
+                case RestAnswer<Inspection>.NotReceived(ConnectionEnd end):
+                    return end;
+                default:
+                    throw new InvalidOperationException("The answer is unknown.");
             }
 
-            return answer;
-        }
-        catch (Exception error) when (IsConnectionProblem(error, cancellationToken))
-        {
-            return new ConnectionEnd.Lost(error.Message);
+            await hold.WaitUntilAsync(clock.Now + askInterval, cancellationToken);
+            answer = await rest.GetAsync<Inspection>(
+                $"inspections/{order.Number}", cancellationToken);
         }
     }
 
-    /// <summary>Returns the state in an answer. The state can also be one that is not the last.
-    /// </summary>
-    private static async Task<ConnectionEnd> ReadAsync(
-        HttpResponseMessage response, CancellationToken cancellationToken)
-    {
-        if (response.IsSuccessStatusCode)
-        {
-            Inspection inspection = await ReadBodyAsync<Inspection>(response, cancellationToken);
-            return new ConnectionEnd.Ended(new OrderReport(
-                inspection.State,
-                inspection.AcceptedAt,
-                inspection.EndedAt,
-                Failure: inspection.Failure,
-                Result: inspection.Result));
-        }
-
-        Refusal refusal = await ReadBodyAsync<Refusal>(response, cancellationToken);
-        return response.StatusCode is HttpStatusCode.ServiceUnavailable
-            ? new ConnectionEnd.Lost(refusal.Message)
-            : new ConnectionEnd.Ended(OrderReport.Failed(refusal.Message));
-    }
-
-    private static async Task<T> ReadBodyAsync<T>(
-        HttpResponseMessage response, CancellationToken cancellationToken) =>
-        await response.Content.ReadFromJsonAsync<T>(JsonForm.Options, cancellationToken)
-            ?? throw new JsonException("The answer is empty.");
-
-    /// <summary>The time limit of the HTTP client also ends a request as cancelled.</summary>
-    private static bool IsConnectionProblem(Exception error, CancellationToken cancellationToken) =>
-        error is HttpRequestException or JsonException
-        || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested);
+    private static OrderReport Translate(Inspection inspection) => new(
+        inspection.State,
+        inspection.AcceptedAt,
+        inspection.EndedAt,
+        Failure: inspection.Failure,
+        Result: inspection.Result);
 
     private sealed record NewInspection(int Order, string Part, int Program);
 
@@ -122,6 +84,4 @@ internal sealed class RestInspectionMachine(
         TimeSpan? EndedAt = null,
         PartResult? Result = null,
         string? Failure = null);
-
-    private sealed record Refusal(string Message);
 }

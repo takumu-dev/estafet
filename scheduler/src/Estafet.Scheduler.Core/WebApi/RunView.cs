@@ -30,8 +30,13 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
     private readonly Dictionary<int, StepMessage> _steps = [];
     private readonly Dictionary<string, string> _partPlaces =
         run.Parts.ToDictionary(part => part.Name, part => part.Start);
-    private readonly Dictionary<string, DeviceState> _devices =
-        run.Devices.ToDictionary(device => device.Name, _ => DeviceState.Connecting);
+    private readonly HashSet<string> _readyDevices = [];
+    private readonly Dictionary<string, VehicleUse> _vehicles =
+        (run.Fleet?.Vehicles ?? []).ToDictionary(
+            vehicle => vehicle.Name, vehicle => new VehicleUse(vehicle.Start));
+
+    /// <summary>The vehicle that does the transport of each part.</summary>
+    private readonly Dictionary<string, string> _carriers = [];
     private RunState _state = RunState.Waiting;
     private TimeSpan? _startedAt;
     private TimeSpan? _endedAt;
@@ -56,7 +61,8 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
                 [.. run.Parts.Select(
                     part => new PartMessage(part.Name, part.Type, _partPlaces[part.Name]))],
                 [.. run.Devices.Select(device => new DeviceMessage(
-                    device.Name, device.Vendor, device.Model, _devices[device.Name]))]);
+                    device.Name, device.Vendor, device.Model, StateOf(device.Name)))],
+                [.. (run.Fleet?.Vehicles ?? []).Select(Translate)]);
         }
     }
 
@@ -75,7 +81,7 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
             switch (runEvent)
             {
                 case DeviceReady(_, string device):
-                    _devices[device] = DeviceState.Ready;
+                    _ = _readyDevices.Add(device);
                     break;
                 case PlanMade(_, Plan plan):
                     UsePlan(plan);
@@ -86,6 +92,9 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
                     break;
                 case StepStarted(TimeSpan time, _, PlannedStep step):
                     Start(step, time);
+                    break;
+                case OrderReported(_, _, TransportStep step, OrderReport { IsFinal: false } report):
+                    Follow(step, report);
                     break;
                 case StepEnded(TimeSpan time, _, PlannedStep step, OrderReport report):
                     End(step, time, report);
@@ -102,7 +111,7 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
                     _state = Change(_state, end, _runChanges);
                     break;
                 default:
-                    // The page does not show the reports between the start and the end of a step.
+                    // The page does not show the other reports between the start and the end of a step.
                     break;
             }
         }
@@ -126,11 +135,47 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
         step.Number,
         step.Part,
         step.Device,
+        TaskOf(step),
         (step as MoveStep)?.From,
         (step as MoveStep)?.To,
         (step as ProcessStep)?.Program,
+        (step as TransportStep)?.StartArea,
+        (step as TransportStep)?.EndArea,
         step.Start.TotalSeconds,
         step.End.TotalSeconds);
+
+    private static StepTask TaskOf(PlannedStep step) => step switch
+    {
+        MoveStep => StepTask.Move,
+        ProcessStep => StepTask.Process,
+        TransportStep { Task: TransportTask.BringVehicle } => StepTask.BringVehicle,
+        TransportStep { Task: TransportTask.Drive } => StepTask.Drive,
+        TransportStep { Task: TransportTask.ReleaseVehicle } => StepTask.ReleaseVehicle,
+        _ => throw new NotSupportedException($"The page does not know the step {step}."),
+    };
+
+    /// <summary>The fleet manager can do more than one step at the same time.</summary>
+    private DeviceState StateOf(string device) =>
+        !_readyDevices.Contains(device) ? DeviceState.Connecting
+        : _steps.Values.Any(step => step.State is StepState.Running && step.Planned.Device == device)
+            ? DeviceState.Busy
+        : DeviceState.Ready;
+
+    private VehicleMessage Translate(Vehicle vehicle)
+    {
+        VehicleUse use = _vehicles[vehicle.Name];
+        return new VehicleMessage(
+            vehicle.Name,
+            vehicle.Vendor,
+            vehicle.Model,
+            // The fleet manager is ready when its vehicles are ready.
+            !_readyDevices.Contains(run.Fleet?.Manager.Name ?? "") ? DeviceState.Connecting
+            : use.Part is null ? DeviceState.Ready
+            : DeviceState.Busy,
+            use.Place,
+            use.Part,
+            use.ExpectedArrival?.TotalSeconds);
+    }
 
     private void UsePlan(Plan plan)
     {
@@ -151,15 +196,45 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
             State = Change(before.State, StepState.Running, _stepChanges),
             StartedAt = time.TotalSeconds,
         };
-        _devices[step.Device] = DeviceState.Busy;
         if (step is MoveStep)
         {
             _partPlaces[step.Part] = step.Device;
         }
     }
 
+    /// <summary>Keeps which vehicle does a transport, and where it is.</summary>
+    private void Follow(TransportStep step, OrderReport report)
+    {
+        StepMessage before = _steps[step.Number];
+        _steps[step.Number] = before with
+        {
+            ExpectedEnd = report.ExpectedEnd?.TotalSeconds,
+            Vehicle = report.Vehicle ?? before.Vehicle,
+        };
+        if (report.Vehicle is not string vehicle)
+        {
+            return;
+        }
+
+        _carriers[step.Part] = vehicle;
+        if (!_vehicles.TryGetValue(vehicle, out VehicleUse? use))
+        {
+            // The run file does not have this vehicle, so the page does not show it.
+            return;
+        }
+
+        bool isReleased = step.Task is TransportTask.ReleaseVehicle && report.State is OrderState.Done;
+        _vehicles[vehicle] = new VehicleUse(
+            report.Place ?? use.Place, isReleased ? null : step.Part, report.ExpectedEnd);
+    }
+
     private void End(PlannedStep step, TimeSpan time, OrderReport report)
     {
+        if (step is TransportStep transport)
+        {
+            Follow(transport, report);
+        }
+
         bool isDone = report.State is OrderState.Done;
         StepMessage before = _steps[step.Number];
         _steps[step.Number] = before with
@@ -168,10 +243,14 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
             EndedAt = time.TotalSeconds,
             Failure = report.Failure,
         };
-        _devices[step.Device] = DeviceState.Ready;
         if (isDone && step is MoveStep move)
         {
-            _partPlaces[step.Part] = move.To;
+            _partPlaces[step.Part] = move.To
+                ?? _carriers.GetValueOrDefault(step.Part, step.Device);
         }
     }
+
+    /// <summary>What a vehicle does now.</summary>
+    private sealed record VehicleUse(
+        string Place, string? Part = null, TimeSpan? ExpectedArrival = null);
 }

@@ -5,6 +5,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "name", "planned_times", "areas"],
+  "dependentRequired": { "fleet_manager": ["vehicles"], "vehicles": ["fleet_manager"] },
   "properties": {
     "version": { "const": 1 },
     "name": { "$ref": "#/$defs/name" },
@@ -13,7 +14,19 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["arm_move"],
-      "properties": { "arm_move": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 } }
+      "properties": {
+        "arm_move": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 },
+        "vehicle_trip": {
+          "description": "The time of a trip: a fixed part, and a part for each metre. A factory with vehicles must have it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fixed", "per_meter"],
+          "properties": {
+            "fixed": { "type": "number", "minimum": 0, "maximum": 86400 },
+            "per_meter": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 }
+          }
+        }
+      }
     },
     "areas": {
       "description": "Each area has one arm. The machines and the places are in reach of this arm.",
@@ -21,6 +34,40 @@
       "minProperties": 1,
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/area" }
+    },
+    "fleet_manager": {
+      "description": "The device that selects the vehicles for the scheduler.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "plugin", "vendor", "model", "address"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "plugin": { "$ref": "#/$defs/plugin" },
+        "vendor": { "$ref": "#/$defs/vendor" },
+        "model": { "$ref": "#/$defs/model" },
+        "address": { "$ref": "#/$defs/address" },
+        "settings": { "$ref": "#/$defs/settings" }
+      }
+    },
+    "vehicles": {
+      "description": "The vehicles carry parts between the areas. They have no address, because only the fleet manager speaks to them. Each area must have a minimum of one dock for each vehicle, so that no vehicle must wait on the road.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "vendor", "model", "start"],
+        "properties": {
+          "name": { "$ref": "#/$defs/name" },
+          "vendor": { "$ref": "#/$defs/vendor" },
+          "model": { "$ref": "#/$defs/model" },
+          "start": {
+            "description": "The dock where the vehicle is at the start, with its area, for example machining/dock-1.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$"
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -144,6 +191,20 @@
               "name": { "$ref": "#/$defs/name" },
               "type": { "enum": ["waiting"] },
               "count": { "type": "integer", "minimum": 1, "maximum": 20 },
+              "position": { "$ref": "#/$defs/position" },
+              "turn": { "$ref": "#/$defs/turn" }
+            }
+          }
+        },
+        "docks": {
+          "type": "array",
+          "items": {
+            "description": "Where a vehicle stops beside the arm. The position is the center of the vehicle, and the vehicle comes in from the front side. All other files and the web page show the name of the area before the name of the dock, for example machining-dock-1.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "position"],
+            "properties": {
+              "name": { "$ref": "#/$defs/name" },
               "position": { "$ref": "#/$defs/position" },
               "turn": { "$ref": "#/$defs/turn" }
             }

@@ -27,9 +27,12 @@ from estafet_launcher.shapes import (
     box,
     cylinder,
     fixed_model,
+    inertia,
     solid,
+    system,
     visual,
 )
+from estafet_launcher.vehicle_model import vehicle_model
 
 # With 1 ms, the simulation is too near to real time on a laptop.
 STEP_SECONDS = 0.002
@@ -101,22 +104,6 @@ class _Link:
     shape: str
 
 
-def _inertia(mass: float, size: Size) -> str:
-    x, y, z = (length * length for length in size)
-    return (
-        f"<inertial><mass>{mass:g}</mass><inertia><ixx>{mass * (y + z) / 12:.6g}</ixx>"
-        f"<iyy>{mass * (x + z) / 12:.6g}</iyy><izz>{mass * (x + y) / 12:.6g}</izz>"
-        "</inertia></inertial>"
-    )
-
-
-def _system(file: str, name: str, content: str = "") -> str:
-    return (
-        f"<plugin filename='gz-sim-{file}-system' name='gz::sim::systems::{name}'>"
-        f"{content}</plugin>"
-    )
-
-
 def _rack(row: Row) -> str:
     """Return one table under a row of places."""
     first = row.places[0]
@@ -156,7 +143,7 @@ def _part(part: Part, place: Place) -> str:
     z = place.z + part.height / 2 + 0.001
     return (
         f"<model name='{part.name}'><pose>{place.x:g} {place.y:g} {z:g} 0 0 {place.turn:g}</pose>"
-        f"<link name='body'>{_inertia(part.mass, size)}{body}</link></model>"
+        f"<link name='body'>{inertia(part.mass, size)}{body}</link></model>"
     )
 
 
@@ -165,7 +152,7 @@ def _arm_link(link: _Link) -> str:
     return (
         f"<link name='{link.name}'><gravity>false</gravity>"
         f"<pose relative_to='{link.parent}'>0 0 {link.offset:g} 0 0 0</pose>"
-        f"{_inertia(link.mass, link.size)}{link.shape}</link>"
+        f"{inertia(link.mass, link.size)}{link.shape}</link>"
     )
 
 
@@ -180,7 +167,7 @@ def _arm_joint(joint: _Joint) -> str:
 
 
 def _arm_motor(arm: str, joint: _Joint, position: float) -> str:
-    return _system(
+    return system(
         "joint-position-controller",
         "JointPositionController",
         f"<joint_name>{joint.name}</joint_name><topic>/{arm}/{joint.name}</topic>"
@@ -195,12 +182,12 @@ def _finger(side: str, sign: int) -> str:
     return (
         f"<link name='{side}_finger'><gravity>false</gravity>"
         f"<pose relative_to='palm'>0 {sign * 0.055:g} {_PALM_OFFSET:g} 0 0 0</pose>"
-        f"{_inertia(0.15, size)}{solid('body', box(size), DARK, friction=_GRIP_FRICTION)}</link>"
+        f"{inertia(0.15, size)}{solid('body', box(size), DARK, friction=_GRIP_FRICTION)}</link>"
         f"<joint name='{side}' type='prismatic'><parent>palm</parent><child>{side}_finger</child>"
         f"<axis><xyz>0 {-sign} 0</xyz><limit><lower>0</lower><upper>0.045</upper>"
         f"<effort>{_FINGER_FORCE_LIMIT:g}</effort><velocity>0.2</velocity></limit>"
         "<dynamics><damping>20</damping></dynamics></axis></joint>"
-        + _system("apply-joint-force", "ApplyJointForce", f"<joint_name>{side}</joint_name>")
+        + system("apply-joint-force", "ApplyJointForce", f"<joint_name>{side}</joint_name>")
     )
 
 
@@ -212,7 +199,7 @@ def _arm(arm: Arm) -> str:
     upper, fore = UPPER_ARM_LENGTH, FOREARM_LENGTH
     base = (
         f"<link name='base'><pose>0 0 {base_height / 2:g} 0 0 0</pose>"
-        f"{_inertia(30, (0.2, 0.2, base_height))}"
+        f"{inertia(30, (0.2, 0.2, base_height))}"
         f"{solid('body', cylinder(ARM_BASE_RADIUS, base_height), GRAY)}</link>"
         "<joint name='foot' type='fixed'><parent>world</parent><child>base</child></joint>"
     )
@@ -242,7 +229,7 @@ def _arm(arm: Arm) -> str:
         + _finger("left", 1)
         + _finger("right", -1)
         + motors
-        + _system(
+        + system(
             "joint-state-publisher",
             "JointStatePublisher",
             f"<topic>/{arm.name}/joint_states</topic>",
@@ -258,9 +245,9 @@ def world_model(run: RunFile) -> str:
         "<?xml version='1.0'?><sdf version='1.11'><world name='estafet'>"
         f"<physics name='steps' type='ignored'><max_step_size>{STEP_SECONDS:g}</max_step_size>"
         "<real_time_factor>1</real_time_factor></physics>"
-        + _system("physics", "Physics")
-        + _system("user-commands", "UserCommands")
-        + _system("scene-broadcaster", "SceneBroadcaster")
+        + system("physics", "Physics")
+        + system("user-commands", "UserCommands")
+        + system("scene-broadcaster", "SceneBroadcaster")
         + "<scene><ambient>0.55 0.55 0.55 1</ambient><background>0.86 0.89 0.92 1</background>"
         "<grid>false</grid></scene>"
         "<light type='directional' name='sun'><cast_shadows>true</cast_shadows>"
@@ -271,11 +258,12 @@ def world_model(run: RunFile) -> str:
             "0 0 0 0 0 0",
             solid("floor", "<plane><normal>0 0 1</normal><size>30 30</size></plane>", _FLOOR),
         )
-        + "".join(_rack(row) for row in rows(run))
+        + "".join(_rack(row) for row in rows(run.places))
         + "".join(
             MACHINE_MODELS[machine.type].in_place(places[machine.name]) for machine in run.machines
         )
         + "".join(_arm(arm) for arm in run.arms)
+        + "".join(vehicle_model(vehicle.name, places[vehicle.start]) for vehicle in run.vehicles)
         + "".join(_part(part, places[part.start]) for part in run.parts)
         + "</world></sdf>\n"
     )

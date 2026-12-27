@@ -1,6 +1,7 @@
 // The machine obeys api/inspection/openapi.yaml and the rules that are the same for all devices.
 import { readFileSync } from "node:fs";
 
+import { RunClock } from "@estafet/common/clock";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { FastifyInstance } from "fastify";
 import { beforeEach, expect, test } from "vitest";
@@ -12,7 +13,6 @@ import {
   type PlannedStep,
   type Unavailable,
 } from "./inspections.js";
-import { RunClock } from "./run-clock.js";
 import { createServer } from "./server.js";
 
 const definition: unknown = parse(

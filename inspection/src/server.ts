@@ -1,4 +1,5 @@
-import Fastify, { type FastifyInstance, type FastifyServerOptions, LogController } from "fastify";
+import { createRestServer, notValid, orderInPath, orderNumber } from "@estafet/common/rest";
+import type { FastifyInstance, FastifyServerOptions } from "fastify";
 import { z } from "zod";
 
 import type { components } from "./generated/inspection-api.js";
@@ -7,15 +8,11 @@ import type { Inspection, Inspections } from "./inspections.js";
 type InspectionMessage = components["schemas"]["Inspection"];
 type RefusalMessage = components["schemas"]["Refusal"];
 
-const orderNumber = z.int().min(1).max(2_147_483_647);
 const newInspection = z.strictObject({
   order: orderNumber,
   part: z.string().min(1),
   program: z.int().min(1),
 }) satisfies z.ZodType<components["schemas"]["NewInspection"]>;
-
-/** An error of Fastify about a wrong request. */
-const httpError = z.object({ statusCode: z.int() });
 
 function toMessage(inspection: Inspection): InspectionMessage {
   const { order, part, program, state, acceptedAt } = inspection;
@@ -31,33 +28,12 @@ function toMessage(inspection: Inspection): InspectionMessage {
   }
 }
 
-function notValid(error: z.ZodError): RefusalMessage {
-  return { reason: "not_valid", message: z.prettifyError(error) };
-}
-
 /** Makes the REST server of the machine. See api/inspection/openapi.yaml. */
 export function createServer(
   inspections: Inspections,
   logger: NonNullable<FastifyServerOptions["logger"]> = false,
 ): FastifyInstance {
-  // The scheduler reads the state each second, so a log line for each request is too much.
-  const server = Fastify({
-    logger,
-    logController: new LogController({ disableRequestLogging: true }),
-  });
-
-  server.setErrorHandler(async (error, request, reply) => {
-    const known = httpError.safeParse(error);
-    const status = known.success ? known.data.statusCode : 500;
-    if (status >= 500) {
-      request.log.error(error);
-    }
-    const refusal: RefusalMessage =
-      status < 500
-        ? { reason: "not_valid", message: "The body is not JSON." }
-        : { reason: "unavailable", message: "The inspection program has an error." };
-    await reply.status(status < 500 ? 400 : 503).send(refusal);
-  });
+  const server = createRestServer("inspection program", logger);
 
   server.post("/inspections", async (request, reply) => {
     const body = newInspection.safeParse(request.body);
@@ -79,7 +55,7 @@ export function createServer(
   });
 
   server.get<{ Params: { order: string } }>("/inspections/:order", async (request, reply) => {
-    const order = z.coerce.number().pipe(orderNumber).safeParse(request.params.order);
+    const order = orderInPath.safeParse(request.params.order);
     if (!order.success) {
       return reply.status(400).send(notValid(order.error));
     }

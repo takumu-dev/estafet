@@ -9,17 +9,21 @@ internal sealed class TcpRelay : IAsyncDisposable
 {
     private readonly Lock _lock = new();
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
-    private readonly int _serverPort;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _work;
     private CancellationTokenSource _cut = new();
 
-    public TcpRelay(int serverPort)
+    /// <summary>Opens the port for the clients.</summary>
+    /// <param name="findServerPort">Finds the port of the server when the relay has its own one.
+    /// </param>
+    public TcpRelay(Func<int> findServerPort)
     {
-        _serverPort = serverPort;
         _listener.Start();
+        ServerPort = findServerPort();
         _work = AcceptAsync();
     }
+
+    public int ServerPort { get; }
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
@@ -82,7 +86,7 @@ internal sealed class TcpRelay : IAsyncDisposable
         using TcpClient far = new();
         try
         {
-            await far.ConnectAsync(IPAddress.Loopback, _serverPort, cut);
+            await far.ConnectAsync(IPAddress.Loopback, ServerPort, cut);
             // The end of one direction closes the two connections.
             _ = await Task.WhenAny(
                 near.GetStream().CopyToAsync(far.GetStream(), cut),

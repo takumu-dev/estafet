@@ -2,9 +2,10 @@ syntax = "proto3";
 
 // The world program connects the device programs to the simulated hardware.
 //
-// The world program has two versions. In the 3D world, a part moves only when the fingers of an arm
-// carry it. The calculated world has no arms: each part is in a place, and the program of an arm says
-// when the part is in a different one. The scheduler cannot reach these services.
+// The world program has two versions. In the 3D world, a part moves only when the fingers of an arm or
+// the tray of a vehicle carry it. The calculated world has no arms and no vehicles: each part is in a
+// place, and the program of an arm or a vehicle says when the part is in a different one. The
+// scheduler cannot reach these services.
 //
 // All lengths are in metres, all angles in radians, all forces in newtons, and all times in seconds
 // on the clock of the run. Positions are in the frame of the factory: x and y are the same as in the
@@ -32,6 +33,14 @@ service ArmHardware {
 
   // Reads the real position of a part.
   rpc GetPart(GetPartRequest) returns (GetPartResponse);
+}
+
+// The hardware of the vehicles. Only the 3D world has it.
+service VehicleHardware {
+  // Lets one vehicle drive. The first request has the name of the vehicle, and each request sets the
+  // speed until the next one. The answers have the real position, approximately 50 times in a second.
+  // The vehicle stops when the call ends, also when the connection is lost.
+  rpc Drive(stream DriveRequest) returns (stream DriveResponse);
 }
 
 // The movements of parts without hardware. Only the calculated world has them.
@@ -79,6 +88,26 @@ message GetPartResponse {
   double height = 5;
 }
 
+message DriveRequest {
+  // The name of the vehicle in the factory file. Only the first request needs it. An unknown name gets
+  // NOT_FOUND.
+  string vehicle = 1;
+  // Metres per second. With a negative speed, the vehicle drives back.
+  double speed = 2;
+  // Radians per second. A positive speed turns the vehicle to the left.
+  double turn_speed = 3;
+}
+
+message DriveResponse {
+  // The time of the position.
+  double time = 1;
+  // The center of the vehicle on the floor.
+  double x = 2;
+  double y = 3;
+  // The direction of the vehicle. 0 is along x, and it becomes larger to the left.
+  double turn = 4;
+}
+
 message GetPlaceRequest {
   // The name of the place, for example "waiting-1". An unknown name gets NOT_FOUND.
   string place = 1;
@@ -92,7 +121,8 @@ message GetPlaceResponse {
 message PutPartRequest {
   // The name of the part. An unknown name gets NOT_FOUND.
   string part = 1;
-  // The name of the place, for example "waiting-1". An unknown name gets NOT_FOUND.
+  // The name of the place, for example "waiting-1". A vehicle that drives is also a place, with the
+  // name of the vehicle. An unknown name gets NOT_FOUND.
   string place = 2;
 }
 

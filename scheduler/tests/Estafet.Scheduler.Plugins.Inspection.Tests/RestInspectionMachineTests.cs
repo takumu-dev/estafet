@@ -1,7 +1,8 @@
 using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
 using Estafet.Scheduler.Plugins.Testing;
+using Estafet.Scheduler.Plugins.Tests;
+using Estafet.Scheduler.RestConnections;
 
 namespace Estafet.Scheduler.Plugins.Inspection.Tests;
 
@@ -19,15 +20,17 @@ public sealed class RestInspectionMachineTests : IAsyncDisposable
     private readonly JumpingClock _clock = new();
     private readonly ScriptedServer _server = new();
     private readonly HttpClient _http;
+    private readonly RestConnection _rest;
     private readonly List<OrderReport> _reports = [];
     private readonly RestInspectionMachine _machine;
 
     public RestInspectionMachineTests()
     {
         _http = new HttpClient(_server) { BaseAddress = new Uri("http://inspection-1") };
+        _rest = new RestConnection(_http, TimeProvider.System);
         _machine = new RestInspectionMachine(
             "inspection-1",
-            _http,
+            _rest,
             new ConnectionKeeper(TimeProvider.System),
             _clock,
             _askInterval);
@@ -36,6 +39,7 @@ public sealed class RestInspectionMachineTests : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _machine.DisposeAsync();
+        _rest.Dispose();
         _http.Dispose();
         _server.Dispose();
     }
@@ -142,31 +146,4 @@ public sealed class RestInspectionMachineTests : IAsyncDisposable
 
     private Task<OrderReport> ProcessAsync() => _machine.ProcessAsync(
         new ProcessOrder(7, "B1", 1), _reports.Add, TestContext.Current.CancellationToken);
-
-    /// <summary>Gives one prepared answer for each request.</summary>
-    private sealed class ScriptedServer : HttpMessageHandler
-    {
-        private readonly Queue<(HttpStatusCode Status, string Body)?> _answers = [];
-
-        public List<string> Requests { get; } = [];
-
-        public void Answer(HttpStatusCode status, string body) => _answers.Enqueue((status, body));
-
-        public void Fail() => _answers.Enqueue(null);
-
-        protected override async Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            string body = request.Content is null
-                ? ""
-                : await request.Content.ReadAsStringAsync(cancellationToken);
-            Requests.Add($"{request.Method} {request.RequestUri?.AbsolutePath} {body}");
-            return _answers.Dequeue() is (HttpStatusCode status, string answer)
-                ? new HttpResponseMessage(status)
-                {
-                    Content = new StringContent(answer, Encoding.UTF8, "application/json"),
-                }
-                : throw new HttpRequestException("The connection stopped.");
-        }
-    }
 }

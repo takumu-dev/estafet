@@ -4,12 +4,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { createGrpcTransport } from "@connectrpc/connect-node";
+import { followClock, RunClock } from "@estafet/common/clock";
+import { loggerOptions, untilStopped } from "@estafet/common/rest";
 
 import { Inspections } from "./inspections.js";
-import { RunClock } from "./run-clock.js";
 import { readSettingsFile } from "./run-file.js";
 import { createServer } from "./server.js";
-import { followClock, WorldPartPlace } from "./world-link.js";
+import { WorldPartPlace } from "./world-link.js";
 
 /** How long the active order can continue after the stop, in milliseconds of real time. */
 const orderLimitMs = 30_000;
@@ -39,31 +40,19 @@ async function serve(machine: string): Promise<number> {
     machine,
   );
   const inspections = new Inspections(clock, place, settings.durations);
-  // The log lines have the same fields as those of the other programs.
-  const server = createServer(inspections, {
-    base: { program: machine, run: settings.run },
-    messageKey: "message",
-    timestamp: () => `,"time":"${new Date().toISOString()}"`,
-    formatters: { level: (level) => ({ level }) },
-  });
+  const server = createServer(inspections, loggerOptions(machine, settings.run));
 
   const stop = new AbortController();
-  const stopped = new Promise<void>((resolve) => {
-    for (const signal of ["SIGTERM", "SIGINT"] as const) {
-      process.once(signal, () => {
-        resolve();
-      });
-    }
-  });
-  const following = followClock(
-    createGrpcTransport({ baseUrl: options["clock-address"] }),
-    machine,
+  const stopped = untilStopped();
+  const following = followClock({
+    transport: createGrpcTransport({ baseUrl: options["clock-address"] }),
+    program: machine,
     clock,
-    stop.signal,
-    (message) => {
+    signal: stop.signal,
+    warn: (message) => {
       server.log.warn(message);
     },
-  );
+  });
   // The time of the run is necessary for the first order.
   await Promise.race([clock.waitUntil(Number.MIN_VALUE), stopped]);
   await server.listen({ host: "0.0.0.0", port: Number(options.port) });

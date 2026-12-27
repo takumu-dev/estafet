@@ -6,9 +6,11 @@ import pytest
 from estafet_common.arm_kinematics import (
     HandPose,
     OutOfReach,
+    Side,
     hand_pose,
     joints_for,
     reaches,
+    side_between,
 )
 
 
@@ -52,6 +54,41 @@ def test_the_roll_joint_never_turns_more_than_a_quarter() -> None:
     assert not isinstance(joints, OutOfReach)
 
     assert abs(joints[4]) <= math.pi / 2
+
+
+@pytest.mark.parametrize("y", [-0.01, 0.0, 0.01])
+def test_the_arm_turns_to_the_given_side_for_a_point_behind_it(y: float) -> None:
+    left = joints_for(HandPose(-0.7, y, 0.6, 0.0), Side.LEFT)
+    right = joints_for(HandPose(-0.7, y, 0.6, 0.0), Side.RIGHT)
+    assert not isinstance(left, OutOfReach)
+    assert not isinstance(right, OutOfReach)
+
+    assert (left[0], right[0]) == pytest.approx((math.pi, -math.pi), abs=0.02)
+    assert hand_pose(left).x == pytest.approx(hand_pose(right).x)
+
+
+def test_the_side_has_no_effect_for_other_points() -> None:
+    pose = HandPose(-0.35, -0.65, 0.6, 0.0)
+
+    assert joints_for(pose, Side.LEFT) == joints_for(pose, Side.RIGHT)
+
+
+@pytest.mark.parametrize(
+    ("origin", "target", "side"),
+    [
+        ((-0.7, 0.0), (0.0, 0.55), Side.LEFT),
+        ((-0.7, 0.0), (-0.35, -0.65), Side.RIGHT),
+        ((0.35, -0.65), (-0.7, 0.0), Side.RIGHT),
+        # Only the target is directly behind the arm, and the origin is a little to the left.
+        ((-0.6, 0.065), (-0.7, -0.069), Side.LEFT),
+        ((-0.7, 0.01), (-0.7, -0.01), Side.LEFT),
+        ((0.7, 0.0), (0.0, -0.55), Side.LEFT),
+    ],
+)
+def test_the_side_gives_the_shorter_turn(
+    origin: tuple[float, float], target: tuple[float, float], side: Side
+) -> None:
+    assert side_between(origin, target) is side
 
 
 def test_a_point_that_is_too_far_is_out_of_reach() -> None:

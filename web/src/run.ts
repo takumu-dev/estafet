@@ -25,14 +25,19 @@ export const runQuery = /* GraphQL */ `
         state
         startedAt
         endedAt
+        expectedEnd
+        vehicle
         failure
         planned {
           number
           part
           device
+          task
           from
           to
           program
+          startArea
+          endArea
           start
           end
         }
@@ -48,6 +53,15 @@ export const runQuery = /* GraphQL */ `
         model
         state
       }
+      vehicles {
+        name
+        vendor
+        model
+        state
+        place
+        part
+        expectedArrival
+      }
     }
   }
 `;
@@ -62,20 +76,26 @@ export const runEventsQuery = /* GraphQL */ `
 
 export const runStates = ["WAITING", "RUNNING", "DONE", "FAILED", "STOPPED"] as const;
 export const stepStates = ["PLANNED", "RUNNING", "DONE", "FAILED"] as const;
+export const stepTasks = ["MOVE", "PROCESS", "BRING_VEHICLE", "DRIVE", "RELEASE_VEHICLE"] as const;
 export const deviceStates = ["CONNECTING", "READY", "BUSY"] as const;
 
 const stepSchema = z.object({
   state: z.enum(stepStates),
   startedAt: z.number().nullable(),
   endedAt: z.number().nullable(),
+  expectedEnd: z.number().nullable(),
+  vehicle: z.string().nullable(),
   failure: z.string().nullable(),
   planned: z.object({
     number: z.int(),
     part: z.string(),
     device: z.string(),
+    task: z.enum(stepTasks),
     from: z.string().nullable(),
     to: z.string().nullable(),
     program: z.int().nullable(),
+    startArea: z.string().nullable(),
+    endArea: z.string().nullable(),
     start: z.number(),
     end: z.number(),
   }),
@@ -102,10 +122,22 @@ export const runSchema = z.object({
       state: z.enum(deviceStates),
     }),
   ),
+  vehicles: z.array(
+    z.object({
+      name: z.string(),
+      vendor: z.string(),
+      model: z.string(),
+      state: z.enum(deviceStates),
+      place: z.string(),
+      part: z.string().nullable(),
+      expectedArrival: z.number().nullable(),
+    }),
+  ),
 });
 
 export type Run = z.infer<typeof runSchema>;
 export type Step = z.infer<typeof stepSchema>;
+export type Vehicle = Run["vehicles"][number];
 export type RunState = Run["state"];
 export type StepState = Step["state"];
 export type DeviceState = Run["devices"][number]["state"];

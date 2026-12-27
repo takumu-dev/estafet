@@ -1,0 +1,46 @@
+{
+  "headerId": 21,
+  "timestamp": "1970-01-01T00:00:05.000Z",
+  "version": "3.0.1",
+  "manufacturer": "Trolvanti",
+  "serialNumber": "vehicle-2",
+  "orderId": "7-end",
+  "orderUpdateId": 0,
+  "lastNodeId": "machining-dock-2-approach",
+  "lastNodeSequenceId": 2,
+  "nodeStates": [
+    {
+      "nodeId": "inspection-dock-1-approach",
+      "sequenceId": 4,
+      "released": true,
+      "nodePosition": { "x": 3.65, "y": -1.27, "mapId": "factory" }
+    },
+    {
+      "nodeId": "inspection-dock-1",
+      "sequenceId": 6,
+      "released": true,
+      "nodePosition": { "x": 3.65, "y": -0.65, "theta": 1.5708, "mapId": "factory" }
+    }
+  ],
+  "edgeStates": [
+    { "edgeId": "7-end-3", "sequenceId": 3, "released": true },
+    { "edgeId": "7-end-5", "sequenceId": 5, "released": true }
+  ],
+  "driving": true,
+  "mobileRobotPosition": {
+    "x": 0.36,
+    "y": 2.71,
+    "theta": -0.88,
+    "mapId": "factory",
+    "localized": true
+  },
+  "loads": [{ "loadId": "B1" }],
+  "actionStates": [
+    { "actionId": "7-end-wait", "actionType": "waitForTrigger", "actionStatus": "WAITING" }
+  ],
+  "instantActionStates": [],
+  "powerSupply": { "stateOfCharge": 100, "charging": false },
+  "operatingMode": "AUTOMATIC",
+  "errors": [],
+  "safetyState": { "activeEmergencyStop": "NONE", "fieldViolation": false }
+}

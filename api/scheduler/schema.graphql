@@ -28,7 +28,7 @@ type Device {
 type Part {
   name: String!
   type: String!
-  "The place of the part, or the arm that moves it."
+  "The place of the part, or the arm or vehicle that moves it."
   place: String!
 }
 
@@ -44,12 +44,17 @@ type PlannedStep {
   number: Int!
   part: String!
   device: String!
-  "The start of a movement. A process has no such place."
+  task: StepTask!
+  "The start of a movement. It is null for a vehicle."
   from: String
-  "The end of a movement. A process has no such place."
+  "The end of a movement. It is null for a vehicle."
   to: String
-  "The program of a process. A movement has no program."
+  "The program of a process."
   program: Int
+  "Where a transport starts."
+  startArea: String
+  "Where a transport ends."
+  endArea: String
   start: Float!
   end: Float!
 }
@@ -73,6 +78,8 @@ type Run {
   steps: [Step!]!
   parts: [Part!]!
   devices: [Device!]!
+  "The vehicles of the fleet manager. It is one of the devices."
+  vehicles: [Vehicle!]!
 }
 
 type RunError {
@@ -85,7 +92,7 @@ type RunError {
 type RunEvent {
   kind: RunEventKind!
   time: Float!
-  "The number of the step that started or ended."
+  "The number of the step that started, changed or ended."
   step: Int
 }
 
@@ -97,6 +104,24 @@ type Step {
   endedAt: Float
   "Why the step failed."
   failure: String
+  "When the device expects the end of an active step, if it knows it."
+  expectedEnd: Float
+  "The vehicle that does the step of a transport."
+  vehicle: String
+}
+
+type Vehicle {
+  name: String!
+  "The company that makes the vehicle."
+  vendor: String!
+  model: String!
+  state: DeviceState!
+  "The dock where the vehicle is, or where it goes now."
+  place: String!
+  "The part of the transport that the vehicle does."
+  part: String
+  "When the vehicle will be at the dock. Only one that drives has it, or one that stopped on the way."
+  expectedArrival: Float
 }
 
 enum DeviceState {
@@ -111,6 +136,7 @@ enum RunEventKind {
   NEW_PLAN
   RUN_STARTED
   STEP_STARTED
+  STEP_CHANGED
   STEP_ENDED
   RUN_ENDED
   ERROR
@@ -129,4 +155,12 @@ enum StepState {
   RUNNING
   DONE
   FAILED
+}
+
+enum StepTask {
+  MOVE
+  PROCESS
+  BRING_VEHICLE
+  DRIVE
+  RELEASE_VEHICLE
 }

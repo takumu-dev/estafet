@@ -10,11 +10,13 @@ namespace Estafet.Scheduler.Tests;
 
 public sealed class ExecutorTests : IAsyncDisposable
 {
+    private const int _vehicles = 2;
     private readonly JumpingClock _clock = new();
     private readonly EventRecorder _recorder = new();
     private readonly FakeDevice _arm;
     private readonly FakeDevice _machine;
     private readonly FakeDevice _otherMachine;
+    private readonly FakeDevice _fleet;
     private readonly DeviceSet _devices;
     private readonly Executor _executor;
     private readonly WatchedClock _runningClock;
@@ -24,9 +26,11 @@ public sealed class ExecutorTests : IAsyncDisposable
         _arm = new FakeDevice("arm", _clock);
         _machine = new FakeDevice("machine", _clock);
         _otherMachine = new FakeDevice("other", _clock);
+        _fleet = new FakeDevice("fleet", _clock);
         _devices = new DeviceSet(
             new Dictionary<string, IArm> { ["arm"] = _arm },
-            new Dictionary<string, IMachine> { ["machine"] = _machine, ["other"] = _otherMachine });
+            new Dictionary<string, IMachine> { ["machine"] = _machine, ["other"] = _otherMachine },
+            new Dictionary<string, IFleetManager> { ["fleet"] = _fleet });
         _runningClock = new WatchedClock(_clock);
         _executor = NewExecutor(_devices, _runningClock);
     }
@@ -39,6 +43,7 @@ public sealed class ExecutorTests : IAsyncDisposable
         await _arm.DisposeAsync();
         await _machine.DisposeAsync();
         await _otherMachine.DisposeAsync();
+        await _fleet.DisposeAsync();
     }
 
     [Fact]
@@ -108,7 +113,8 @@ public sealed class ExecutorTests : IAsyncDisposable
         await using FakeDevice secondArm = new("arm-b", _clock);
         await using DeviceSet devices = new(
             new Dictionary<string, IArm> { ["arm"] = _arm, ["arm-b"] = secondArm },
-            new Dictionary<string, IMachine>());
+            new Dictionary<string, IMachine>(),
+            new Dictionary<string, IFleetManager>());
         Executor executor = NewExecutor(devices, _runningClock);
         _arm.HoldOrders();
 
@@ -270,7 +276,7 @@ public sealed class ExecutorTests : IAsyncDisposable
 
         Directory.Delete(folder, recursive: true);
         Executor executor = new(
-            _devices, _runningClock, numbers, new RunEventPublisher([_recorder]));
+            _devices, _runningClock, numbers, vehicles: 0, new RunEventPublisher([_recorder]));
 
         (_, RunOutcome outcome) = await executor.ExecuteAsync(
             PlanOf(Move(1, "B1", "rack", "machine"), Process(2, "B1")), Cancellation, Cancellation);
@@ -282,7 +288,74 @@ public sealed class ExecutorTests : IAsyncDisposable
         Assert.Empty(_machine.Orders);
     }
 
-    private static MoveStep Move(int number, string part, string from, string to) =>
+    [Fact]
+    public async Task All_steps_of_a_transport_have_one_number_and_the_arms_go_to_the_dock()
+    {
+        (_, RunOutcome outcome) = await ExecuteAsync(
+            Process(1, "B1"),
+            Transport(2, "B1", TransportTask.BringVehicle),
+            Move(3, "B1", "machine", null),
+            Transport(4, "B1", TransportTask.Drive),
+            Move(5, "B1", null, "rack"),
+            Transport(6, "B1", TransportTask.ReleaseVehicle));
+
+        Assert.IsType<RunOutcome.Done>(outcome);
+        TransportOrder transport = new(2, "B1", "west", "east");
+        Assert.Equal(
+            [$"bring {transport}", $"drive {transport}", $"release {transport}"], _fleet.Orders);
+        Assert.Equal(
+            [
+                new MoveOrder(3, "B1", "machine", "west-dock-1"),
+                new MoveOrder(4, "B1", "east-dock-1", "rack"),
+            ],
+            _arm.Orders);
+    }
+
+    /// <summary>A later transport could otherwise take the last vehicle before an earlier one.
+    /// </summary>
+    [Fact]
+    public async Task A_transport_starts_only_when_a_vehicle_is_free_for_it()
+    {
+        _fleet.HoldOrders();
+        PlannedStep[] steps =
+        [
+            .. Enumerable.Range(0, _vehicles + 1).SelectMany(index => new[]
+            {
+                Transport((3 * index) + 1, $"B{index}", TransportTask.BringVehicle),
+                Transport((3 * index) + 2, $"B{index}", TransportTask.Drive),
+                Transport((3 * index) + 3, $"B{index}", TransportTask.ReleaseVehicle),
+            }),
+        ];
+
+        Task<RunEnded> execution = ExecuteAsync(steps);
+        await WaitForOrdersAsync(_fleet);
+        Assert.Equal(_vehicles, _fleet.Orders.Count);
+        _fleet.Permit();
+
+        Assert.IsType<RunOutcome.Done>((await execution).Outcome);
+        string[] orders = [.. _fleet.Orders.Select(order => $"{order}")];
+        int lastStart = Array.FindIndex(orders, order => order.StartsWith("bring", StringComparison.Ordinal)
+            && order.Contains($"B{_vehicles}", StringComparison.Ordinal));
+        Assert.Contains(orders[..lastStart], order => order.StartsWith("release", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_vehicle_without_a_known_place_ends_the_run_with_the_reason()
+    {
+        _fleet.DocksAreKnown = false;
+
+        (_, RunOutcome outcome) = await ExecuteAsync(
+            Transport(1, "B1", TransportTask.BringVehicle), Move(2, "B1", "machine", null));
+
+        Assert.Equal(
+            new RunOutcome.Failed("fleet", "The device did not say where the vehicle is."), outcome);
+        Assert.Empty(_arm.Orders);
+    }
+
+    private static TransportStep Transport(int number, string part, TransportTask task) =>
+        new(number, part, "fleet", default, default, task, "west", "east");
+
+    private static MoveStep Move(int number, string part, string? from, string? to) =>
         new(number, part, "arm", default, default, from, to);
 
     private static ProcessStep Process(int number, string part) =>
@@ -292,6 +365,7 @@ public sealed class ExecutorTests : IAsyncDisposable
         devices,
         clock,
         Example.OrderNumbers(),
+        _vehicles,
         new RunEventPublisher([_recorder]));
 
     private static Plan PlanOf(params PlannedStep[] steps) => new(1, "First plan", default, steps);

@@ -46,7 +46,12 @@ export function StepTable({ steps }: { steps: readonly Step[] }): ReactElement {
                 {formatTime(step.planned.start)} to {formatTime(step.planned.end)}
               </td>
               <td className="number">{step.startedAt !== null && formatTime(step.startedAt)}</td>
-              <td className="number">{step.endedAt !== null && formatTime(step.endedAt)}</td>
+              <td className="number">
+                {step.endedAt !== null && formatTime(step.endedAt)}
+                {step.endedAt === null && step.expectedEnd !== null && (
+                  <span className="quiet">expected {formatTime(step.expectedEnd)}</span>
+                )}
+              </td>
               <td className="number">
                 {step.startedAt !== null &&
                   step.endedAt !== null &&

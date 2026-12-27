@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exampleRun } from "./example-run.js";
+import { exampleRun, exampleRunWithVehicles } from "./example-run.js";
 import { makeTimeline } from "./timeline.js";
 
 describe("makeTimeline", () => {
@@ -7,11 +7,36 @@ describe("makeTimeline", () => {
     const rows = makeTimeline(exampleRun).rows;
 
     expect(
-      rows.map((row) => [row.device, row.steps.map((step) => step.step.planned.number)]),
+      rows.map((row) => [row.name, row.steps.map((step) => step.step.planned.number)]),
     ).toEqual([
       ["arm-2", [1, 3]],
       ["inspection-1", [2]],
     ]);
+  });
+
+  it("puts a transport in the row of its vehicle when the vehicle is known", () => {
+    const rows = makeTimeline(exampleRunWithVehicles).rows;
+
+    expect(
+      rows.map((row) => [row.name, row.steps.map((step) => step.step.planned.number)]),
+    ).toEqual([
+      ["arm-2", [4]],
+      ["arm-1", [2]],
+      ["fleet-1", [5]],
+      ["vehicle-1", [1, 3]],
+      ["vehicle-2", []],
+    ]);
+  });
+
+  it("has a box with the plan and the actual time, also when the plan has no duration", () => {
+    const vehicle = makeTimeline(exampleRunWithVehicles).rows[3];
+
+    expect(vehicle?.steps[0]?.planned.width).toBe(0);
+    expect(vehicle?.steps[0]?.box.left).toBeCloseTo((2 / 60) * 100);
+    expect(vehicle?.steps[0]?.box.width).toBeCloseTo((1 / 60) * 100);
+    // The plan is from 19 to 40 seconds, and the vehicle drives from 20 to 50 seconds.
+    expect(vehicle?.steps[1]?.box.left).toBeCloseTo((19 / 60) * 100);
+    expect(vehicle?.steps[1]?.box.width).toBeCloseTo((31 / 60) * 100);
   });
 
   it("puts the plan and the actual run on the same axis", () => {

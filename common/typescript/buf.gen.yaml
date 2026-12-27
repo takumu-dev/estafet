@@ -1,0 +1,12 @@
+# Makes the TypeScript code for the connection to the clock of the run.
+version: v2
+inputs:
+  - directory: ../../api
+    paths:
+      - ../../api/clock
+plugins:
+  - local: protoc-gen-es
+    out: src/generated
+    opt:
+      - target=ts
+      - import_extension=js

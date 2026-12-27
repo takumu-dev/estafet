@@ -9,7 +9,7 @@ from typing import Any, Literal, cast, override
 
 import msgspec
 import yaml
-from estafet_common.run_file import Material, Shape, WaitingType
+from estafet_common.run_file import Material, Shape, VehicleTrip, WaitingType
 from jsonschema import Draft202012Validator
 
 
@@ -25,6 +25,7 @@ class PlannedTimes:
     """How long the scheduler expects a robot movement to take, in seconds."""
 
     arm_move: float
+    vehicle_trip: VehicleTrip | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,12 +100,44 @@ class PlacesEntry:
 
 
 @dataclass(frozen=True, slots=True)
+class DockEntry:
+    """A dock in the factory file. The angle is in degrees."""
+
+    name: str
+    position: tuple[float, float]
+    turn: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
 class AreaEntry:
     """An area in the factory file."""
 
     arm: ArmEntry
     machines: tuple[MachineEntry, ...] = ()
     places: tuple[PlacesEntry, ...] = ()
+    docks: tuple[DockEntry, ...] = ()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class FleetManagerEntry:
+    """The fleet manager in the factory file. The scheduler checks the plugin data."""
+
+    name: str
+    plugin: str
+    vendor: str
+    model: str
+    address: str
+    settings: dict[str, object] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class VehicleEntry:
+    """A vehicle in the factory file. The start is an area and a dock, as in machining/dock-1."""
+
+    name: str
+    vendor: str
+    model: str
+    start: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +148,8 @@ class Factory:
     name: str
     planned_times: PlannedTimes
     areas: dict[str, AreaEntry]
+    fleet_manager: FleetManagerEntry | None = None
+    vehicles: tuple[VehicleEntry, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

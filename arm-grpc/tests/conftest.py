@@ -30,6 +30,9 @@ PLACES = {
     "waiting-1": Place("waiting-1", "inspection", "waiting", 4.0, 0.55, SURFACE, 1.57),
     "waiting-2": Place("waiting-2", "inspection", "waiting", 4.15, 0.55, SURFACE, 1.57),
     "inspection-1": Place("inspection-1", "inspection", "machine", 4.7, 0.0, SURFACE, 0.0),
+    "behind": Place("behind", "inspection", "machine", 3.3, 0.0, SURFACE, 1.57),
+    "dock-1": Place("dock-1", "inspection", "dock", 3.65, -0.65, SURFACE, 1.57),
+    "dock-2": Place("dock-2", "inspection", "dock", 4.35, -0.65, SURFACE, 1.57),
     "far-away": Place("far-away", "inspection", "waiting", 9.0, 0.0, SURFACE, 0.0),
 }
 

@@ -1,9 +1,11 @@
 """The size of each object on the floor. The 3D world and the check of the factory use it."""
 
 import math
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from estafet_common.run_file import Arm, Machine, Place, RunFile
+from estafet_common import vehicle_shape
+from estafet_common.run_file import Arm, Machine, Place
 
 from estafet_launcher.machine_models import MACHINE_MODELS
 
@@ -42,13 +44,13 @@ class Row:
         return math.dist((first.x, first.y), (last.x, last.y)) + _RACK_MARGIN
 
 
-def rows(run: RunFile) -> list[Row]:
-    """Return all rows of places. The place in a machine is not in a row."""
-    places: dict[str, list[Place]] = {}
-    for place in run.places:
-        if place.type != "machine":
-            places.setdefault(place.name.rsplit("-", 1)[0], []).append(place)
-    return [Row(name, tuple(row)) for name, row in places.items()]
+def rows(places: Iterable[Place]) -> list[Row]:
+    """Return all rows of places. The place in a machine or on a vehicle is not in a row."""
+    found: dict[str, list[Place]] = {}
+    for place in places:
+        if place.type not in ("machine", "dock"):
+            found.setdefault(place.name.rsplit("-", 1)[0], []).append(place)
+    return [Row(name, tuple(row)) for name, row in found.items()]
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +69,27 @@ class Footprint:
         """The directions of the two sides."""
         cos, sin = math.cos(self.turn), math.sin(self.turn)
         return (cos, sin), (-sin, cos)
+
+    @property
+    def corners(self) -> tuple[tuple[float, float], ...]:
+        """The four corners, counterclockwise."""
+        (ax, ay), (bx, by) = self.directions
+        length, depth = self.length / 2, self.depth / 2
+        return tuple(
+            (
+                self.x + ax * length * along + bx * depth * across,
+                self.y + ay * length * along + by * depth * across,
+            )
+            for along, across in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+        )
+
+    def distance_to(self, x: float, y: float) -> float:
+        """Return how far a point is from the rectangle. It is 0 for a point inside."""
+        gaps = (
+            max(0.0, abs((x - self.x) * side[0] + (y - self.y) * side[1]) - size / 2)
+            for size, side in zip((self.length, self.depth), self.directions, strict=True)
+        )
+        return math.hypot(*gaps)
 
     def half_width_along(self, direction: tuple[float, float]) -> float:
         """Return how far the rectangle goes from its center in a direction."""
@@ -100,21 +123,49 @@ def _arm(arm: Arm) -> Footprint:
     return Footprint(arm.name, arm.x, arm.y, 2 * ARM_BASE_RADIUS, 2 * ARM_BASE_RADIUS, 0.0)
 
 
-def footprints(run: RunFile) -> list[Footprint]:
+def footprints(
+    arms: Iterable[Arm], machines: Iterable[Machine], places: Sequence[Place]
+) -> list[Footprint]:
     """Return the area of each object that stands on the floor.
 
     A machine without a model has no area. The check of the factory finds it.
     """
-    places = {place.name: place for place in run.places}
+    place_of = {place.name: place for place in places}
     return [
-        *(_arm(arm) for arm in run.arms),
+        *(_arm(arm) for arm in arms),
         *(
-            _machine(machine, places[machine.name])
-            for machine in run.machines
+            _machine(machine, place_of[machine.name])
+            for machine in machines
             if machine.type in MACHINE_MODELS
         ),
         *(
             Footprint(row.name, row.x, row.y, row.rack_length, RACK_DEPTH, row.turn)
-            for row in rows(run)
+            for row in rows(places)
         ),
+    ]
+
+
+def docked_vehicles(places: Iterable[Place]) -> list[Footprint]:
+    """Return the area of a vehicle in each dock."""
+    return [
+        Footprint(dock.name, dock.x, dock.y, vehicle_shape.LENGTH, vehicle_shape.WIDTH, dock.turn)
+        for dock in places
+        if dock.type == "dock"
+    ]
+
+
+def dock_entrances(places: Iterable[Place]) -> list[Footprint]:
+    """Return the area that a vehicle needs between each dock and its approach point."""
+    way = vehicle_shape.APPROACH_DISTANCE
+    return [
+        Footprint(
+            dock.name,
+            dock.x - way / 2 * math.cos(dock.turn),
+            dock.y - way / 2 * math.sin(dock.turn),
+            way + vehicle_shape.LENGTH,
+            vehicle_shape.WIDTH,
+            dock.turn,
+        )
+        for dock in places
+        if dock.type == "dock"
     ]

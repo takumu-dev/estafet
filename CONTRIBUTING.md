@@ -50,15 +50,17 @@ without ROS 2.
 The scheduler has one plugin for each device API. Good examples are the
 plugins for [gRPC](scheduler/src/Estafet.Scheduler.Plugins.ArmGrpc),
 [ROS 2](scheduler/src/Estafet.Scheduler.Plugins.ArmRos2),
-[OPC UA](scheduler/src/Estafet.Scheduler.Plugins.CncOpcUa) and
-[REST](scheduler/src/Estafet.Scheduler.Plugins.Inspection).
+[OPC UA](scheduler/src/Estafet.Scheduler.Plugins.CncOpcUa),
+[REST](scheduler/src/Estafet.Scheduler.Plugins.Inspection) and
+[REST with events](scheduler/src/Estafet.Scheduler.Plugins.Fleet).
 
-1. Make a project that uses only `Estafet.Scheduler.Plugins`, and for a gRPC API
-   also `Estafet.Scheduler.GrpcConnections`. Its public class
-   implements `IArmPlugin` or `IMachinePlugin`. The class has the name of the
+1. Make a project that uses only `Estafet.Scheduler.Plugins`, and for a gRPC or REST
+   API also `Estafet.Scheduler.GrpcConnections` or
+   `Estafet.Scheduler.RestConnections`. Its public class
+   implements `IArmPlugin`, `IMachinePlugin` or `IFleetManagerPlugin`. The class has the name of the
    plugin, and the list of the products (vendor and model) that it supports.
-2. Make a test project with a class that inherits `ArmPluginRules` or
-   `MachinePluginRules` from `Estafet.Scheduler.Plugins.Testing`. The class only
+2. Make a test project with a class that inherits `ArmPluginRules`,
+   `MachinePluginRules` or `FleetManagerPluginRules` from `Estafet.Scheduler.Plugins.Testing`. The class only
    starts a small server that behaves as the device. The rules then test, for
    example, a lost connection.
    If the plugin asks the device again and again, take a hold of the clock

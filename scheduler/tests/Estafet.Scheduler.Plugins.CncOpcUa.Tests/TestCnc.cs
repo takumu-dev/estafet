@@ -33,6 +33,7 @@ internal sealed class TestCnc : TestDevice
     // The number of the method in the type. The client library calls the method with it.
     private const uint _storeAndStart = 7004;
 
+    private static readonly TimeSpan _startLimit = TimeSpan.FromSeconds(30);
     private readonly Lock _lock = new();
     private readonly List<ISA95JobOrderDataType> _orders = [];
     private readonly BaseDataVariableState _responses = new(null);
@@ -49,9 +50,11 @@ internal sealed class TestCnc : TestDevice
     private IServerInternal? _server;
     private OrderState _state = OrderState.Accepted;
 
-    private TestCnc(int port)
+    private TestCnc()
     {
-        _relay = new TcpRelay(port);
+        // The relay has its own port before the server looks for one, so they are always different.
+        _relay = new TcpRelay(FreePort);
+        int port = _relay.ServerPort;
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(null);
         _ = builder.Logging.ClearProviders();
         _ = builder.Services.AddOpcUa().AddServer(server =>
@@ -113,9 +116,10 @@ internal sealed class TestCnc : TestDevice
 
     public static async Task<TestCnc> StartAsync()
     {
-        TestCnc cnc = new(FreePort());
+        TestCnc cnc = new();
         await cnc._host.StartAsync(TestContext.Current.CancellationToken);
-        await cnc._isStarted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        // The server says nothing when it cannot start.
+        await cnc._isStarted.Task.WaitAsync(_startLimit, TestContext.Current.CancellationToken);
         return cnc;
     }
 

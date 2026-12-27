@@ -10,7 +10,9 @@ class CalculatedWorld:
 
     def __init__(self, run: RunFile) -> None:
         """Put each part into its first place."""
-        self._places: dict[str, str | None] = {place.name: None for place in run.places}
+        # A vehicle that drives is also a place. In a dock, the part is in the place of the dock.
+        names = [place.name for place in run.places] + [vehicle.name for vehicle in run.vehicles]
+        self._places: dict[str, str | None] = dict.fromkeys(names)
         self._place_of: dict[str, str] = {}
         for part in run.parts:
             self._places[part.start] = part.name

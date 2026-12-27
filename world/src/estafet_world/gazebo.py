@@ -13,9 +13,10 @@ from gz.msgs.clock_pb2 import Clock
 from gz.msgs.double_pb2 import Double
 from gz.msgs.model_pb2 import Model
 from gz.msgs.pose_v_pb2 import Pose_V
+from gz.msgs.twist_pb2 import Twist
 from gz.transport import Node
 
-from estafet_world.simulation import PartPose
+from estafet_world.simulation import PartPose, VehiclePose
 
 _FINGERS = ("left", "right")
 # Gazebo sends the clock 500 times in a second. The world program needs it 100 times.
@@ -30,11 +31,13 @@ class Gazebo:
     """
 
     def __init__(self, run: RunFile, loop: asyncio.AbstractEventLoop) -> None:
-        """Connect to all arms and parts of the run."""
+        """Connect to all arms, vehicles and parts of the run."""
         self._clock = RunClock()
         self._loop = loop
         self._last_tick = -math.inf
-        self._parts = frozenset(part.name for part in run.parts)
+        self._vehicles = tuple(vehicle.name for vehicle in run.vehicles)
+        # The parts and the vehicles. All other objects stand on the floor.
+        self._moving = frozenset([*(part.name for part in run.parts), *self._vehicles])
         self._arms = tuple(arm.name for arm in run.arms)
         self._joints: dict[str, Joints] = {}
         self._poses: dict[str, PartPose] = {}
@@ -50,6 +53,10 @@ class Gazebo:
             ]
             for arm in self._arms
         }
+        self._vehicle_publishers = {
+            vehicle: self._node.advertise(f"/{vehicle}/cmd_vel", Twist)
+            for vehicle in self._vehicles
+        }
         self._node.subscribe(Clock, "/world/estafet/clock", self._on_clock)
         self._node.subscribe(Pose_V, "/world/estafet/dynamic_pose/info", self._on_poses)
         for arm in self._arms:
@@ -63,10 +70,10 @@ class Gazebo:
         return self._clock
 
     async def wait_until_complete(self, timeout_seconds: float) -> bool:
-        """Wait until Gazebo reports each arm and each part. Return False when it does not."""
+        """Wait until Gazebo reports each object that can move. Return False when it does not."""
         end = time.monotonic() + timeout_seconds
         while time.monotonic() < end:
-            if self._joints.keys() >= set(self._arms) and self._poses.keys() >= self._parts:
+            if self._joints.keys() >= set(self._arms) and self._poses.keys() >= self._moving:
                 return True
             await asyncio.sleep(0.1)
         return False
@@ -89,6 +96,18 @@ class Gazebo:
         """Return the real position of a part."""
         return self._poses[part]
 
+    def command_vehicle(self, vehicle: str, speed: float, turn_speed: float) -> None:
+        """Set the speed of a vehicle."""
+        command = Twist()
+        command.linear.x = speed
+        command.angular.z = turn_speed
+        self._vehicle_publishers[vehicle].publish(command)
+
+    def vehicle_pose(self, vehicle: str) -> VehiclePose:
+        """Return the real position of a vehicle."""
+        pose = self._poses[vehicle]
+        return VehiclePose(pose.x, pose.y, pose.turn)
+
     def _on_clock(self, message: Clock) -> None:
         now = message.sim.sec + message.sim.nsec * 1e-9
         if now - self._last_tick >= _CLOCK_INTERVAL:
@@ -98,9 +117,9 @@ class Gazebo:
     def _on_poses(self, message: Pose_V) -> None:
         poses = {}
         for pose in message.pose:
-            if pose.name in self._parts:
+            if pose.name in self._moving:
                 p, q = pose.position, pose.orientation
-                # The direction of the x axis of the part, seen from above.
+                # The direction of the x axis of the object, seen from above.
                 turn = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y**2 + q.z**2))
                 poses[pose.name] = PartPose(p.x, p.y, p.z, turn)
         self._poses = poses

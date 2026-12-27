@@ -28,15 +28,20 @@ using testing::FakeHardware;
 struct Arm {
     Result<void> move(const MoveOrder& order = testing::order(1)) {
         ClockHold hold = clock.hold();
-        return mover.move(
+        const double start = clock.now();
+        const Result<void> result = mover.move(
             order, [this](Phase phase, int picks) { phases.emplace_back(phase, picks); }, hold,
             std::stop_token{});
+        // The clock goes on after the end of the hold.
+        seconds = clock.now() - start;
+        return result;
     }
 
     RunClock clock;
     FakeHardware hardware{clock};
     Mover mover{testing::arm_1(), testing::places(), hardware};
     std::vector<std::pair<Phase, int>> phases;
+    double seconds{};
     // The clock goes on as soon as the arm waits.
     std::jthread ticking{[this](const std::stop_token& stop) {
         while (clock.wait_until_idle(stop) && !stop.stop_requested()) {
@@ -56,6 +61,18 @@ TEST_CASE("the part goes to the target, and the arm goes back to its rest positi
     CHECK(arm.phases ==
           std::vector<std::pair<Phase, int>>{
               {Phase::pick, 1}, {Phase::carry, 1}, {Phase::place, 1}, {Phase::go_back, 1}});
+}
+
+TEST_CASE("the arm does not go around its front from a place behind it") {
+    const std::string target = GENERATE("dock-1", "dock-2", "waiting-1");
+    Arm arm;
+    arm.hardware.part_pose.x = -0.7;
+    arm.hardware.part_pose.y = 4.0;
+
+    CHECK(arm.move({.number = 1, .part = "B1", .origin = "cnc-1", .target = target}));
+
+    // The long way to each of these places needs more than 18 seconds.
+    CHECK(arm.seconds < 17.0);
 }
 
 TEST_CASE("the arm tries again when a pick misses") {

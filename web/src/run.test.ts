@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { buildSchema, isEnumType, parse, validate } from "graphql";
 import { describe, expect, it } from "vitest";
-import { deviceStates, runEventsQuery, runQuery, runStates, stepStates } from "./run.js";
+import { deviceStates, runEventsQuery, runQuery, runStates, stepStates, stepTasks } from "./run.js";
 
 const schema = buildSchema(
   readFileSync(new URL("../../api/scheduler/schema.graphql", import.meta.url), "utf8"),
@@ -15,6 +15,7 @@ describe("the requests of the page", () => {
   it.each([
     ["RunState", runStates],
     ["StepState", stepStates],
+    ["StepTask", stepTasks],
     ["DeviceState", deviceStates],
   ])("know all values of %s", (name, values) => {
     const type = schema.getType(name);

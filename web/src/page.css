@@ -192,6 +192,7 @@ section {
   position: absolute;
   top: 6px;
   bottom: 6px;
+  min-width: 4px;
   outline-offset: 2px;
 }
 

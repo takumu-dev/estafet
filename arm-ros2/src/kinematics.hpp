@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <expected>
 
 /// The shape of the arm model, and the joint positions for a point in its reach.
@@ -28,6 +29,9 @@ struct HandPose {
     bool operator==(const HandPose&) const = default;
 };
 
+/// The side to which the yaw joint turns for a point directly behind the arm.
+enum class Side : std::uint8_t { left, right };
+
 /// The arm cannot put its hand at this point.
 struct OutOfReach {
     bool operator==(const OutOfReach&) const = default;
@@ -35,7 +39,12 @@ struct OutOfReach {
 
 /// Returns the joint positions that put the hand at a pose, with the elbow up. The hand is the same
 /// after half a turn, so the roll joint uses the smaller angle.
-[[nodiscard]] std::expected<Joints, OutOfReach> joints_for(const HandPose& pose);
+[[nodiscard]] std::expected<Joints, OutOfReach> joints_for(const HandPose& pose,
+                                                           Side side = Side::left);
+
+/// Returns the side with the shorter turn between two points. The side is important only when one
+/// of the points is directly behind the arm.
+[[nodiscard]] Side side_between(const HandPose& origin, const HandPose& target);
 
 /// Returns where the hand is with these joint positions.
 [[nodiscard]] HandPose hand_pose(const Joints& joints);

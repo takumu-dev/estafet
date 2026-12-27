@@ -2,8 +2,8 @@
 
 import asyncio
 import time
-from collections.abc import Callable, Collection
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass, field
 
 # How far the clock moves in one step, in seconds.
 STEP = 0.5
@@ -25,6 +25,8 @@ class Question:
 
     time: float
     reports: tuple[OrderReports, ...] = ()
+    # The number of messages from each other program to this one.
+    messages: Mapping[str, int] = field(default_factory=dict[str, int])
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +34,9 @@ class Confirmation:
     """The program did all its work for the time."""
 
     worked: bool
-    reports: OrderReports | None = None
+    reports: tuple[OrderReports, ...] = ()
+    # The number of messages from this program to each other one.
+    messages: Mapping[str, int] = field(default_factory=dict[str, int])
 
 
 class Follower:
@@ -79,6 +83,8 @@ class SteppedClock:
         self._read_real_time = real_time
         self._devices = {name: Follower() for name in devices}
         self._scheduler = Follower()
+        # The number of messages between two devices, with the names of the sender and the receiver.
+        self._messages: dict[tuple[str, str], int] = {}
         self._now = STEP
         self._steps = 0
         self._real_time = 0.0
@@ -123,14 +129,31 @@ class SteppedClock:
         """
         devices = await self._ask_devices()
         while True:
-            reports = tuple(answer.reports for answer in devices if answer.reports is not None)
-            scheduler = await self._scheduler.ask(Question(self._now, reports))
+            scheduler = await self._scheduler.ask(Question(self._now, devices.reports))
             if not scheduler.worked:
                 return
             devices = await self._ask_devices()
-            if not any(answer.worked for answer in devices):
+            if not devices.worked:
                 return
 
-    async def _ask_devices(self) -> list[Confirmation]:
-        question = Question(self._now)
-        return await asyncio.gather(*(device.ask(question) for device in self._devices.values()))
+    async def _ask_devices(self) -> Confirmation:
+        """Ask all devices, and again while messages between them give them more work."""
+        worked = False
+        reports: tuple[OrderReports, ...] = ()
+        while True:
+            before = dict(self._messages)
+            answers = await asyncio.gather(
+                *(
+                    device.ask(Question(self._now, messages=self._messages_to(name)))
+                    for name, device in self._devices.items()
+                )
+            )
+            for name, answer in zip(self._devices, answers, strict=True):
+                worked = worked or answer.worked
+                reports += answer.reports
+                self._messages |= {(name, to): count for to, count in answer.messages.items()}
+            if self._messages == before:
+                return Confirmation(worked, reports)
+
+    def _messages_to(self, name: str) -> dict[str, int]:
+        return {sender: count for (sender, to), count in self._messages.items() if to == name}

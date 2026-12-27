@@ -14,6 +14,7 @@ public sealed class DeviceConnectionsTests
     private readonly JumpingClock _clock = new();
     private readonly FakeArmPlugin _arms = new();
     private readonly FakeMachinePlugin _machines = new();
+    private readonly FakeFleetPlugin _fleets = new();
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
@@ -24,6 +25,15 @@ public sealed class DeviceConnectionsTests
 
         Assert.Same(Assert.Single(_arms.Devices), devices.Arms["arm-2"]);
         Assert.Same(Assert.Single(_machines.Devices), devices.Machines["inspection-1"]);
+    }
+
+    [Fact]
+    public async Task The_fleet_manager_is_also_a_device_with_a_plugin()
+    {
+        await using DeviceSet devices = await ConnectAsync(Example.RunInTwoAreas());
+
+        Assert.Same(Assert.Single(_fleets.Devices), devices.FleetManagers["fleet-1"]);
+        Assert.Contains(devices.FleetManagers["fleet-1"], devices.All);
     }
 
     [Fact]
@@ -77,6 +87,7 @@ public sealed class DeviceConnectionsTests
                 devices,
                 new WatchedClock(_clock),
                 Example.OrderNumbers(),
+                vehicles: 0,
                 new RunEventPublisher([]))
             .ExecuteAsync(plan, Cancellation, Cancellation);
 
@@ -147,7 +158,7 @@ public sealed class DeviceConnectionsTests
 
     private Task<Checked<DeviceSet>> TryAsync(RunFile run, params IDevicePlugin[] more) =>
         new DeviceConnections(
-            [_arms, _machines, .. more], new PluginServices(_clock, TimeProvider.System))
+            [_arms, _machines, _fleets, .. more], new PluginServices(_clock, TimeProvider.System))
             .ConnectAsync(run);
 
     private async Task<DeviceSet> ConnectAsync(RunFile run, params IDevicePlugin[] more) =>

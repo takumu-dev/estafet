@@ -1,5 +1,6 @@
 """The gRPC services of the world program. See api/clock/ and api/world/."""
 
+import asyncio
 import math
 from collections.abc import AsyncIterator, Collection
 from typing import Never, cast
@@ -24,6 +25,8 @@ from estafet_world.world import World
 # How often the clock service sends the time, in seconds.
 CLOCK_INTERVAL = 0.1
 _MIN_DURATION = 0.1
+# How often a vehicle that drives gets its position, in seconds.
+_POSE_INTERVAL = 0.02
 
 
 type _FollowContext = grpc.aio.ServicerContext[clock_pb2.FollowRequest, clock_pb2.FollowResponse]
@@ -90,16 +93,20 @@ class SteppedClockService(clock_pb2_grpc.ClockServicer):
                     clock_pb2.OrderReports(order=entry.order, count=entry.count)
                     for entry in question.reports
                 ],
+                messages=[
+                    clock_pb2.MessageCount(program=program, count=count)
+                    for program, count in question.messages.items()
+                ],
             )
             answer = await anext(request_iterator, None)
             if answer is None:
                 return
             message = answer.confirmation
-            reports = message.reports if message.HasField("reports") else None
             follower.confirm(
                 Confirmation(
                     message.worked,
-                    None if reports is None else OrderReports(reports.order, reports.count),
+                    tuple(OrderReports(entry.order, entry.count) for entry in message.reports),
+                    {entry.program: entry.count for entry in message.messages},
                 )
             )
 
@@ -233,3 +240,53 @@ class ArmHardwareService(world_pb2_grpc.ArmHardwareServicer):
         return world_pb2.GetPartResponse(
             x=pose.x, y=pose.y, z=pose.z, turn=pose.turn, height=part.height
         )
+
+
+type _DriveContext = grpc.aio.ServicerContext[world_pb2.DriveRequest, world_pb2.DriveResponse]
+
+
+class VehicleHardwareService(world_pb2_grpc.VehicleHardwareServicer):
+    """The vehicles of the 3D world."""
+
+    def __init__(self, world: World) -> None:
+        """Use the functions of the world."""
+        self._world = world
+
+    async def Drive(
+        self, request_iterator: AsyncIterator[world_pb2.DriveRequest], context: _DriveContext
+    ) -> AsyncIterator[world_pb2.DriveResponse]:
+        """Let a vehicle drive, and send its position until the client has no more commands."""
+        first = await anext(request_iterator, world_pb2.DriveRequest())
+        vehicle = first.vehicle
+        if (problem := self._world.set_vehicle_speed(vehicle, 0.0, 0.0)) is not None:
+            await _refuse(context, problem)
+        commands = asyncio.create_task(self._follow(vehicle, first, request_iterator))
+        try:
+            while not commands.done():
+                pose = self._world.vehicle(vehicle)
+                if isinstance(pose, UnknownName):
+                    await _refuse(context, pose)
+                yield world_pb2.DriveResponse(
+                    time=self._world.clock.now, x=pose.x, y=pose.y, turn=pose.turn
+                )
+                await self._world.clock.sleep(_POSE_INTERVAL)
+            if not commands.result():
+                await context.abort(grpc.StatusCode.INVALID_ARGUMENT, "A speed is not a number.")
+        finally:
+            commands.cancel()
+            self._world.set_vehicle_speed(vehicle, 0.0, 0.0)
+
+    async def _follow(
+        self,
+        vehicle: str,
+        first: world_pb2.DriveRequest,
+        requests: AsyncIterator[world_pb2.DriveRequest],
+    ) -> bool:
+        """Do each command. Return False when one of them is not valid."""
+        request: world_pb2.DriveRequest | None = first
+        while request is not None:
+            if not (math.isfinite(request.speed) and math.isfinite(request.turn_speed)):
+                return False
+            self._world.set_vehicle_speed(vehicle, request.speed, request.turn_speed)
+            request = await anext(requests, None)
+        return True

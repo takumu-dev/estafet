@@ -5,6 +5,7 @@ using Estafet.Scheduler.Devices;
 using Estafet.Scheduler.Execution;
 using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Plugins.Testing;
+using Estafet.Scheduler.Runs;
 using HotChocolate.Execution;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -26,7 +27,9 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     private readonly FakeTimeProvider _realTime = new();
     private readonly FakeDevice _arm;
     private readonly FakeDevice _machine;
-    private readonly DeviceSet _devices;
+    private readonly List<FakeDevice> _moreDevices = [];
+    private RunFile _run = Example.Run();
+    private DeviceSet _devices;
     private WebApplication? _app;
 
     public SchedulerAppTests()
@@ -36,7 +39,8 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _machine = new FakeDevice("inspection-1", workTime);
         _devices = new DeviceSet(
             new Dictionary<string, IArm> { [_arm.Name] = _arm },
-            new Dictionary<string, IMachine> { [_machine.Name] = _machine });
+            new Dictionary<string, IMachine> { [_machine.Name] = _machine },
+            new Dictionary<string, IFleetManager>());
     }
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -51,6 +55,11 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         await _devices.DisposeAsync();
         await _arm.DisposeAsync();
         await _machine.DisposeAsync();
+        foreach (FakeDevice device in _moreDevices)
+        {
+            await device.DisposeAsync();
+        }
+
         Directory.Delete(_folder, recursive: true);
     }
 
@@ -330,6 +339,51 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_saved_run_has_the_vehicle_the_dock_and_all_tasks_of_a_transport()
+    {
+        await UseTwoAreasAsync();
+        _ = await StartAsync();
+        await StartRunAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(200));
+
+        RunEnded end = await _recorder.WaitForAsync<RunEnded>();
+
+        Assert.IsType<RunOutcome.Done>(end.Outcome);
+        Assert.Equal(
+            [
+                "1|move|rack-1|cnc-1", "2|process|1", "3|bring_vehicle|machining|inspection",
+                "4|move|cnc-1", "5|drive|machining|inspection", "6|move|inspection-1",
+                "7|release_vehicle|machining|inspection", "8|process|1",
+                "9|move|inspection-1|waiting-1",
+            ],
+            ReadRows(
+                """
+                SELECT concat_ws('|',
+                  number, task, from_place, to_place, program, start_area, end_area)
+                FROM planned_step ORDER BY number
+                """));
+        // All steps of the transport have the number of its first step.
+        Assert.Equal(["3|3", "3|5", "3|7"], ReadRows(
+            """
+            SELECT concat_ws('|', device_order.number, device_order.step)
+            FROM device_order JOIN planned_step
+              ON planned_step.plan = device_order.plan AND planned_step.number = device_order.step
+            WHERE device = 'fleet-1' ORDER BY device_order.step
+            """));
+        Assert.Equal(
+            [
+                "3|running|vehicle-1|machining-dock-1|1", "3|done|vehicle-1|machining-dock-1|0",
+                "5|running|vehicle-1|inspection-dock-1|1",
+                "5|done|vehicle-1|inspection-dock-1|0",
+            ],
+            ReadRows(
+                """
+                SELECT concat_ws('|', step, state, vehicle, place, expected_end IS NOT NULL)
+                FROM order_report WHERE step IN (3, 5) ORDER BY id
+                """));
+    }
+
+    [Fact]
     public async Task One_plan_can_be_read_by_its_number()
     {
         HttpClient page = await StartAsync();
@@ -402,6 +456,21 @@ public sealed class SchedulerAppTests : IAsyncDisposable
 
     private WebApplication App => _app ?? throw new InvalidOperationException("Not started.");
 
+    /// <summary>Replaces the factory of the test by one with two areas and vehicles.</summary>
+    private async Task UseTwoAreasAsync()
+    {
+        _run = Example.RunInTwoAreas();
+        await _devices.DisposeAsync();
+        JumpingClock workTime = new();
+        _moreDevices.AddRange(_run.Devices.Select(device => new FakeDevice(device.Name, workTime)));
+        _devices = new DeviceSet(
+            _run.Arms.ToDictionary(arm => arm.Name, IArm (arm) => Fake(arm)),
+            _run.Machines.ToDictionary(machine => machine.Name, IMachine (machine) => Fake(machine)),
+            new Dictionary<string, IFleetManager> { ["fleet-1"] = Fake(_run.Fleet!.Manager) });
+
+        FakeDevice Fake(Device device) => _moreDevices.Single(fake => fake.Name == device.Name);
+    }
+
     private async Task StartRunAsync()
     {
         _clock.AdvanceTo(TimeSpan.FromSeconds(1));
@@ -419,7 +488,8 @@ public sealed class SchedulerAppTests : IAsyncDisposable
             ["History"] = _folder,
             ["ReadyFile"] = Path.Combine(_folder, "ready"),
         });
-        SchedulerApp.AddModules(builder, Example.Run(), _clock, _realTime, _devices, Example.OrderNumbers());
+        SchedulerApp.AddModules(
+            builder, _run, _clock, _realTime, _devices, Example.OrderNumbers());
         // The recorder is the last one, so all modules know an event when a test sees it.
         _ = builder.Services.AddSingleton<IRunObserver>(_recorder);
         _app = SchedulerApp.Build(builder);
