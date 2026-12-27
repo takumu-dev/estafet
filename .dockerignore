@@ -12,3 +12,5 @@ runs/
 **/*.generated.ts
 **/src/generated/
 .*_cache/
+# The Blender projects. The 3D world loads only the exported models.
+**/*.blend

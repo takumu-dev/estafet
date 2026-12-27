@@ -13,6 +13,7 @@ from estafet_common.arm_kinematics import (
 from estafet_common.machine_movements import MACHINE_MOVEMENTS
 from estafet_common.run_file import Arm, Part, Place, RunFile
 
+from estafet_launcher.detailed_models import DetailedModels
 from estafet_launcher.footprints import (
     ARM_BASE_RADIUS,
     RACK_DEPTH,
@@ -24,6 +25,7 @@ from estafet_launcher.shapes import (
     DARK,
     GRAY,
     TABLE_FRICTION,
+    Shapes,
     Size,
     box,
     cylinder,
@@ -31,6 +33,7 @@ from estafet_launcher.shapes import (
     inertia,
     solid,
     system,
+    together,
     visual,
 )
 from estafet_launcher.vehicle_model import vehicle_model
@@ -102,7 +105,7 @@ class _Link:
     offset: float
     mass: float
     size: Size
-    shape: str
+    shape: Shapes
 
 
 def _rack(row: Row) -> str:
@@ -111,7 +114,7 @@ def _rack(row: Row) -> str:
     height = first.z
     middle = math.dist((first.x, first.y), (row.x, row.y))
     offsets = [math.dist((first.x, first.y), (place.x, place.y)) - middle for place in row.places]
-    marks = "".join(
+    marks = together(
         # A dark field shows each place.
         visual(f"mark_{index}", box((0.07, 0.14, 0.002)), GRAY, f"{x:g} 0 {height:g} 0 0 0")
         for index, x in enumerate(offsets)
@@ -239,8 +242,8 @@ def _arm(arm: Arm) -> str:
     )
 
 
-def world_model(run: RunFile) -> str:
-    """Return the 3D world of a run."""
+def world_model(run: RunFile, detailed: DetailedModels) -> str:
+    """Return the 3D world of a run. A device without a detailed model has its simple shapes."""
     places = {place.name: place for place in run.places}
     return (
         "<?xml version='1.0'?><sdf version='1.11'><world name='estafet'>"
@@ -262,7 +265,9 @@ def world_model(run: RunFile) -> str:
         + "".join(_rack(row) for row in rows(run.places))
         + "".join(
             MACHINE_MODELS[machine.type].in_place(
-                places[machine.name], MACHINE_MOVEMENTS.get(machine.type, ())
+                places[machine.name],
+                MACHINE_MOVEMENTS.get(machine.type, ()),
+                detailed.of(machine.vendor, machine.model),
             )
             for machine in run.machines
         )

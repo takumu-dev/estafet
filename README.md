@@ -140,6 +140,7 @@ change of the planner or of the other plugins.
 | `fleet/`      | The fleet manager with a REST API, in TypeScript                                                               |
 | `inspection/` | The program of an inspection machine with a REST API, in TypeScript                                            |
 | `launcher/`   | Makes the 3D world and the list of programs from the factory file                                              |
+| `models/`     | How the devices look in the 3D world: Blender projects and the exported models                                 |
 | `scenarios/`  | The scenario files: the parts of a run and their steps                                                         |
 | `scheduler/`  | The scheduler with its GraphQL API, in C#                                                                      |
 | `scripts/`    | The checks                                                                                                     |

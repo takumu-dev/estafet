@@ -6,6 +6,7 @@ from pathlib import Path
 
 from estafet_launcher.combine import RunLabel, combine
 from estafet_launcher.compose_file import compose_file
+from estafet_launcher.detailed_models import DetailedModels
 from estafet_launcher.input_files import FileProblems, read_factory, read_scenario
 from estafet_launcher.planned_problems import planned_problems
 from estafet_launcher.window_layout import window_layout
@@ -62,7 +63,8 @@ def main(arguments: list[str] | None = None) -> int:
     (output / "run.json").write_text(run.to_json(), encoding="utf-8")
     (output / "problems.json").write_text(problems.to_json(), encoding="utf-8")
     if not options.fast:
-        (output / "world.sdf").write_text(world_model(run), encoding="utf-8")
+        detailed = DetailedModels(options.root / "models")
+        (output / "world.sdf").write_text(world_model(run, detailed), encoding="utf-8")
         (output / "window.config").write_text(window_layout(run), encoding="utf-8")
     (output / "compose.yaml").write_text(compose_file(run, fast=options.fast), encoding="utf-8")
     return 0

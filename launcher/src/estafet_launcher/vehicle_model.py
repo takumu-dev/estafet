@@ -22,6 +22,7 @@ from estafet_launcher.shapes import (
     solid,
     sphere,
     system,
+    together,
     visual,
 )
 
@@ -48,7 +49,7 @@ def _body() -> str:
             _YELLOW,
             f"0 0 {_GROUND + _BODY_HEIGHT / 2:g} 0 0 0",
         )
-        + "".join(
+        + together(
             visual(
                 f"{side}_{end}_cover",
                 box((LENGTH / 2 - 0.10, 0.06, _BODY_HEIGHT)),
@@ -75,7 +76,7 @@ def _body() -> str:
             "scanner", cylinder(0.04, 0.05), DARK, f"{LENGTH / 2 - 0.06:g} 0 {top + 0.025:g} 0 0 0"
         )
         # Two balls without friction keep the body level. The two wheels do the remaining work.
-        + "".join(
+        + together(
             solid(
                 f"{end}_caster",
                 sphere(_CASTER_RADIUS),
