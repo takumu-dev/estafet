@@ -1,10 +1,11 @@
 """The detailed models are only for the eyes, and they agree with the simple shapes."""
 
+import itertools
 import json
 import math
 import shutil
 import struct
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from compression import zstd
 from pathlib import Path
 from typing import Any
@@ -17,10 +18,21 @@ from estafet_launcher.__main__ import main
 ROOT = Path(__file__).parents[2]
 MODELS = ROOT / "models"
 FOLDER_OF_THE_WORLD = "file:///opt/estafet-models/"
-# How far small parts, such as a handle, can be outside the solid shapes, in metres.
+# How far small pieces, such as a handle, can be outside the simple shapes, in metres.
 MARGIN = 0.02
+# The simple shapes leave a gap at each joint of an arm, and simple moving parts have no motors.
+MARGIN_AT_JOINTS = 0.1
+LINKS_WITH_JOINTS = {"turret", "upper_arm", "forearm", "hand"} | {
+    part.name for parts in MACHINE_MOVEMENTS.values() for part in parts
+}
+# Only the first and the last piece of a rack with six places have legs.
+PIECES_WITHOUT_LEGS = {"place_1", "place_2", "place_3", "place_4"}
+ARM_FINGERS = {"left_finger", "right_finger"}
+ARM_PARTS = {"base", "turret", "upper_arm", "forearm", "hand", "palm"} | ARM_FINGERS
 
 type Point = tuple[float, float, float]
+# The smallest and the largest value on each axis.
+type Limits = tuple[tuple[float, float], ...]
 
 
 @pytest.fixture
@@ -32,7 +44,7 @@ def root(tmp_path: Path) -> Path:
 
 
 def _models(root: Path) -> dict[str, ET.Element]:
-    arguments = ["machining", f"--root={root}", f"--output={root}/run", "--run=r", "--version=0"]
+    arguments = ["two-areas", f"--root={root}", f"--output={root}/run", "--run=r", "--version=0"]
     assert main(arguments) == 0
     # The launcher wrote this file a moment ago.
     world = ET.parse(root / "run/world.sdf").getroot()  # noqa: S314 - see above
@@ -48,47 +60,110 @@ def _files(model: ET.Element) -> dict[str, Path]:
     }
 
 
+def _box(low: Sequence[float], high: Sequence[float]) -> Iterator[Point]:
+    """Return the eight corners of a box."""
+    (x, y, z) = zip(low, high, strict=True)
+    yield from itertools.product(x, y, z)
+
+
+def _turn(point: Point, quaternion: Sequence[float]) -> Point:
+    x, y, z, w = quaternion
+    rows = (
+        (1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)),
+        (2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)),
+        (2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)),
+    )
+    a, b, c = (sum(k * v for k, v in zip(row, point, strict=True)) for row in rows)
+    return a, b, c
+
+
+def _move(point: Point, offset: Sequence[float]) -> Point:
+    x, y, z = (a + b for a, b in zip(point, offset, strict=True))
+    return x, y, z
+
+
 def _corners(file: Path) -> Iterator[Point]:
     """Return the corners of the box around each object in a glTF file."""
     data = file.read_bytes()
     (length,) = struct.unpack_from("<I", data, 12)
     content: dict[str, Any] = json.loads(data[20 : 20 + length])
     for node in content["nodes"]:
-        x, y, z, w = node.get("rotation", (0, 0, 0, 1))
-        matrix = (
-            (1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)),
-            (2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)),
-            (2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)),
-        )
-        move = node.get("translation", (0, 0, 0))
         for primitive in content["meshes"][node["mesh"]]["primitives"]:
             box = content["accessors"][primitive["attributes"]["POSITION"]]
-            for corner in range(8):
-                point = [box["max" if corner >> axis & 1 else "min"][axis] for axis in range(3)]
-                px, py, pz = (
-                    sum(row[axis] * point[axis] for axis in range(3)) + offset
-                    for row, offset in zip(matrix, move, strict=True)
-                )
-                yield px, py, pz
+            for corner in _box(box["min"], box["max"]):
+                turned = _turn(corner, node.get("rotation", (0, 0, 0, 1)))
+                yield _move(turned, node.get("translation", (0, 0, 0)))
 
 
-def _solid_corners(model: ET.Element) -> Iterator[Point]:
-    for shape in model.iter("collision"):
-        x, y, z, *turns = map(float, (shape.findtext("pose") or "").split())
-        assert turns == [0, 0, 0]
-        size = [float(value) / 2 for value in (shape.findtext("geometry/box/size") or "").split()]
-        yield x - size[0], y - size[1], z - size[2]
-        yield x + size[0], y + size[1], z + size[2]
+def _simple_corners(geometry: ET.Element) -> Iterator[Point]:
+    """Return the corners of the box around a simple shape."""
+    if size := geometry.findtext("box/size"):
+        half = [float(value) / 2 for value in size.split()]
+    else:
+        radius = float(geometry.findtext("*/radius") or "")
+        length = geometry.findtext("cylinder/length")
+        half = [radius, radius, float(length) / 2 if length else radius]
+    yield from _box([-value for value in half], half)
 
 
-def test_the_vendor_and_the_model_select_the_detailed_model(root: Path) -> None:
+def _limits(link: ET.Element) -> Limits:
+    """Return the box around all that people see of a link, in the frame of the link."""
+    points: list[Point] = []
+    for shape in link.iter("visual"):
+        *offset, roll, pitch, yaw = map(float, (shape.findtext("pose") or "").split())
+        # Only turns around x are in use.
+        assert (pitch, yaw) == (0, 0)
+        turn = (math.sin(roll / 2), 0, 0, math.cos(roll / 2))
+        geometry = shape.find("geometry")
+        assert geometry is not None
+        uri = geometry.findtext("mesh/uri")
+        corners = (
+            _corners(MODELS / uri.removeprefix(FOLDER_OF_THE_WORLD))
+            if uri
+            else _simple_corners(geometry)
+        )
+        points += (_move(_turn(corner, turn), offset) for corner in corners)
+    return tuple((min(values), max(values)) for values in zip(*points, strict=True))
+
+
+def _links(models: dict[str, ET.Element]) -> dict[tuple[str, str], ET.Element]:
+    return {
+        (name, link.attrib["name"]): link
+        for name, model in models.items()
+        for link in model.iter("link")
+        if name != "floor"
+    }
+
+
+@pytest.mark.parametrize(
+    ("names", "folder", "parts"),
+    [
+        (
+            ("cnc-1", "cnc-1-moving-parts"),
+            "frasmark-m5",
+            {"body", "light", "head", "carriage", "tool"},
+        ),
+        (
+            ("inspection-1", "inspection-1-moving-parts"),
+            "okulavo-s2",
+            {"body", "light", "carriage", "probe"},
+        ),
+        (("arm-1",), "brontavel-b6", ARM_PARTS),
+        (("arm-2",), "ostrimek-t6", ARM_PARTS),
+        (("vehicle-1",), "trolvanti-v1", {"body", "left_wheel", "right_wheel"}),
+        (("rack",), "rack", {"place", "left_end", "right_end"}),
+        (("A1",), "plate-aluminum-120x50x25", {"body"}),
+        (("B1",), "block-steel-50x50x80", {"body"}),
+        (("C1",), "tube-plastic-50x50x80", {"body"}),
+    ],
+)
+def test_each_object_has_its_detailed_model(
+    root: Path, names: tuple[str, ...], folder: str, parts: set[str]
+) -> None:
     models = _models(root)
 
-    files = _files(models["cnc-1"]) | _files(models["cnc-1-moving-parts"])
-    assert files == {
-        part: MODELS / f"frasmark-m5/{part}.glb"
-        for part in ("body", "light", "head", "carriage", "tool")
-    }
+    files = {part: file for name in names for part, file in _files(models[name]).items()}
+    assert files == {part: MODELS / folder / f"{part}.glb" for part in parts}
     assert all(file.is_file() for file in files.values())
 
 
@@ -101,6 +176,40 @@ def test_a_device_without_a_detailed_model_has_its_simple_shapes(root: Path) -> 
 
     assert not _files(models["cnc-1"])
     assert "roof_visual" in {shape.attrib["name"] for shape in models["cnc-1"].iter("visual")}
+
+
+def test_a_part_with_a_different_size_has_its_simple_shapes(root: Path) -> None:
+    scenario = root / "scenarios/two-areas.yaml"
+    text = scenario.read_text(encoding="utf-8")
+    scenario.write_text(text.replace("[0.12, 0.05, 0.025]", "[0.10, 0.05, 0.025]"), "utf-8")
+
+    models = _models(root)
+
+    assert not _files(models["A1"])
+    assert _files(models["B1"])
+
+
+def test_a_row_has_one_piece_of_the_rack_for_each_place(root: Path) -> None:
+    factory = root / "factories/standard.yaml"
+    text = factory.read_text(encoding="utf-8")
+    factory.write_text(
+        text.replace("name: rack, type: waiting, count: 6", "name: rack, type: waiting, count: 3"),
+        "utf-8",
+    )
+
+    rack = _models(root)["rack"]
+
+    pieces = [link for link in rack.iter("link") if link.attrib["name"] != "body"]
+    assert [set(_files(piece)) for piece in pieces] == [
+        {"left_end", "place"},
+        {"place"},
+        {"place", "right_end"},
+    ]
+    assert [float((piece.findtext("pose") or "").split()[0]) for piece in pieces] == [
+        -0.15,
+        0,
+        0.15,
+    ]
 
 
 def test_a_detailed_model_does_not_change_the_solid_shapes(root: Path) -> None:
@@ -130,29 +239,46 @@ def test_the_world_uses_each_file_in_the_folder_of_a_model(root: Path) -> None:
     assert used == set(MODELS.glob("*/*.glb"))
 
 
-def test_a_detailed_body_has_the_size_of_its_solid_shapes(root: Path) -> None:
-    model = _models(root)["cnc-1"]
-    solid = list(zip(*_solid_corners(model), strict=True))
-    detailed = list(zip(*_corners(_files(model)["body"]), strict=True))
+def test_each_detailed_part_has_the_size_of_its_simple_shapes(root: Path) -> None:
+    detailed = _links(_models(root))
+    shutil.rmtree(root / "models")
+    simple = _links(_models(root))
 
-    for axis in (0, 1):
-        assert min(detailed[axis]) == pytest.approx(min(solid[axis]), abs=MARGIN)
-        assert max(detailed[axis]) == pytest.approx(max(solid[axis]), abs=MARGIN)
-    assert min(detailed[2]) == pytest.approx(0, abs=0.001)
+    assert detailed.keys() == simple.keys()
+    for name, link in detailed.items():
+        if link.find("visual") is None or name[1] in PIECES_WITHOUT_LEGS:
+            continue
+        margin = MARGIN_AT_JOINTS if name[1] in LINKS_WITH_JOINTS else MARGIN
+        for limits, expected in zip(_limits(link), _limits(simple[name]), strict=True):
+            assert limits == pytest.approx(expected, abs=margin), name
+
+
+def test_the_detailed_parts_have_exactly_their_size(root: Path) -> None:
+    models = _models(root)
+
+    for name, size in {
+        "A1": (0.12, 0.05, 0.025),
+        "B1": (0.05, 0.05, 0.08),
+        "C1": (0.05, 0.05, 0.08),
+    }.items():
+        [link] = models[name].iter("link")
+        for (low, high), length in zip(_limits(link), size, strict=True):
+            assert (low, high) == pytest.approx((-length / 2, length / 2), abs=0.0005), name
 
 
 def test_detailed_moving_parts_do_not_go_lower_than_the_simple_ones(root: Path) -> None:
-    files = _files(_models(root)["cnc-1-moving-parts"])
-    shutil.rmtree(root / "models")
-    links = {link.attrib["name"]: link for link in _models(root)["cnc-1-moving-parts"].iter("link")}
+    def lowest(models: dict[str, ET.Element]) -> dict[str, float]:
+        return {
+            name: min(_limits(link)[2][0] for link in model.iter("link"))
+            for name, model in models.items()
+            if name.endswith("-moving-parts")
+        }
 
-    assert files.keys() == {part.name for part in MACHINE_MOVEMENTS["cnc"]}
-    lowest = math.inf
-    for link in links.values():
-        for shape in link.iter("visual"):
-            z = float((shape.findtext("pose") or "").split()[2])
-            lowest = min(lowest, z - float((shape.findtext(".//size") or "").split()[2]) / 2)
-    assert min(z for file in files.values() for _, _, z in _corners(file)) > lowest - 0.001
+    detailed = lowest(_models(root))
+    shutil.rmtree(root / "models")
+
+    for name, height in lowest(_models(root)).items():
+        assert detailed[name] > height - 0.001
 
 
 def _blocks(project: Path) -> Iterator[bytes]:

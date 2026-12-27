@@ -115,23 +115,27 @@ physics: other objects touch them. The detailed model in [`models/`](models) is 
 the eyes. A device without a detailed model shows its simple shapes.
 
 The vendor and the model in the factory file select the folder. For example, the model
-`M5` of the vendor `Frasmark` has the folder `models/frasmark-m5/`:
+`M5` of the vendor `Frasmark` has the folder `models/frasmark-m5/`. A folder has the
+project for [Blender](https://www.blender.org) 5.2 or later, and one exported file for
+each part that moves alone:
 
-| File                | Contents                                                                     |
-| ------------------- | ---------------------------------------------------------------------------- |
-| `frasmark-m5.blend` | The project for [Blender](https://www.blender.org) 5.2 or later              |
-| `body.glb`          | All that does not move                                                       |
-| `light.glb`         | The lens of the signal light. The world program sets its color               |
-| `<part>.glb`        | One moving part, with its name in `MACHINE_MOVEMENTS`, in its start position |
+| Object                                    | Exported files                                                                                                          |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Machine                                   | `body.glb`, `light.glb` (the world program sets its color), and one file for each part in `MACHINE_MOVEMENTS`           |
+| Arm                                       | `base.glb`, `turret.glb`, `upper_arm.glb`, `forearm.glb`, `hand.glb`, `palm.glb`, `left_finger.glb`, `right_finger.glb` |
+| Vehicle                                   | `body.glb`, `left_wheel.glb`, `right_wheel.glb`                                                                         |
+| Rack: `rack/`                             | `place.glb` for each place, `left_end.glb`, `right_end.glb`                                                             |
+| Part, for example `block-steel-50x50x80/` | `body.glb`. The shape, the material and the size in millimetres are those in the scenario file                          |
 
 You need Blender only to change a model, and not to start the factory.
 
 1. Open the project. Each exported file is one collection with the same name. The
    collection `physics_shapes` shows the simple shapes as lines, and Blender does not
-   export it. The origin is on the floor, below the place for the part, and one unit is
-   one metre.
-2. Change the model. Keep its outside at the simple shapes, because an arm stops only
-   there. The surface where the part stands must stay at a height of 0.45 m.
+   export it. One unit is one metre. The origin is on the floor: below the place for the
+   part in a machine and a rack, below the center of a vehicle, and below an arm that
+   points straight up. Only a part has its origin in its center.
+2. Change the model. Keep its outside at the simple shapes, because other objects stop
+   only there. The surface where the part stands must stay at a height of 0.45 m.
 3. Save the project, and select _File > Export All Collections_. Each collection keeps
    its export settings. _+Y Up_ must be off, because Gazebo does not turn a model.
 4. Run `scripts/check-python.sh`, and look at the result with `./start.sh --window`.
