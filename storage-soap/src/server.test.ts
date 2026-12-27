@@ -13,6 +13,8 @@ const rack = {
   incoming: "storage-in",
   outgoing: "storage-out",
   cells: [
+    { place: "storage-2-1", row: 2, column: 1 },
+    { place: "storage-1-3", row: 1, column: 3 },
     { place: "storage-2-3", row: 2, column: 3 },
     { place: "storage-1-1", row: 1, column: 1 },
   ],
@@ -250,6 +252,18 @@ test.each(["no XML", "<a><b></a>", ""])("the body %j gets a fault and no details
   expect(answer.body).not.toContain(".js");
   // The robot still operates.
   expect((await send("Store", example("store"))).status).toBe(200);
+});
+
+test("the robot does not read a very large request", async () => {
+  const space = " ".repeat(100_000);
+
+  const answer = await send("Store", example("store").replace("<order>", `${space}<order>`)).catch(
+    // The robot can also close the connection.
+    () => undefined,
+  );
+
+  expect(answer?.status).not.toBe(200);
+  expect(moves).toEqual([]);
 });
 
 test("the robot gives its definition to a client", async () => {

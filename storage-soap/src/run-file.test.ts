@@ -32,6 +32,37 @@ test("the rack and the positions of its places come from the run file", () => {
   expect(incoming?.reach).toBeCloseTo(-0.22, 4);
 });
 
+test("the positions follow the turn of the rack", () => {
+  const settings = readSettings(
+    JSON.stringify({
+      run: "run-7",
+      places: [
+        { name: "in", x: 1.1, y: 1.8, z: 0.45 },
+        { name: "out", x: 0.9, y: 1.8, z: 0.45 },
+        { name: "cell", x: 1.3, y: 2.2, z: 0.3 },
+      ],
+      storage_robots: [
+        {
+          name: "robot",
+          x: 1,
+          y: 2,
+          // The cells are in the direction of y, so x goes to the right.
+          turn: Math.PI / 2,
+          incoming: "in",
+          outgoing: "out",
+          cells: [{ place: "cell", row: 1, column: 1 }],
+          planned_move: 9,
+        },
+      ],
+    }),
+    "robot",
+  );
+
+  const cell = settings.kind === "settings" ? settings.positions.get("cell") : undefined;
+  expect(cell?.along).toBeCloseTo(0.3);
+  expect(cell?.reach).toBeCloseTo(0.2);
+});
+
 test.each([
   [example, "storage-robot-9", "The run has no storage robot storage-robot-9."],
   ["{", "storage-robot-1", "The run file is not JSON"],

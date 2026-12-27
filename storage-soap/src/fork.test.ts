@@ -118,6 +118,21 @@ test("no movement is so fast that a part can slip on the fork", async () => {
   }
 });
 
+test("no axis is faster than its limit, also in a high and long rack", async () => {
+  const farCell = new Map(positions).set("storage-2-3", { along: 6, surface: 3, reach: 0.22 });
+
+  await forkMover(robot, robot, farCell)("B1", "storage-in", "storage-2-3", new RunClock().hold());
+
+  const limits = { along: 0.6, height: 0.4, reach: 0.4 };
+  for (const { start, target, seconds } of robot.movements) {
+    for (const axis of ["along", "height", "reach"] as const) {
+      const distance = Math.abs(target[axis] - start[axis]);
+      // The highest speed of a movement that starts and ends smoothly.
+      expect((1.875 * distance) / seconds).toBeLessThanOrEqual(limits[axis] * 1.0001);
+    }
+  }
+});
+
 test("a fork that is still in a place goes back first", async () => {
   robot.position = { along: 0.16, height: 0.53, reach: 0.22 };
 

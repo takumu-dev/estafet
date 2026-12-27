@@ -39,3 +39,49 @@ test("work that fails gives a failed order with the reason, and the device is fr
   expect(states).toEqual(["running", "failed"]);
   expect((await orders.start({ order: 8 }, () => Promise.resolve(fails))).kind).toBe("started");
 });
+
+test("a stop fails the active order, and the end of its work changes nothing", async () => {
+  const orders = new DeviceOrders(new RunClock(), names);
+  let end: () => void = () => undefined;
+  const slow: Work = {
+    kind: "work",
+    run: () =>
+      new Promise((resolve) => {
+        end = () => {
+          resolve({ state: "done" });
+        };
+      }),
+  };
+  await orders.start({ order: 7 }, () => Promise.resolve(slow));
+
+  await orders.stop(Promise.resolve());
+  end();
+  await new Promise(setImmediate);
+
+  expect(orders.get(7)).toMatchObject({ state: "failed", failure: "The test program stopped." });
+});
+
+test("a device that stops while it looks for the part does not start the work", async () => {
+  const orders = new DeviceOrders(new RunClock(), names);
+  let hasStarted = false;
+  const work: Work = {
+    kind: "work",
+    run: () => {
+      hasStarted = true;
+      return Promise.resolve({ state: "done" });
+    },
+  };
+
+  const result = await orders.start({ order: 7 }, async () => {
+    await orders.stop(Promise.resolve());
+    return work;
+  });
+
+  expect(result).toEqual({
+    kind: "refused",
+    reason: "unavailable",
+    message: "The test program stops.",
+  });
+  expect(hasStarted).toBe(false);
+  expect(orders.get(7)).toBeUndefined();
+});
