@@ -7,12 +7,26 @@ from xml.etree import ElementTree as ET
 
 import pytest
 import yaml
+from estafet_common.arm_kinematics import (
+    FOREARM_LENGTH,
+    REST_JOINTS,
+    SHOULDER_HEIGHT,
+    TRAVEL_HEIGHT,
+    UPPER_ARM_LENGTH,
+    HandPose,
+    OutOfReach,
+    joints_for,
+)
+from estafet_common.machine_movements import MACHINE_MOVEMENTS, Slide
 from estafet_common.problems_file import Problem, ProblemsFile, read_problems_file
 from estafet_common.run_file import Fleet, RunFile, read_run_file
 from estafet_launcher.__main__ import main
 from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).parents[2]
+SCENARIOS = ROOT / "scenarios"
+# The thickest shape between the shoulder and the wrist.
+ARM_RADIUS = 0.05
 
 
 @pytest.fixture
@@ -156,11 +170,96 @@ def test_the_type_of_a_machine_selects_its_model(root: Path) -> None:
 
     models = _models(root)
     shapes = {
-        name: {shape.attrib["name"] for shape in models[name].iter("visual")}
+        name: {shape.attrib["name"] for shape in models[f"{name}-moving-parts"].iter("visual")}
         for name in ("cnc-1", "inspection-1")
     }
     assert "spindle_visual" in shapes["cnc-1"] - shapes["inspection-1"]
     assert "camera_visual" in shapes["inspection-1"] - shapes["cnc-1"]
+
+
+def test_each_machine_has_a_signal_light_with_the_name_that_the_world_program_uses(
+    root: Path,
+) -> None:
+    assert _launch(root) == 0
+
+    models = _models(root)
+    for machine in _run(root).machines:
+        [body] = models[machine.name].iter("link")
+        lights = [shape for shape in body.iter("visual") if shape.attrib["name"] == "light_visual"]
+        assert (body.attrib["name"], len(lights)) == ("body", 1)
+
+
+def test_each_moving_part_has_a_joint_and_a_motor_and_touches_nothing(root: Path) -> None:
+    assert _launch(root) == 0
+
+    models = _models(root)
+    for machine in _run(root).machines:
+        moving = models[f"{machine.name}-moving-parts"]
+        assert _pose(moving) == _pose(models[machine.name])
+        assert not list(moving.iter("collision"))
+        parts = MACHINE_MOVEMENTS[machine.type]
+        carrier = "world"
+        for part, joint, motor in zip(
+            parts, moving.iter("joint"), moving.iter("plugin"), strict=True
+        ):
+            assert (joint.findtext("parent"), joint.findtext("child")) == (carrier, part.name)
+            assert motor.findtext("joint_name") == joint.attrib["name"]
+            assert motor.findtext("topic") == f"/{machine.name}/{part.name}"
+            assert float(motor.findtext("cmd_max") or 0) == pytest.approx(part.speed)
+            carrier = part.name
+
+
+def _lowest_points(moving: ET.Element, machine_type: str) -> tuple[float, float]:
+    """Return the lowest point of the moving parts at the start, and while the machine works."""
+    at_start, at_work, way = math.inf, math.inf, 0.0
+    for part, link in zip(MACHINE_MOVEMENTS[machine_type], moving.iter("link"), strict=True):
+        if isinstance(part, Slide) and part.axis == (0, 0, 1):
+            way += min(part.stops)
+        for shape in link.iter("visual"):
+            size = shape.findtext(".//size")
+            height = float(size.split()[2] if size else shape.findtext(".//length") or 0)
+            bottom = _pose(shape)[2] - height / 2
+            at_start, at_work = min(at_start, bottom), min(at_work, bottom + way)
+    return at_start, at_work
+
+
+@pytest.mark.parametrize("scenario", [path.stem for path in sorted(SCENARIOS.glob("*.yaml"))])
+def test_the_moving_parts_touch_no_part_and_no_arm(root: Path, scenario: str) -> None:
+    assert _launch(root, scenario) == 0
+    run, models = _run(root), _models(root)
+    places = {place.name: place for place in run.places}
+    space = 0.03
+
+    for machine in run.machines:
+        place = places[machine.name]
+        arm = next(arm for arm in run.arms if arm.area == machine.area)
+        at_start, at_work = _lowest_points(models[f"{machine.name}-moving-parts"], machine.type)
+        # While the machine works, the arm is away.
+        assert at_work > place.z + max(part.height for part in run.parts) + space
+        # While the arm is there, the moving parts are in their start position. The arm comes from
+        # its rest position.
+        way = math.dist((arm.x, arm.y), (place.x, place.y))
+        above = joints_for(HandPose(way, 0.0, place.z + TRAVEL_HEIGHT, 0.0))
+        assert not isinstance(above, OutOfReach)
+        for step in range(101):
+            _, shoulder, elbow, *_ = (
+                a + (b - a) * step / 100 for a, b in zip(REST_JOINTS, above, strict=True)
+            )
+            for share in (0.0, 0.25, 0.5, 0.75, 1.0):
+                x = UPPER_ARM_LENGTH * math.sin(shoulder)
+                x += share * FOREARM_LENGTH * math.sin(shoulder + elbow)
+                z = SHOULDER_HEIGHT + UPPER_ARM_LENGTH * math.cos(shoulder)
+                z += share * FOREARM_LENGTH * math.cos(shoulder + elbow)
+                near_the_moving_parts = abs(x - way) < 0.2
+                assert not near_the_moving_parts or z + ARM_RADIUS + space < at_start
+
+
+def test_the_moving_parts_are_away_before_the_arm_comes() -> None:
+    """The arm opens its fingers for 0.4 seconds, and then it needs time for its way."""
+    for parts in MACHINE_MOVEMENTS.values():
+        for part in parts:
+            if isinstance(part, Slide) and part.axis == (0, 0, 1):
+                assert -min(part.stops) / part.speed < 0.7
 
 
 def test_each_object_stands_where_the_factory_file_says(root: Path) -> None:

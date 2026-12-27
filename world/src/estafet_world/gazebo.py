@@ -8,23 +8,33 @@ from typing import cast
 
 from estafet_common import RunClock
 from estafet_common.arm_kinematics import JOINT_NAMES, Joints
+from estafet_common.machine_movements import MACHINE_MOVEMENTS
 from estafet_common.run_file import RunFile
 from gz.msgs.clock_pb2 import Clock
 from gz.msgs.double_pb2 import Double
+from gz.msgs.material_color_pb2 import MaterialColor
 from gz.msgs.model_pb2 import Model
 from gz.msgs.pose_v_pb2 import Pose_V
 from gz.msgs.twist_pb2 import Twist
 from gz.transport import Node
 
-from estafet_world.simulation import PartPose, VehiclePose
+from estafet_world.simulation import LightColor, PartPose, VehiclePose
 
 _FINGERS = ("left", "right")
 # Gazebo sends the clock 500 times in a second. The world program needs it 100 times.
 _CLOCK_INTERVAL = 0.0099
+# Red, green and blue, from 0 to 1.
+_LIGHT_COLORS = {
+    LightColor.GREEN: (0.10, 0.90, 0.25),
+    LightColor.YELLOW: (1.00, 0.75, 0.05),
+    LightColor.RED: (0.95, 0.10, 0.08),
+}
 
 
 class Gazebo:
-    """Speaks with a Gazebo server on the same computer. It implements `Simulation`.
+    """Speaks with a Gazebo server on the same computer.
+
+    It implements `Simulation` and `MachineSimulation`.
 
     Gazebo calls the functions `_on_...` from its own threads. They only replace a value, or give
     the work to the event loop.
@@ -57,6 +67,12 @@ class Gazebo:
             vehicle: self._node.advertise(f"/{vehicle}/cmd_vel", Twist)
             for vehicle in self._vehicles
         }
+        self._machine_publishers = {
+            (machine.name, part.name): self._node.advertise(f"/{machine.name}/{part.name}", Double)
+            for machine in run.machines
+            for part in MACHINE_MOVEMENTS.get(machine.type, ())
+        }
+        self._light_publisher = self._node.advertise("/world/estafet/material_color", MaterialColor)
         self._node.subscribe(Clock, "/world/estafet/clock", self._on_clock)
         self._node.subscribe(Pose_V, "/world/estafet/dynamic_pose/info", self._on_poses)
         for arm in self._arms:
@@ -107,6 +123,20 @@ class Gazebo:
         """Return the real position of a vehicle."""
         pose = self._poses[vehicle]
         return VehiclePose(pose.x, pose.y, pose.turn)
+
+    def command_machine_part(self, machine: str, part: str, position: float) -> None:
+        """Set the target of the joint of a moving part."""
+        self._machine_publishers[machine, part].publish(Double(data=position))
+
+    def command_light(self, machine: str, color: LightColor) -> None:
+        """Set the color of the signal light of a machine."""
+        command = MaterialColor()
+        command.entity.name = f"{machine}::body::light_visual"
+        # The light also shines in the shadow of the machine.
+        for value in (command.ambient, command.diffuse, command.emissive):
+            value.r, value.g, value.b = _LIGHT_COLORS[color]
+            value.a = 1.0
+        self._light_publisher.publish(command)
 
     def _on_clock(self, message: Clock) -> None:
         now = message.sim.sec + message.sim.nsec * 1e-9

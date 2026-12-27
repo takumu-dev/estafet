@@ -1,12 +1,30 @@
 """The connection to the world program. See api/world/world.proto."""
 
+import asyncio
+import logging
+from collections.abc import AsyncIterator, Mapping
+from types import MappingProxyType
+
 import grpc
 from estafet_api import world_pb2, world_pb2_grpc
 
-from estafet_cnc_opcua.jobs import Unavailable
+from estafet_cnc_opcua.jobs import Job, State, Unavailable
+
+_LOG = logging.getLogger("cnc")
 
 # The longest time for an answer of the world program, in seconds of real time.
 _ANSWER_SECONDS = 10.0
+# The time between two tries to connect, in seconds of real time.
+_RETRY_SECONDS = 1.0
+# What the machine shows for each state of its last job.
+_MACHINE_STATES: Mapping[State, world_pb2.MachineState.ValueType] = MappingProxyType(
+    {
+        State.ACCEPTED: world_pb2.MACHINE_STATE_WORKS,
+        State.RUNNING: world_pb2.MACHINE_STATE_WORKS,
+        State.DONE: world_pb2.MACHINE_STATE_WAITS,
+        State.FAILED: world_pb2.MACHINE_STATE_ERROR,
+    }
+)
 
 
 class GrpcPartPlace:
@@ -37,6 +55,37 @@ class GrpcPartPlace:
         except grpc.aio.AioRpcError as error:
             return _unavailable(error)
         return answer.extra_seconds
+
+
+class GrpcStateDisplay:
+    """Shows what the machine does in its signal light and in its moving parts."""
+
+    def __init__(self, channel: grpc.aio.Channel, machine: str) -> None:
+        """Use the machine with this name. It waits until its first job."""
+        self._stub = world_pb2_grpc.WorldLinkStub(channel)
+        self._machine = machine
+        self._state: world_pb2.MachineState.ValueType = world_pb2.MACHINE_STATE_WAITS
+        self._changed = asyncio.Event()
+
+    def show(self, job: Job) -> None:
+        """Show the new state of a job. The job does not wait for the display."""
+        self._state = _MACHINE_STATES[job.state]
+        self._changed.set()
+
+    async def run(self) -> None:
+        """Keep the connection open. After a lost connection, show the last state again."""
+        while True:
+            try:
+                await self._stub.ShowMachineState(self._requests(), wait_for_ready=True)
+            except grpc.aio.AioRpcError as error:
+                _LOG.warning("The machine cannot show its state: %s", error.details())
+            await asyncio.sleep(_RETRY_SECONDS)
+
+    async def _requests(self) -> AsyncIterator[world_pb2.ShowMachineStateRequest]:
+        while True:
+            self._changed.clear()
+            yield world_pb2.ShowMachineStateRequest(machine=self._machine, state=self._state)
+            await self._changed.wait()
 
 
 def _unavailable(error: grpc.aio.AioRpcError) -> Unavailable:

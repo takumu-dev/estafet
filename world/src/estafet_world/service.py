@@ -2,7 +2,8 @@
 
 import asyncio
 import math
-from collections.abc import AsyncIterator, Collection
+from collections.abc import AsyncIterator, Collection, Mapping
+from types import MappingProxyType
 from typing import Never, cast
 
 import grpc
@@ -11,6 +12,7 @@ from estafet_common import RunClock
 from estafet_common.arm_kinematics import JOINT_NAMES, Joints
 
 from estafet_world.calculated import CalculatedWorld
+from estafet_world.machines import Machines, MachineState
 from estafet_world.processes import Places, Processes
 from estafet_world.refusals import (
     ArmIsMoving,
@@ -27,6 +29,13 @@ CLOCK_INTERVAL = 0.1
 _MIN_DURATION = 0.1
 # How often a vehicle that drives gets its position, in seconds.
 _POSE_INTERVAL = 0.02
+_MACHINE_STATES: Mapping[int, MachineState] = MappingProxyType(
+    {
+        world_pb2.MACHINE_STATE_WAITS: MachineState.WAITS,
+        world_pb2.MACHINE_STATE_WORKS: MachineState.WORKS,
+        world_pb2.MACHINE_STATE_ERROR: MachineState.ERROR,
+    }
+)
 
 
 type _FollowContext = grpc.aio.ServicerContext[clock_pb2.FollowRequest, clock_pb2.FollowResponse]
@@ -129,10 +138,11 @@ async def _refuse[Request, Response](
 class WorldLinkService(world_pb2_grpc.WorldLinkServicer):
     """What all device programs need from the world."""
 
-    def __init__(self, places: Places, processes: Processes) -> None:
-        """Use the places of one of the two worlds."""
+    def __init__(self, places: Places, processes: Processes, machines: Machines) -> None:
+        """Use the places and the machines of one of the two worlds."""
         self._places = places
         self._processes = processes
+        self._machines = machines
 
     async def GetPlace(
         self,
@@ -159,6 +169,32 @@ class WorldLinkService(world_pb2_grpc.WorldLinkServicer):
         return world_pb2.StartProcessResponse(
             extra_seconds=problem.extra_seconds, rejected=problem.rejected
         )
+
+    async def ShowMachineState(
+        self,
+        request_iterator: AsyncIterator[world_pb2.ShowMachineStateRequest],
+        context: grpc.aio.ServicerContext[
+            world_pb2.ShowMachineStateRequest, world_pb2.ShowMachineStateResponse
+        ],
+    ) -> world_pb2.ShowMachineStateResponse:
+        """Show each state of a machine until its program ends the call or is lost."""
+        first = await anext(request_iterator, world_pb2.ShowMachineStateRequest())
+        control = self._machines.take(first.machine)
+        if isinstance(control, UnknownName):
+            await _refuse(context, control)
+        request: world_pb2.ShowMachineStateRequest | None = first
+        try:
+            while request is not None:
+                state = _MACHINE_STATES.get(request.state)
+                if state is None:
+                    await context.abort(
+                        grpc.StatusCode.INVALID_ARGUMENT, "A machine waits, works or has an error."
+                    )
+                control.show(state)
+                request = await anext(request_iterator, None)
+        finally:
+            control.release()
+        return world_pb2.ShowMachineStateResponse()
 
 
 class CalculatedMovesService(world_pb2_grpc.CalculatedMovesServicer):

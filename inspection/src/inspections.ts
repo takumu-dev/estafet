@@ -68,6 +68,7 @@ export class Inspections {
   readonly #clock: RunClock;
   readonly #place: PartPlace;
   readonly #durations: ReadonlyMap<number, number>;
+  readonly #onChange: (inspection: Inspection) => void;
   readonly #orders = new Map<number, Inspection>();
   #active: number | undefined;
   /** The work of the last order. It ends when the time of the inspection ends. */
@@ -76,11 +77,17 @@ export class Inspections {
   /** The start before this one. The machine looks at one request at a time. */
   #lastStart: Promise<unknown> = Promise.resolve();
 
-  /** `durations` has the time of each program in seconds. */
-  constructor(clock: RunClock, place: PartPlace, durations: ReadonlyMap<number, number>) {
+  /** `durations` has the time of each program in seconds. `onChange` gets each new state. */
+  constructor(
+    clock: RunClock,
+    place: PartPlace,
+    durations: ReadonlyMap<number, number>,
+    onChange: (inspection: Inspection) => void,
+  ) {
     this.#clock = clock;
     this.#place = place;
     this.#durations = durations;
+    this.#onChange = onChange;
   }
 
   /** Starts an order. A known number does not start the work again. */
@@ -185,5 +192,6 @@ export class Inspections {
       throw new Error(`An order cannot go from ${String(state)} to ${next.state}.`);
     }
     this.#orders.set(next.order, next);
+    this.#onChange(next);
   }
 }

@@ -30,6 +30,7 @@ let inPlace: PartInPlace | Unavailable;
 let step: PlannedStep | Unavailable;
 let looks: number;
 let started: number[];
+let states: string[];
 let inspections: Inspections;
 let server: FastifyInstance;
 
@@ -50,7 +51,10 @@ beforeEach(() => {
       return Promise.resolve(step);
     },
   };
-  inspections = new Inspections(clock, place, new Map([[1, 20]]));
+  states = [];
+  inspections = new Inspections(clock, place, new Map([[1, 20]]), ({ state }) => {
+    states.push(state);
+  });
   server = createServer(inspections);
 });
 
@@ -99,6 +103,14 @@ test("an order goes from accepted to running and done, with times on the clock o
     accepted_at: 100,
     ended_at: 120,
   });
+});
+
+test("each new state of an order is known at once", async () => {
+  await send("POST", "/inspections", order7);
+  expect(states).toEqual(["running"]);
+
+  await moveClockTo(120);
+  expect(states).toEqual(["running", "done"]);
 });
 
 test("a step that is late ends after its extra time", async () => {

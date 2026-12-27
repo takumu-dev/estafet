@@ -10,7 +10,7 @@ import { loggerOptions, untilStopped } from "@estafet/common/rest";
 import { Inspections } from "./inspections.js";
 import { readSettingsFile } from "./run-file.js";
 import { createServer } from "./server.js";
-import { WorldPartPlace } from "./world-link.js";
+import { WorldPartPlace, WorldStateDisplay } from "./world-link.js";
 
 /** How long the active order can continue after the stop, in milliseconds of real time. */
 const orderLimitMs = 30_000;
@@ -35,23 +35,26 @@ async function serve(machine: string): Promise<number> {
   }
 
   const clock = new RunClock();
-  const place = new WorldPartPlace(
-    createGrpcTransport({ baseUrl: options["link-address"] }),
-    machine,
-  );
-  const inspections = new Inspections(clock, place, settings.durations);
+  const link = createGrpcTransport({ baseUrl: options["link-address"] });
+  const place = new WorldPartPlace(link, machine);
+  const display = new WorldStateDisplay(link, machine);
+  const inspections = new Inspections(clock, place, settings.durations, (inspection) => {
+    display.show(inspection);
+  });
   const server = createServer(inspections, loggerOptions(machine, settings.run));
 
   const stop = new AbortController();
   const stopped = untilStopped();
+  const warn = (message: string): void => {
+    server.log.warn(message);
+  };
+  const displaying = display.run(stop.signal, warn);
   const following = followClock({
     transport: createGrpcTransport({ baseUrl: options["clock-address"] }),
     program: machine,
     clock,
     signal: stop.signal,
-    warn: (message) => {
-      server.log.warn(message);
-    },
+    warn,
   });
   // The time of the run is necessary for the first order.
   await Promise.race([clock.waitUntil(Number.MIN_VALUE), stopped]);
@@ -63,7 +66,7 @@ async function serve(machine: string): Promise<number> {
   await inspections.stop(delay(orderLimitMs, undefined, { ref: false }));
   await server.close();
   stop.abort();
-  await following;
+  await Promise.all([following, displaying]);
   server.log.info("The inspection machine stopped.");
   return 0;
 }

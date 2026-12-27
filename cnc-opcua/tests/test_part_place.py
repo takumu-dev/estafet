@@ -2,12 +2,13 @@
 
 import asyncio
 from collections.abc import AsyncIterator
+from contextlib import suppress
 
 import grpc
 import pytest
 from estafet_api import world_pb2, world_pb2_grpc
-from estafet_cnc_opcua.jobs import Unavailable
-from estafet_cnc_opcua.world_link import GrpcPartPlace
+from estafet_cnc_opcua.jobs import Job, JobOrder, State, Unavailable
+from estafet_cnc_opcua.world_link import GrpcPartPlace, GrpcStateDisplay
 from estafet_common.clock_link import open_channel
 
 
@@ -17,6 +18,8 @@ class FakeWorld(world_pb2_grpc.WorldLinkServicer):
     def __init__(self) -> None:
         self.answers = asyncio.Event()
         self.answers.set()
+        self.states: asyncio.Queue[tuple[str, int]] = asyncio.Queue()
+        self.loses_the_connection = asyncio.Event()
 
     async def GetPlace(
         self, request: world_pb2.GetPlaceRequest, _context: object
@@ -34,6 +37,20 @@ class FakeWorld(world_pb2_grpc.WorldLinkServicer):
         if request.machine != "cnc-1":
             await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "The machine has no part.")
         return world_pb2.StartProcessResponse(extra_seconds=60.0 if request.order == 7 else 0.0)
+
+    async def ShowMachineState(
+        self,
+        request_iterator: AsyncIterator[world_pb2.ShowMachineStateRequest],
+        context: grpc.aio.ServicerContext[
+            world_pb2.ShowMachineStateRequest, world_pb2.ShowMachineStateResponse
+        ],
+    ) -> world_pb2.ShowMachineStateResponse:
+        async for request in request_iterator:
+            self.states.put_nowait((request.machine, request.state))
+            if self.loses_the_connection.is_set():
+                self.loses_the_connection.clear()
+                await context.abort(grpc.StatusCode.UNAVAILABLE, "The connection is lost.")
+        return world_pb2.ShowMachineStateResponse()
 
     async def PutPart(self, _request: object, _context: object) -> world_pb2.PutPartResponse:
         # A machine does not move a part.
@@ -80,3 +97,48 @@ async def test_a_world_that_does_not_answer_is_away(
     world.answers.clear()
 
     assert isinstance(await GrpcPartPlace(channel, "cnc-1", 0.05).part(), Unavailable)
+
+
+@pytest.fixture
+async def display(channel: grpc.aio.Channel) -> AsyncIterator[GrpcStateDisplay]:
+    display = GrpcStateDisplay(channel, "cnc-1")
+    running = asyncio.create_task(display.run())
+    yield display
+    running.cancel()
+    with suppress(asyncio.CancelledError):
+        await running
+
+
+async def _next_state(world: FakeWorld) -> int:
+    async with asyncio.timeout(5):
+        machine, state = await world.states.get()
+    assert machine == "cnc-1"
+    return state
+
+
+async def test_the_machine_shows_that_it_waits_works_and_has_an_error(
+    world: FakeWorld, display: GrpcStateDisplay
+) -> None:
+    job = JobOrder(7, "B1", 1)
+    assert await _next_state(world) == world_pb2.MACHINE_STATE_WAITS
+
+    for state, shown in (
+        (State.ACCEPTED, world_pb2.MACHINE_STATE_WORKS),
+        (State.RUNNING, world_pb2.MACHINE_STATE_WORKS),
+        (State.DONE, world_pb2.MACHINE_STATE_WAITS),
+        (State.FAILED, world_pb2.MACHINE_STATE_ERROR),
+    ):
+        display.show(Job(job, state, 5.0))
+        assert await _next_state(world) == shown
+
+
+async def test_the_machine_shows_its_last_state_again_after_a_lost_connection(
+    world: FakeWorld, display: GrpcStateDisplay
+) -> None:
+    await _next_state(world)
+    world.loses_the_connection.set()
+    display.show(Job(JobOrder(7, "B1", 1), State.RUNNING, 5.0))
+    assert await _next_state(world) == world_pb2.MACHINE_STATE_WORKS
+
+    # The program connects again.
+    assert await _next_state(world) == world_pb2.MACHINE_STATE_WORKS

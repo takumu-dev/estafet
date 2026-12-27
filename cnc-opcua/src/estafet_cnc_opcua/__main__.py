@@ -11,9 +11,9 @@ from estafet_common.clock_link import follow_clock, open_channel
 from estafet_common.program import READY_FILE, start_log, stop_event
 from estafet_common.run_file import RunFile, RunFileError, read_run_file
 
-from estafet_cnc_opcua.jobs import Jobs
+from estafet_cnc_opcua.jobs import Job, Jobs
 from estafet_cnc_opcua.machine_server import Identity, MachineServer
-from estafet_cnc_opcua.world_link import GrpcPartPlace
+from estafet_cnc_opcua.world_link import GrpcPartPlace, GrpcStateDisplay
 
 _LOG = logging.getLogger("cnc")
 # How long the active job can continue after the stop, in seconds of real time.
@@ -39,7 +39,14 @@ async def _serve(run: RunFile, options: argparse.Namespace) -> int:
         open_channel(options.link_address) as link_channel,
         asyncio.TaskGroup() as tasks,
     ):
-        jobs = Jobs(clock, GrpcPartPlace(link_channel, machine.name), durations, server.show)
+        display = GrpcStateDisplay(link_channel, machine.name)
+        displaying = tasks.create_task(display.run())
+
+        async def show(job: Job) -> None:
+            display.show(job)
+            await server.show(job)
+
+        jobs = Jobs(clock, GrpcPartPlace(link_channel, machine.name), durations, show)
         following = tasks.create_task(
             follow_clock(clock_channel, machine.name, clock, jobs.take_new_reports)
         )
@@ -50,6 +57,7 @@ async def _serve(run: RunFile, options: argparse.Namespace) -> int:
         if stopping.done():
             first_time.cancel()
             following.cancel()
+            displaying.cancel()
             return 0
         await server.start(jobs)
         READY_FILE.touch()
@@ -59,6 +67,7 @@ async def _serve(run: RunFile, options: argparse.Namespace) -> int:
         await asyncio.sleep(_LAST_STATE_SECONDS)
         await server.stop()
         following.cancel()
+        displaying.cancel()
         _LOG.info("The machine stopped.")
     return 0
 

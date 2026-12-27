@@ -34,6 +34,15 @@ starts and ends. Ctrl+C stops the run. An active movement of an arm ends first.
 The options `--window` and `--fast` are not possible together, and also not
 `--window` and `--stop-at-end`.
 
+In the 3D window, a machine moves its tool or its measuring head while it works, and its
+signal light shows its state:
+
+| Light  | Meaning                                                              |
+| ------ | -------------------------------------------------------------------- |
+| Green  | The machine works on a part                                          |
+| Yellow | The machine waits for an order                                       |
+| Red    | The last order failed, or the program of the machine does not answer |
+
 The file in `factories/` has the position of each object. If you change a
 position, the object moves in the 3D world at the next start, and the vehicles get
 new paths. For each device, the file also has the vendor, the model, the plugin of

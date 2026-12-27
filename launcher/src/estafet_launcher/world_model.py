@@ -10,6 +10,7 @@ from estafet_common.arm_kinematics import (
     TOOL_LENGTH,
     UPPER_ARM_LENGTH,
 )
+from estafet_common.machine_movements import MACHINE_MOVEMENTS
 from estafet_common.run_file import Arm, Part, Place, RunFile
 
 from estafet_launcher.footprints import (
@@ -260,7 +261,10 @@ def world_model(run: RunFile) -> str:
         )
         + "".join(_rack(row) for row in rows(run.places))
         + "".join(
-            MACHINE_MODELS[machine.type].in_place(places[machine.name]) for machine in run.machines
+            MACHINE_MODELS[machine.type].in_place(
+                places[machine.name], MACHINE_MOVEMENTS.get(machine.type, ())
+            )
+            for machine in run.machines
         )
         + "".join(_arm(arm) for arm in run.arms)
         + "".join(vehicle_model(vehicle.name, places[vehicle.start]) for vehicle in run.vehicles)
