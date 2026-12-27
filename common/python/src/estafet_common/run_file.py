@@ -7,8 +7,8 @@ from typing import Literal
 import msgspec
 
 # Where a part can start and end its way.
-type EndPlaceType = Literal["waiting", "storage"]
-type PlaceType = Literal["waiting", "machine", "dock", "storage", "transfer"]
+type EndPlaceType = Literal["waiting", "storage", "bay"]
+type PlaceType = Literal["waiting", "bay", "machine", "dock", "storage", "transfer"]
 type Shape = Literal["plate", "block", "tube"]
 type Material = Literal["aluminum", "steel", "plastic"]
 
@@ -78,8 +78,9 @@ class StorageRobot(Device):
 class Place:
     """A place for one part. z is the height of the surface, and turn is in radians.
 
-    The place at a dock is the tray of the vehicle that stands there. A storage place is a cell, and
-    an arm and a storage robot share a transfer place.
+    Parts come into the factory and leave it at a bay place. The place at a dock is the tray of the
+    vehicle that stands there. A storage place is a cell, and an arm and a storage robot share a
+    transfer place.
     """
 
     name: str

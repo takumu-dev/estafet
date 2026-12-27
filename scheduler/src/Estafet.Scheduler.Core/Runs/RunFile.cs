@@ -87,6 +87,9 @@ internal sealed record Place(string Name, string Area, PlaceType Type, double X,
 internal enum PlaceType
 {
     Waiting,
+
+    /// <summary>A place where parts come into the factory and leave it.</summary>
+    Bay,
     Machine,
 
     /// <summary>The tray of the vehicle that stands at a dock.</summary>

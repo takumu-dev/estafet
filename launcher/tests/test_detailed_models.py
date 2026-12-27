@@ -26,8 +26,19 @@ MARGIN_BESIDE_JOINTS = 0.04
 LINKS_WITH_JOINTS = {"turret", "upper_arm", "forearm", "hand"} | {
     part.name for parts in MACHINE_MOVEMENTS.values() for part in parts
 }
-# Only the first and the last piece of a rack with six places have legs.
-PIECES_WITHOUT_LEGS = {"place_1", "place_2", "place_3", "place_4"}
+# Only the first and the last piece of a rack have legs. The standard factory has racks with five
+# places and with six.
+PIECES_WITH_LEGS = {
+    (rack, f"place_{index}")
+    for rack, last in (
+        ("waiting", 5),
+        ("rack", 5),
+        ("bay-left", 4),
+        ("bay-back", 4),
+        ("bay-right", 4),
+    )
+    for index in (0, last)
+}
 ARM_FINGERS = {"left_finger", "right_finger"}
 ARM_PARTS = {"base", "turret", "upper_arm", "forearm", "hand", "palm"} | ARM_FINGERS
 
@@ -154,6 +165,7 @@ def _links(models: dict[str, ET.Element]) -> dict[tuple[str, str], ET.Element]:
         ),
         (("arm-1",), "brontavel-b6", ARM_PARTS),
         (("arm-2",), "ostrimek-t6", ARM_PARTS),
+        (("arm-3",), "grumholt-300", ARM_PARTS),
         (
             ("storage-robot-1-rack",),
             "stavrack-h20",
@@ -162,6 +174,7 @@ def _links(models: dict[str, ET.Element]) -> dict[tuple[str, str], ET.Element]:
         ),
         (("vehicle-1",), "trolvanti-v1", {"body", "left_wheel", "right_wheel"}),
         (("rack",), "rack", {"place", "left_end", "right_end"}),
+        (("bay-left",), "bay", {"place", "left_end", "right_end"}),
         (("A1",), "plate-aluminum-120x50x25", {"body"}),
         (("B1",), "block-steel-50x50x80", {"body"}),
         (("C1",), "tube-plastic-50x50x80", {"body"}),
@@ -266,7 +279,9 @@ def test_each_detailed_part_has_the_size_of_its_simple_shapes(root: Path) -> Non
 
     assert detailed.keys() == simple.keys()
     for name, link in detailed.items():
-        if link.find("visual") is None or name[1] in PIECES_WITHOUT_LEGS:
+        if link.find("visual") is None:
+            continue
+        if name[1].startswith("place_") and name not in PIECES_WITH_LEGS:
             continue
         margins = (
             (MARGIN_BESIDE_JOINTS, MARGIN_BESIDE_JOINTS, MARGIN_ALONG_JOINTS)

@@ -1,3 +1,4 @@
+import itertools
 import json
 import math
 import shutil
@@ -82,7 +83,7 @@ def _pose(model: ET.Element) -> list[float]:
 
 
 @pytest.mark.parametrize(
-    "scenario", ["machining", "one-part", "storage", "three-shapes", "two-areas"]
+    "scenario", ["bay", "machining", "one-part", "storage", "three-shapes", "two-areas"]
 )
 def test_the_run_file_obeys_its_schema(root: Path, scenario: str) -> None:
     assert _launch(root, scenario) == 0
@@ -126,6 +127,7 @@ def test_each_device_has_the_simulated_program_of_its_plugin(root: Path) -> None
     images = {name: service["image"].split(":")[0] for name, service in services.items()}
     assert images["arm-1"] == "estafet-arm-ros2"
     assert images["arm-2"] == "estafet-arm-grpc"
+    assert images["arm-3"] == "estafet-arm-text"
     assert images["cnc-1"] == "estafet-cnc-opcua"
     assert images["inspection-1"] == "estafet-inspection"
     assert images["storage-robot-1"] == "estafet-storage-soap"
@@ -342,7 +344,7 @@ def test_only_the_device_programs_and_the_world_are_on_the_network_of_the_world_
 
     services = _compose(root)["services"]
     on_link = {name for name, service in services.items() if "link" in service.get("networks", [])}
-    devices = {"arm-1", "arm-2", "cnc-1", "inspection-1", "storage-robot-1"}
+    devices = {"arm-1", "arm-2", "arm-3", "cnc-1", "inspection-1", "storage-robot-1"}
     vehicles = {"vehicle-1", "vehicle-2"}
     assert on_link == {"world", *devices, *vehicles}
     assert services["scheduler"]["networks"] == ["devices"]
@@ -389,7 +391,7 @@ def test_the_scheduler_stops_before_the_devices_and_the_devices_before_the_world
     assert _launch(root) == 0
 
     services = _compose(root)["services"]
-    devices = {"arm-1", "arm-2", "cnc-1", "inspection-1", "storage-robot-1"}
+    devices = {"arm-1", "arm-2", "arm-3", "cnc-1", "inspection-1", "storage-robot-1"}
     vehicles = {"vehicle-1", "vehicle-2"}
     after = {name: service.get("depends_on", {}).keys() for name, service in services.items()}
     assert after["scheduler"] == {"world", "vehicle-broker", "fleet-1", *devices, *vehicles}
@@ -731,7 +733,7 @@ def test_a_fast_run_has_the_same_data_and_no_3d_world(root: Path) -> None:
     assert _run(root) == slow
     assert not (root / "run/world.sdf").exists()
     services = _compose(root)["services"]
-    movers = {"arm-1", "arm-2", "storage-robot-1", "vehicle-1", "vehicle-2"}
+    movers = {"arm-1", "arm-2", "arm-3", "storage-robot-1", "vehicle-1", "vehicle-2"}
     devices = {"cnc-1", "inspection-1", "fleet-1", *movers}
     assert services.keys() == {"world", *devices, "vehicle-broker", "scheduler"}
     assert services["world"]["image"].startswith("estafet-world-fast:")
@@ -799,21 +801,23 @@ def test_the_fleet_has_the_data_of_the_factory_file(root: Path) -> None:
     assert (fleet.manager.name, fleet.manager.plugin) == ("fleet-1", "fleet")
     assert (fleet.manager.vendor, fleet.manager.model) == ("Trolvanti", "Fleet")
     assert [(vehicle.name, vehicle.model, vehicle.start) for vehicle in fleet.vehicles] == [
-        ("vehicle-1", "V1", "machining-dock-1"),
-        ("vehicle-2", "V1", "inspection-dock-2"),
+        ("vehicle-1", "V1", "bay-dock-1"),
+        ("vehicle-2", "V1", "bay-dock-2"),
     ]
     assert [dock.name for dock in fleet.docks] == [
         "inspection-dock-1",
         "inspection-dock-2",
         "machining-dock-1",
         "machining-dock-2",
+        "bay-dock-1",
+        "bay-dock-2",
     ]
 
 
 def test_the_planned_time_of_a_transport_comes_from_the_length_of_the_way(root: Path) -> None:
     assert _launch(root) == 0
     before = {(item.start_area, item.end_area): item for item in _fleet(root).planned_transports}
-    assert before.keys() == {("inspection", "machining"), ("machining", "inspection")}
+    assert before.keys() == set(itertools.permutations(("inspection", "machining", "bay"), 2))
     shutil.rmtree(root / "run")
     _change(root / "factories/standard.yaml", "per_meter: 2.6", "per_meter: 5.2")
 
@@ -830,10 +834,10 @@ def test_each_vehicle_stands_in_its_dock_in_the_3d_world(root: Path) -> None:
 
     models = _models(root)
     assert _pose(models["vehicle-1"]) == pytest.approx(
-        [-0.35, 3.35, 0, 0, 0, math.pi / 2], abs=1e-4
+        [-0.35, -0.65, 0, 0, 0, math.pi / 2], abs=1e-4
     )
     assert _pose(models["vehicle-2"]) == pytest.approx(
-        [4.35, -0.65, 0, 0, 0, math.pi / 2], abs=1e-4
+        [0.35, -0.65, 0, 0, 0, math.pi / 2], abs=1e-4
     )
 
 
@@ -898,12 +902,12 @@ def test_the_last_area_needs_a_waiting_place_for_each_part(
     ("change", "problem"),
     [
         (
-            ("start: machining/dock-1", "start: machining/dock-7"),
+            ("start: bay/dock-1", "start: machining/dock-7"),
             "vehicle-1: The factory has no dock machining/dock-7.",
         ),
         (
-            ("start: machining/dock-1", "start: inspection/dock-2"),
-            "More than one vehicle starts at the dock inspection/dock-2.",
+            ("start: bay/dock-1", "start: bay/dock-2"),
+            "More than one vehicle starts at the dock bay/dock-2.",
         ),
         (
             ("      - { name: dock-2, position: [0.35, 3.35] }\n", ""),

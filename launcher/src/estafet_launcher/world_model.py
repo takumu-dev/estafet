@@ -11,7 +11,7 @@ from estafet_common.arm_kinematics import (
     UPPER_ARM_LENGTH,
 )
 from estafet_common.machine_movements import MACHINE_MOVEMENTS
-from estafet_common.run_file import Arm, Part, Place, RunFile
+from estafet_common.run_file import Arm, Part, Place, PlaceType, RunFile
 
 from estafet_launcher.detailed_models import DetailedModel, DetailedModels
 from estafet_launcher.footprints import (
@@ -50,6 +50,8 @@ _DRIVE_FREQUENCY = 40.0
 # From the hand to the joint of the fingers, and the length of the fingers.
 _PALM_OFFSET = 0.09
 _FINGER_LENGTH = 0.14
+# The folder in models/ for the racks with each type of place.
+_RACK_MODELS: dict[PlaceType, str] = {"waiting": "rack", "bay": "bay"}
 # How much friction the parts and the fingers have.
 _GRIP_FRICTION = 1.0
 
@@ -296,7 +298,9 @@ def world_model(run: RunFile, detailed: DetailedModels) -> str:
             "0 0 0 0 0 0",
             solid("floor", "<plane><normal>0 0 1</normal><size>30 30</size></plane>", _FLOOR),
         )
-        + "".join(_rack(row, detailed.named("rack")) for row in rows(run.places))
+        + "".join(
+            _rack(row, detailed.named(_RACK_MODELS[row.places[0].type])) for row in rows(run.places)
+        )
         + "".join(
             MACHINE_MODELS[machine.type].in_place(
                 places[machine.name],

@@ -135,7 +135,7 @@
       "items": { "$ref": "#/$defs/storage_robot" }
     },
     "places": {
-      "description": "All places for one part. The place in a machine has the name of the machine. The place at a dock is the tray of the vehicle that stands there. A place with the type storage is a cell of a rack, and an arm and a storage robot pass a part to each other at a transfer place.",
+      "description": "All places for one part. The place in a machine has the name of the machine. The place at a dock is the tray of the vehicle that stands there. A place with the type bay is where parts come into the factory and leave it. A place with the type storage is a cell of a rack, and an arm and a storage robot pass a part to each other at a transfer place.",
       "type": "array",
       "items": {
         "type": "object",
@@ -144,7 +144,7 @@
         "properties": {
           "name": { "type": "string" },
           "area": { "type": "string" },
-          "type": { "enum": ["waiting", "machine", "dock", "storage", "transfer"] },
+          "type": { "enum": ["waiting", "bay", "machine", "dock", "storage", "transfer"] },
           "x": { "type": "number" },
           "y": { "type": "number" },
           "z": { "description": "The height of the surface.", "type": "number" },
@@ -210,7 +210,7 @@
           },
           "end_type": {
             "description": "The type of the place where the part must be at the end.",
-            "enum": ["waiting", "storage"]
+            "enum": ["waiting", "storage", "bay"]
           }
         }
       }
