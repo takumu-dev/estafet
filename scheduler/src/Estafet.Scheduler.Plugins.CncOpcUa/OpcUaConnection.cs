@@ -24,6 +24,17 @@ internal sealed class OpcUaConnection : IAsyncDisposable
     private static readonly TimeSpan _aliveInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan _sessionLimit = TimeSpan.FromSeconds(60);
 
+    // With an interval of 0, some servers send nothing while no value changes. The request of the
+    // client then becomes too old during a long job, and the end of the job comes a second late. With
+    // these values, such a server sends an empty message after 0.2 s.
+    private static readonly SubscriptionOptions _subscription = new()
+    {
+        PublishingInterval = TimeSpan.FromMilliseconds(10),
+        KeepAliveCount = 20,
+        // The server ends the subscription when the client asks for nothing during 30 s.
+        LifetimeCount = 3000,
+    };
+
     // The scheduler writes its own messages about lost connections.
     private static readonly ITelemetryContext _telemetry = DefaultTelemetry.Create(_ => { });
 
@@ -163,7 +174,7 @@ internal sealed class OpcUaConnection : IAsyncDisposable
     }
 
     /// <summary>
-    /// Returns the present value of a variable, and then each change of it without a delay. A lost
+    /// Returns the present value of a variable, and then each change of it. A lost
     /// connection ends this with an exception, see <see cref="IsProblem"/>.
     /// </summary>
     public async IAsyncEnumerable<Variant> FollowAsync(
@@ -176,8 +187,7 @@ internal sealed class OpcUaConnection : IAsyncDisposable
 
         using var either = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken, _lost.Token);
-        await using StreamingSubscription subscription = new(
-            manager, new SubscriptionOptions { PublishingInterval = TimeSpan.Zero });
+        await using StreamingSubscription subscription = new(manager, _subscription);
         MonitoredItemOptions options = new()
         {
             SamplingInterval = TimeSpan.Zero,
