@@ -1,10 +1,12 @@
 """The state of each machine in the 3D world, on a real connection."""
 
 import asyncio
+import dataclasses
+import math
+from collections import defaultdict
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Self
 
 import grpc
 import pytest
@@ -14,9 +16,9 @@ from estafet_common.machine_movements import MACHINE_MOVEMENTS
 from estafet_common.run_file import RunFile, read_run_file
 from estafet_world.calculated import CalculatedWorld
 from estafet_world.machine_hardware import MachineHardware
-from estafet_world.machines import Machines
+from estafet_world.machines import Machines, MachineState
 from estafet_world.processes import Processes
-from estafet_world.service import WorldLinkService, find_lost_programs
+from estafet_world.service import WorldLinkService
 from estafet_world.simulation import LightColor
 
 EXAMPLE = Path(__file__).parents[2] / "api/run-file/example.json"
@@ -37,7 +39,9 @@ class FakeMachines:
 
     clock: RunClock = field(default_factory=RunClock)
     light: LightColor | None = None
-    targets: dict[str, list[float]] = field(default_factory=lambda: {name: [0.0] for name in PARTS})
+    targets: dict[str, list[float]] = field(
+        default_factory=lambda: defaultdict(lambda: [0.0], {name: [0.0] for name in PARTS})
+    )
 
     def command_machine_part(self, machine: str, part: str, position: float) -> None:
         assert machine == MACHINE
@@ -74,68 +78,28 @@ def simulation() -> FakeMachines:
 
 
 @pytest.fixture
-async def port(simulation: FakeMachines) -> AsyncIterator[int]:
+def silent_seconds() -> float:
+    """After this time without a message, a machine has no program."""
+    return 5.0
+
+
+@pytest.fixture
+async def link(
+    simulation: FakeMachines, silent_seconds: float
+) -> AsyncIterator[world_pb2_grpc.WorldLinkAsyncStub]:
     run = read_run_file(EXAMPLE)
     assert isinstance(run, RunFile)
     world = CalculatedWorld(run)
     machines = Machines([MACHINE], MachineHardware(run.machines, simulation).show_state)
-    server = grpc.aio.server(options=find_lost_programs(0.1))
+    server = grpc.aio.server()
     world_pb2_grpc.add_WorldLinkServicer_to_server(
-        WorldLinkService(world, Processes([MACHINE], world, []), machines), server
+        WorldLinkService(world, Processes([MACHINE], world, []), machines, silent_seconds), server
     )
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
-    yield port
-    await server.stop(None)
-
-
-@pytest.fixture
-async def link(port: int) -> AsyncIterator[world_pb2_grpc.WorldLinkAsyncStub]:
     async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
         yield world_pb2_grpc.WorldLinkStub(channel)
-
-
-class Network:
-    """A network to the server. It can stand still without a closed connection."""
-
-    def __init__(self, port: int) -> None:
-        self._port = port
-        self._works = asyncio.Event()
-        self._works.set()
-        self._copies: list[asyncio.Task[None]] = []
-
-    async def __aenter__(self) -> Self:
-        self._entry = await asyncio.start_server(self._connect, "127.0.0.1", 0)
-        return self
-
-    async def __aexit__(self, *_error: object) -> None:
-        self._entry.close()
-        self._entry.abort_clients()
-        for copy in self._copies:
-            copy.cancel()
-        await asyncio.gather(*self._copies, return_exceptions=True)
-
-    @property
-    def address(self) -> str:
-        return f"127.0.0.1:{self._entry.sockets[0].getsockname()[1]}"
-
-    def stand_still(self) -> None:
-        self._works.clear()
-
-    async def _connect(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        server_reader, server_writer = await asyncio.open_connection("127.0.0.1", self._port)
-        self._copies += [
-            asyncio.create_task(self._copy(reader, server_writer)),
-            asyncio.create_task(self._copy(server_reader, writer)),
-        ]
-
-    async def _copy(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        try:
-            while data := await reader.read(65536):
-                await self._works.wait()
-                writer.write(data)
-        finally:
-            writer.close()
+    await server.stop(None)
 
 
 class Program:
@@ -230,6 +194,21 @@ async def test_a_part_gets_its_next_target_when_it_reaches_the_last_one(
     assert simulation.goals["carriage"] == second[1]
 
 
+async def test_a_tool_that_turns_stops_at_the_end_of_its_turn() -> None:
+    run = read_run_file(EXAMPLE)
+    assert isinstance(run, RunFile)
+    simulation = FakeMachines()
+    hardware = MachineHardware([dataclasses.replace(run.machines[0], type="cnc")], simulation)
+    tool = next(part for part in MACHINE_MOVEMENTS["cnc"] if part.name == "tool")
+    turn = 2 * math.pi
+
+    hardware.show_state(MACHINE, MachineState.WORKS)
+    await simulation.run(3.4 * turn / tool.speed)
+    hardware.show_state(MACHINE, MachineState.WAITS)
+
+    assert simulation.goals["tool"] == pytest.approx(4 * turn)
+
+
 async def test_the_same_state_again_does_not_start_the_movement_again(
     simulation: FakeMachines, program: Program
 ) -> None:
@@ -257,20 +236,20 @@ async def test_a_machine_whose_program_is_lost_shows_an_error_and_stops(
     assert simulation.goals == AT_START
 
 
-async def test_a_machine_whose_network_stands_still_shows_an_error(
-    simulation: FakeMachines, port: int
+@pytest.mark.parametrize("silent_seconds", [0.2])
+async def test_a_machine_whose_program_stands_still_shows_an_error_and_stops(
+    simulation: FakeMachines, program: Program
 ) -> None:
-    async with Network(port) as network, grpc.aio.insecure_channel(network.address) as channel:
-        program = Program(world_pb2_grpc.WorldLinkStub(channel))
+    for _ in range(4):
         await program.show(WORKS)
-        await _wait_for(lambda: simulation.light is LightColor.GREEN)
-        # The server also asks a program that shows the same state for a long time.
-        await asyncio.sleep(1)
-        assert simulation.light is LightColor.GREEN
+        await asyncio.sleep(0.1)
+    assert simulation.light is LightColor.GREEN
 
-        network.stand_still()
+    # The program keeps the call open, and sends nothing.
+    await _wait_for(lambda: simulation.light is LightColor.RED)
 
-        await _wait_for(lambda: simulation.light is LightColor.RED)
+    assert simulation.goals == AT_START
+    assert await program.call.code() is grpc.StatusCode.DEADLINE_EXCEEDED
 
 
 async def test_a_machine_whose_program_ends_shows_an_error(
@@ -299,6 +278,20 @@ async def test_the_end_of_an_old_connection_does_not_change_the_state(
     await program.call
 
     assert simulation.light is LightColor.YELLOW
+
+
+async def test_a_refused_call_does_not_take_the_control(
+    simulation: FakeMachines, program: Program, link: world_pb2_grpc.WorldLinkAsyncStub
+) -> None:
+    await program.show(WAITS)
+    await _wait_for(lambda: simulation.light is LightColor.YELLOW)
+    other = Program(link)
+    await other.show(world_pb2.MACHINE_STATE_UNSPECIFIED)
+    assert await other.call.code() is grpc.StatusCode.INVALID_ARGUMENT
+
+    await program.show(WORKS)
+
+    await _wait_for(lambda: simulation.light is LightColor.GREEN)
 
 
 async def test_a_state_that_does_not_exist_and_an_unknown_machine_are_refused(

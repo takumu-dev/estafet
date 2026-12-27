@@ -87,18 +87,19 @@ only a name.
    [`machine_movements.py`](common/python/src/estafet_common/machine_movements.py). A
    `Slide` moves on a straight way, and a `Turn` turns. Write them in the sequence from
    the body of the machine to the tool, because each part carries the next one.
-   Position 0 is the start position. All moving parts must be above the arm there, and
-   they must be back there in less than 0.7 seconds. While the machine works, they must
-   stay above the highest part.
+   Position 0 is the start position. All moving parts must be above the arm there,
+   and a part that goes down must be up again in less than 0.7 seconds. While the machine
+   works, the parts must stay above the product. The parts of the CNC stay 0.12 m above the
+   table, so a higher product looks as if the tool goes through it.
 2. Add the model to `MACHINE_MODELS` in
    [`machine_models.py`](launcher/src/estafet_launcher/machine_models.py). It has the
    shapes that do not move, the shapes of each moving part and the position of the
    signal light.
 3. Let the program of the machine show its state with `ShowMachineState` in
    [`api/world/world.proto`](api/world/world.proto): `WAITS` when it is ready for an
-   order, `WORKS` during an order, and `ERROR` after a failed order. Keep the call open,
-   and after a lost connection, send the last state again. An order does not wait for
-   this call. Good examples are the `...StateDisplay` classes in
+   order, `WORKS` during an order, and `ERROR` after a failed order. Keep the call open.
+   Send the state at each change, every 2 seconds, and after a lost connection. An order
+   does not wait for this call. Good examples are the `...StateDisplay` classes in
    [`cnc-opcua/`](cnc-opcua/src/estafet_cnc_opcua/world_link.py) and
    [`inspection/`](inspection/src/world-link.ts).
 

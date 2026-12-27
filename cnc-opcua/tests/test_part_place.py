@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
 
 import grpc
 import pytest
@@ -62,12 +62,18 @@ def world() -> FakeWorld:
     return FakeWorld()
 
 
-@pytest.fixture
-async def channel(world: FakeWorld) -> AsyncIterator[grpc.aio.Channel]:
+async def _start(world: FakeWorld, port: int) -> tuple[grpc.aio.Server, int]:
+    """Start the world program. Port 0 is a free port of the computer."""
     server = grpc.aio.server()
     world_pb2_grpc.add_WorldLinkServicer_to_server(world, server)
-    port = server.add_insecure_port("127.0.0.1:0")
+    port = server.add_insecure_port(f"127.0.0.1:{port}")
     await server.start()
+    return server, port
+
+
+@pytest.fixture
+async def channel(world: FakeWorld) -> AsyncIterator[grpc.aio.Channel]:
+    server, port = await _start(world, 0)
     async with open_channel(f"127.0.0.1:{port}") as channel:
         yield channel
     await server.stop(None)
@@ -99,14 +105,20 @@ async def test_a_world_that_does_not_answer_is_away(
     assert isinstance(await GrpcPartPlace(channel, "cnc-1", 0.05).part(), Unavailable)
 
 
-@pytest.fixture
-async def display(channel: grpc.aio.Channel) -> AsyncIterator[GrpcStateDisplay]:
-    display = GrpcStateDisplay(channel, "cnc-1")
+@asynccontextmanager
+async def _running(display: GrpcStateDisplay) -> AsyncIterator[None]:
     running = asyncio.create_task(display.run())
-    yield display
+    yield
     running.cancel()
     with suppress(asyncio.CancelledError):
         await running
+
+
+@pytest.fixture
+async def display(channel: grpc.aio.Channel) -> AsyncIterator[GrpcStateDisplay]:
+    display = GrpcStateDisplay(channel, "cnc-1")
+    async with _running(display):
+        yield display
 
 
 async def _next_state(world: FakeWorld) -> int:
@@ -142,3 +154,31 @@ async def test_the_machine_shows_its_last_state_again_after_a_lost_connection(
 
     # The program connects again.
     assert await _next_state(world) == world_pb2.MACHINE_STATE_WORKS
+
+
+async def test_the_machine_shows_the_same_state_again_and_again(
+    world: FakeWorld, channel: grpc.aio.Channel
+) -> None:
+    async with _running(GrpcStateDisplay(channel, "cnc-1", repeat_seconds=0.02)):
+        for _ in range(3):
+            assert await _next_state(world) == world_pb2.MACHINE_STATE_WAITS
+
+
+async def test_the_machine_shows_a_state_that_changed_while_the_world_was_away(
+    world: FakeWorld,
+) -> None:
+    server, port = await _start(world, 0)
+    async with open_channel(f"127.0.0.1:{port}") as channel:
+        display = GrpcStateDisplay(channel, "cnc-1", repeat_seconds=60)
+        async with _running(display):
+            await _next_state(world)
+            await server.stop(None)
+            # The machine tries to connect again before its state changes.
+            await asyncio.sleep(1.5)
+            display.show(Job(JobOrder(7, "B1", 1), State.RUNNING, 5.0))
+
+            server, _ = await _start(world, port)
+
+            while await _next_state(world) != world_pb2.MACHINE_STATE_WORKS:
+                pass
+    await server.stop(None)

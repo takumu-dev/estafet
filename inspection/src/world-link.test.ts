@@ -144,3 +144,29 @@ test("the machine shows its last state again after a lost connection", async () 
   stop.abort();
   await ended;
 });
+
+test("the machine shows the same state again and again", async () => {
+  const states: MachineState[] = [];
+  const transport = createRouterTransport(({ service }) => {
+    service(WorldLink, {
+      showMachineState: async (requests) => {
+        for await (const { state } of requests) {
+          states.push(state);
+        }
+        return {};
+      },
+    });
+  });
+  const stop = new AbortController();
+  const ended = new WorldStateDisplay(transport, "inspection-1", 10).run(
+    stop.signal,
+    () => undefined,
+  );
+
+  await vi.waitFor(() => {
+    expect(states.length).toBeGreaterThan(2);
+  });
+  expect(new Set(states)).toEqual(new Set([MachineState.WAITS]));
+  stop.abort();
+  await ended;
+});

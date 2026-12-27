@@ -16,6 +16,11 @@ import type {
 const ANSWER_MS = 10_000;
 /** The time between two tries to connect, in milliseconds of real time. */
 const RETRY_MS = 1000;
+/**
+ * How often the machine shows the same state again, in milliseconds of real time. The world program
+ * thus knows that this program still works.
+ */
+const REPEAT_MS = 2000;
 
 /** What the machine shows for each state of its last order. */
 const machineStates: Readonly<Record<Inspection["state"], MachineState>> = {
@@ -66,14 +71,16 @@ export class WorldPartPlace implements PartPlace {
 export class WorldStateDisplay {
   readonly #client: Client<typeof WorldLink>;
   readonly #machine: string;
+  readonly #repeatMs: number;
   /** The machine waits until its first order. */
   #state = MachineState.WAITS;
   /** The requests of the open connection. */
   #requests = new PassThrough({ objectMode: true });
 
-  constructor(transport: Transport, machine: string) {
+  constructor(transport: Transport, machine: string, repeatMs = REPEAT_MS) {
     this.#client = createClient(WorldLink, transport);
     this.#machine = machine;
+    this.#repeatMs = repeatMs;
   }
 
   /** Shows the new state of an order. The order does not wait for the display. */
@@ -91,12 +98,17 @@ export class WorldStateDisplay {
     while (!stopped()) {
       this.#requests = new PassThrough({ objectMode: true });
       this.#send();
+      const repeating = setInterval(() => {
+        this.#send();
+      }, this.#repeatMs);
       try {
         await this.#client.showMachineState(this.#requests, { signal });
       } catch (error) {
         if (!stopped()) {
           warn(`The machine cannot show its state: ${ConnectError.from(error).message}`);
         }
+      } finally {
+        clearInterval(repeating);
       }
       // Only a stop of the program ends the pause early.
       await delay(RETRY_MS, undefined, { signal }).catch(() => undefined);

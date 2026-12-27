@@ -1,6 +1,7 @@
 """The connection to the world program. See api/world/world.proto."""
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator, Mapping
 from types import MappingProxyType
@@ -16,6 +17,9 @@ _LOG = logging.getLogger("cnc")
 _ANSWER_SECONDS = 10.0
 # The time between two tries to connect, in seconds of real time.
 _RETRY_SECONDS = 1.0
+# How often the machine shows the same state again, in seconds of real time. The world program thus
+# knows that this program still works.
+_REPEAT_SECONDS = 2.0
 # What the machine shows for each state of its last job.
 _MACHINE_STATES: Mapping[State, world_pb2.MachineState.ValueType] = MappingProxyType(
     {
@@ -60,8 +64,11 @@ class GrpcPartPlace:
 class GrpcStateDisplay:
     """Shows what the machine does in its signal light and in its moving parts."""
 
-    def __init__(self, channel: grpc.aio.Channel, machine: str) -> None:
+    def __init__(
+        self, channel: grpc.aio.Channel, machine: str, repeat_seconds: float = _REPEAT_SECONDS
+    ) -> None:
         """Use the machine with this name. It waits until its first job."""
+        self._repeat_seconds = repeat_seconds
         self._stub = world_pb2_grpc.WorldLinkStub(channel)
         self._machine = machine
         self._state: world_pb2.MachineState.ValueType = world_pb2.MACHINE_STATE_WAITS
@@ -75,17 +82,24 @@ class GrpcStateDisplay:
     async def run(self) -> None:
         """Keep the connection open. After a lost connection, show the last state again."""
         while True:
+            # The requests of an earlier call can still wait for their own event.
+            self._changed = asyncio.Event()
             try:
-                await self._stub.ShowMachineState(self._requests(), wait_for_ready=True)
+                await self._stub.ShowMachineState(
+                    self._requests(self._changed), wait_for_ready=True
+                )
             except grpc.aio.AioRpcError as error:
                 _LOG.warning("The machine cannot show its state: %s", error.details())
             await asyncio.sleep(_RETRY_SECONDS)
 
-    async def _requests(self) -> AsyncIterator[world_pb2.ShowMachineStateRequest]:
+    async def _requests(
+        self, changed: asyncio.Event
+    ) -> AsyncIterator[world_pb2.ShowMachineStateRequest]:
         while True:
-            self._changed.clear()
+            changed.clear()
             yield world_pb2.ShowMachineStateRequest(machine=self._machine, state=self._state)
-            await self._changed.wait()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(changed.wait(), self._repeat_seconds)
 
 
 def _unavailable(error: grpc.aio.AioRpcError) -> Unavailable:
