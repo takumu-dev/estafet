@@ -70,6 +70,10 @@ public enum StepTask
     Move,
     [Description("A machine does a program on the part.")]
     Process,
+    [Description("A storage robot moves the part from the transfer place into a cell of the rack.")]
+    Store,
+    [Description("A storage robot moves the part from a cell of the rack to the transfer place.")]
+    Retrieve,
     [Description("An empty vehicle comes to a dock in the start area of a transport.")]
     BringVehicle,
     [Description("The vehicle takes the part to a dock in the end area.")]
@@ -102,7 +106,7 @@ public enum StepState
 public sealed record PartMessage(
     string Name,
     string Type,
-    [property: GraphQLDescription("The place of the part, or the arm or vehicle that moves it.")] string Place);
+    [property: GraphQLDescription("The place of the part, or the robot or vehicle that moves it.")] string Place);
 
 [GraphQLName("Device")]
 public sealed record DeviceMessage(

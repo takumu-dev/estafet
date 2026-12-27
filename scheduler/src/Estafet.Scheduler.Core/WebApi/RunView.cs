@@ -136,8 +136,8 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
         step.Part,
         step.Device,
         TaskOf(step),
-        (step as MoveStep)?.From,
-        (step as MoveStep)?.To,
+        (step as CarryStep)?.From,
+        (step as CarryStep)?.To,
         (step as ProcessStep)?.Program,
         (step as TransportStep)?.StartArea,
         (step as TransportStep)?.EndArea,
@@ -148,6 +148,8 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
     {
         MoveStep => StepTask.Move,
         ProcessStep => StepTask.Process,
+        StorageStep { Task: StorageTask.Store } => StepTask.Store,
+        StorageStep { Task: StorageTask.Retrieve } => StepTask.Retrieve,
         TransportStep { Task: TransportTask.BringVehicle } => StepTask.BringVehicle,
         TransportStep { Task: TransportTask.Drive } => StepTask.Drive,
         TransportStep { Task: TransportTask.ReleaseVehicle } => StepTask.ReleaseVehicle,
@@ -196,7 +198,7 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
             State = Change(before.State, StepState.Running, _stepChanges),
             StartedAt = time.TotalSeconds,
         };
-        if (step is MoveStep)
+        if (step is CarryStep)
         {
             _partPlaces[step.Part] = step.Device;
         }
@@ -243,9 +245,9 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
             EndedAt = time.TotalSeconds,
             Failure = report.Failure,
         };
-        if (isDone && step is MoveStep move)
+        if (isDone && step is CarryStep carry)
         {
-            _partPlaces[step.Part] = move.To
+            _partPlaces[step.Part] = carry.To
                 ?? _carriers.GetValueOrDefault(step.Part, step.Device);
         }
     }

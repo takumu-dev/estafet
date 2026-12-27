@@ -7,7 +7,7 @@ internal static class StepSequence
 {
     /// <summary>
     /// Returns the last earlier step of the same part, the last earlier step that uses the same device
-    /// or vehicle, and for a move, the last earlier step that empties the target place.
+    /// or vehicle, and when the step carries a part, the last earlier step that empties the target place.
     /// </summary>
     /// <param name="step">The step.</param>
     /// <param name="earlier">All steps before it in the plan.</param>
@@ -21,8 +21,8 @@ internal static class StepSequence
             step is TransportStep transport
                 ? LastUseOfVehicle(transport, earlier, vehicles)
                 : earlier.LastOrDefault(other => other.Device == step.Device),
-            step is MoveStep { To: string target }
-                ? earlier.LastOrDefault(other => other is MoveStep move && move.From == target)
+            step is CarryStep { To: string target }
+                ? earlier.LastOrDefault(other => other is CarryStep carry && carry.From == target)
                 : null,
         ];
         return before.OfType<PlannedStep>().Distinct();

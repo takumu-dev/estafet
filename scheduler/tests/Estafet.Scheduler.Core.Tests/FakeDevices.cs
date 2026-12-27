@@ -5,7 +5,7 @@ namespace Estafet.Scheduler.Tests;
 
 /// <summary>A device that writes down its orders, and ends each one when the test permits it.
 /// </summary>
-internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine, IFleetManager
+internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine, IStorageRobot, IFleetManager
 {
     /// <summary>Nobody waits when this is complete.</summary>
     private TaskCompletionSource? _permit;
@@ -56,6 +56,14 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine,
     public Task<OrderReport> ProcessAsync(
         ProcessOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
         DoAsync(order.Number, order, onReport, cancellationToken);
+
+    public Task<OrderReport> StoreAsync(
+        StorageOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
+        DoAsync(order.Number, $"store {order}", onReport, cancellationToken);
+
+    public Task<OrderReport> RetrieveAsync(
+        StorageOrder order, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
+        DoAsync(order.Number, $"retrieve {order}", onReport, cancellationToken);
 
     /// <summary>The fleet manager has one vehicle for each order number, so it is never busy.</summary>
     public Task<OrderReport> BringVehicleAsync(

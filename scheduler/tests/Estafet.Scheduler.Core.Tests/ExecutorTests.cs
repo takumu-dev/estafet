@@ -16,6 +16,7 @@ public sealed class ExecutorTests : IAsyncDisposable
     private readonly FakeDevice _arm;
     private readonly FakeDevice _machine;
     private readonly FakeDevice _otherMachine;
+    private readonly FakeDevice _robot;
     private readonly FakeDevice _fleet;
     private readonly DeviceSet _devices;
     private readonly Executor _executor;
@@ -26,10 +27,12 @@ public sealed class ExecutorTests : IAsyncDisposable
         _arm = new FakeDevice("arm", _clock);
         _machine = new FakeDevice("machine", _clock);
         _otherMachine = new FakeDevice("other", _clock);
+        _robot = new FakeDevice("robot", _clock);
         _fleet = new FakeDevice("fleet", _clock);
         _devices = new DeviceSet(
             new Dictionary<string, IArm> { ["arm"] = _arm },
             new Dictionary<string, IMachine> { ["machine"] = _machine, ["other"] = _otherMachine },
+            new Dictionary<string, IStorageRobot> { ["robot"] = _robot },
             new Dictionary<string, IFleetManager> { ["fleet"] = _fleet });
         _runningClock = new WatchedClock(_clock);
         _executor = NewExecutor(_devices, _runningClock);
@@ -43,6 +46,7 @@ public sealed class ExecutorTests : IAsyncDisposable
         await _arm.DisposeAsync();
         await _machine.DisposeAsync();
         await _otherMachine.DisposeAsync();
+        await _robot.DisposeAsync();
         await _fleet.DisposeAsync();
     }
 
@@ -114,6 +118,7 @@ public sealed class ExecutorTests : IAsyncDisposable
         await using DeviceSet devices = new(
             new Dictionary<string, IArm> { ["arm"] = _arm, ["arm-b"] = secondArm },
             new Dictionary<string, IMachine>(),
+            new Dictionary<string, IStorageRobot>(),
             new Dictionary<string, IFleetManager>());
         Executor executor = NewExecutor(devices, _runningClock);
         _arm.HoldOrders();
@@ -351,6 +356,40 @@ public sealed class ExecutorTests : IAsyncDisposable
             new RunOutcome.Failed("fleet", "The device did not say where the vehicle is."), outcome);
         Assert.Empty(_arm.Orders);
     }
+
+    [Fact]
+    public async Task A_storage_robot_gets_the_row_and_the_column_of_the_cell()
+    {
+        (_, RunOutcome outcome) = await ExecuteAsync(
+            Storage(1, "B1", StorageTask.Retrieve, "cell", "out"),
+            Move(2, "B1", "out", "in"),
+            Storage(3, "B1", StorageTask.Store, "in", "cell"));
+
+        Assert.IsType<RunOutcome.Done>(outcome);
+        Assert.Equal(
+            [$"retrieve {new StorageOrder(1, "B1", 2, 5)}", $"store {new StorageOrder(3, "B1", 2, 5)}"],
+            _robot.Orders);
+    }
+
+    /// <summary>The arm and the robot use the transfer places together.</summary>
+    [Fact]
+    public async Task A_part_goes_to_a_transfer_place_only_after_the_other_part_left_it()
+    {
+        _robot.HoldOrders();
+
+        Task<RunEnded> execution = ExecuteAsync(
+            Storage(1, "B1", StorageTask.Store, "in", "cell"), Move(2, "B2", "rack", "in"));
+        await WaitForOrdersAsync(_robot);
+        Assert.Empty(_arm.Orders);
+        _robot.Permit();
+
+        Assert.IsType<RunOutcome.Done>((await execution).Outcome);
+        _ = Assert.Single(_arm.Orders);
+    }
+
+    private static StorageStep Storage(
+        int number, string part, StorageTask task, string from, string to) =>
+        new(number, part, "robot", default, default, from, to, task, Row: 2, Column: 5);
 
     private static TransportStep Transport(int number, string part, TransportTask task) =>
         new(number, part, "fleet", default, default, task, "west", "east");

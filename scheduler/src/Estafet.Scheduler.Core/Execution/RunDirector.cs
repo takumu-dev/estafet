@@ -17,7 +17,7 @@ internal sealed class RunDirector(
 {
     /// <summary>
     /// How long the active orders can continue after the user stops the scheduler. A movement of an
-    /// arm needs less time, so no arm stops with a part in the air. The trip of a vehicle can need more
+    /// arm or a storage robot needs less time, so none of them stops with a part in the air. The trip of a vehicle can need more
     /// time. The vehicle then ends it without the scheduler.
     /// </summary>
     public static readonly TimeSpan ActiveOrderLimit = TimeSpan.FromSeconds(30);

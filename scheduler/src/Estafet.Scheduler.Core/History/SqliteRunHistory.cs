@@ -189,6 +189,8 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
     {
         MoveStep => "move",
         ProcessStep => "process",
+        StorageStep { Task: StorageTask.Store } => "store",
+        StorageStep { Task: StorageTask.Retrieve } => "retrieve",
         TransportStep { Task: TransportTask.BringVehicle } => "bring_vehicle",
         TransportStep { Task: TransportTask.Drive } => "drive",
         TransportStep { Task: TransportTask.ReleaseVehicle } => "release_vehicle",
@@ -209,7 +211,7 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
             ("$time", plan.MadeAt));
         foreach (PlannedStep step in plan.Steps)
         {
-            var move = step as MoveStep;
+            var carry = step as CarryStep;
             var transport = step as TransportStep;
             Write(
                 """
@@ -225,8 +227,8 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
                 ("$part", step.Part),
                 ("$device", step.Device),
                 ("$task", TaskOf(step)),
-                ("$from", move?.From),
-                ("$to", move?.To),
+                ("$from", carry?.From),
+                ("$to", carry?.To),
                 ("$program", (step as ProcessStep)?.Program),
                 ("$start_area", transport?.StartArea),
                 ("$end_area", transport?.EndArea),

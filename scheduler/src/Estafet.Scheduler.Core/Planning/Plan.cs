@@ -4,15 +4,44 @@ namespace Estafet.Scheduler.Planning;
 internal sealed record Plan(
     int Number, string Reason, TimeSpan MadeAt, IReadOnlyList<PlannedStep> Steps);
 
-/// <summary>One movement of a part, one process on a machine, or one part of a transport.</summary>
+/// <summary>One movement of a part, one process on a machine, or one task of a transport.</summary>
 internal abstract record PlannedStep(
     int Number, string Part, string Device, TimeSpan Start, TimeSpan End);
+
+/// <summary>A device takes a part out of one place and puts it into a different one.</summary>
+internal abstract record CarryStep(
+    int Number, string Part, string Device, TimeSpan Start, TimeSpan End, string? From, string? To)
+    : PlannedStep(Number, Part, Device, Start, End);
 
 /// <summary>An arm moves a part between two places. An empty place is the vehicle that does the
 /// transport of the part, because only the fleet manager knows the dock.</summary>
 internal sealed record MoveStep(
     int Number, string Part, string Device, TimeSpan Start, TimeSpan End, string? From, string? To)
-    : PlannedStep(Number, Part, Device, Start, End);
+    : CarryStep(Number, Part, Device, Start, End, From, To);
+
+/// <summary>A storage robot moves a part between a cell and a transfer place.</summary>
+internal sealed record StorageStep(
+    int Number,
+    string Part,
+    string Device,
+    TimeSpan Start,
+    TimeSpan End,
+    string? From,
+    string? To,
+    StorageTask Task,
+    int Row,
+    int Column)
+    : CarryStep(Number, Part, Device, Start, End, From, To);
+
+/// <summary>The direction of a move of a storage robot.</summary>
+internal enum StorageTask
+{
+    /// <summary>The part goes from the transfer place for incoming parts into the cell.</summary>
+    Store,
+
+    /// <summary>The part goes from the cell to the transfer place for outgoing parts.</summary>
+    Retrieve,
+}
 
 /// <summary>A machine does a program on a part.</summary>
 internal sealed record ProcessStep(

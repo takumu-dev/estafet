@@ -33,6 +33,11 @@ internal static class PlanRules
                 case MoveStep move:
                     Arm arm = Assert.Single(run.Arms, arm => arm.Name == move.Device);
                     Assert.Equal(run.PlannedArmMove, move.End - move.Start);
+                    // Only a storage robot reaches a cell.
+                    Assert.DoesNotContain(
+                        run.Places,
+                        place => place.Type is PlaceType.Storage
+                            && (place.Name == move.From || place.Name == move.To));
                     if (move.From is null)
                     {
                         // The vehicle must be in the area of the arm.
@@ -61,6 +66,23 @@ internal static class PlanRules
                         Assert.True(partIn.TryAdd(move.To, move.Part), $"{move.To} is not empty.");
                     }
 
+                    break;
+                case StorageStep storage:
+                    StorageRobot robot = Assert.Single(
+                        run.StorageRobots, robot => robot.Name == storage.Device);
+                    Assert.Equal(robot.PlannedMove, storage.End - storage.Start);
+                    Cell cell = Assert.Single(
+                        robot.Cells,
+                        cell => cell.Row == storage.Row && cell.Column == storage.Column);
+                    Assert.Equal(
+                        storage.Task is StorageTask.Store
+                            ? (robot.Incoming, cell.Place)
+                            : (cell.Place, robot.Outgoing),
+                        (storage.From, storage.To));
+                    Assert.True(partIn.Remove(storage.From!, out string? stored));
+                    Assert.Equal(storage.Part, stored);
+                    Assert.True(
+                        partIn.TryAdd(storage.To!, storage.Part), $"{storage.To} is not empty.");
                     break;
                 case TransportStep transport:
                     Assert.Equal(run.Fleet?.Manager.Name, transport.Device);

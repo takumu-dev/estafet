@@ -40,6 +40,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _devices = new DeviceSet(
             new Dictionary<string, IArm> { [_arm.Name] = _arm },
             new Dictionary<string, IMachine> { [_machine.Name] = _machine },
+            new Dictionary<string, IStorageRobot>(),
             new Dictionary<string, IFleetManager>());
     }
 
@@ -466,6 +467,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _devices = new DeviceSet(
             _run.Arms.ToDictionary(arm => arm.Name, IArm (arm) => Fake(arm)),
             _run.Machines.ToDictionary(machine => machine.Name, IMachine (machine) => Fake(machine)),
+            new Dictionary<string, IStorageRobot>(),
             new Dictionary<string, IFleetManager> { ["fleet-1"] = Fake(_run.Fleet!.Manager) });
 
         FakeDevice Fake(Device device) => _moreDevices.Single(fake => fake.Name == device.Name);
