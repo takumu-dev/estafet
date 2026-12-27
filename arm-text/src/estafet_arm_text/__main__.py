@@ -10,11 +10,16 @@ from estafet_common.arm.program import ArmProgram, run_program
 from estafet_arm_text.commands import Commands
 from estafet_arm_text.lines import serve_lines
 
+# How long a connection can stay open after the last order, in seconds of real time. The scheduler
+# asks one time in each second of the run, and the 3D world can be slower than real time.
+_CLOSE_SECONDS = 3.0
+
 
 @asynccontextmanager
 async def _serve(address: str, orders: Orders, places: Collection[str]) -> AsyncIterator[None]:
     host, _, port = address.rpartition(":")
-    async with serve_lines(host, int(port), Commands(orders, places).answer):
+    commands = Commands(orders, places)
+    async with serve_lines(host, int(port), commands.answer, _CLOSE_SECONDS):
         yield
 
 

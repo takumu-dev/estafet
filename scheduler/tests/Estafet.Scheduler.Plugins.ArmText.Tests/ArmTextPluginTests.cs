@@ -15,7 +15,7 @@ public sealed class ArmTextPluginTests : ArmPluginRules<ArmTextPlugin>
         program.Show(OrderState.Running);
         JumpingClock clock = new();
         await using IArm arm = Assert.IsType<Checked<IArm>.Valid>(
-            Connect(program.Address, """{"ask_interval": 5}""", clock)).Value;
+            Connect(program.Address, """{"ask_interval": 3600}""", clock)).Value;
 
         Task<OrderReport> order = arm.MoveAsync(
             new MoveOrder(7, "B1", "waiting-1", "machine-1"), _ => { }, cancellation);
@@ -27,7 +27,8 @@ public sealed class ArmTextPluginTests : ArmPluginRules<ArmTextPlugin>
         program.Show(OrderState.Done);
         _ = await order;
 
-        Assert.Equal(0, clock.Now.TotalSeconds % 5);
+        // With the standard time of 1 second, the clock does not come to a full hour in this test.
+        Assert.Equal(0, clock.Now.TotalSeconds % 3600);
     }
 
     [Theory]

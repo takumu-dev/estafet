@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 _LINE_END = b"\r\n"
 # The longest line, without its end.
@@ -11,11 +11,12 @@ MAX_LENGTH = 200
 
 @asynccontextmanager
 async def serve_lines(
-    host: str, port: int, answer: Callable[[str], str]
+    host: str, port: int, answer: Callable[[str], str], close_seconds: float
 ) -> AsyncIterator[asyncio.Server]:
     """Answer each line with one line. There is one connection at a time, and the last one wins.
 
-    A character that is not ASCII becomes the replacement character of Unicode.
+    A character that is not ASCII becomes the replacement character of Unicode. At the end, an open
+    connection stays for this real time, so that the client can ask for the last state.
     """
     active: asyncio.StreamWriter | None = None
 
@@ -39,6 +40,11 @@ async def serve_lines(
                 active = None
 
     async with await asyncio.start_server(talk, host, port, limit=MAX_LENGTH) as server:
-        yield server
-        server.close()
-        server.close_clients()
+        try:
+            yield server
+            server.close()
+            with suppress(TimeoutError):
+                async with asyncio.timeout(close_seconds):
+                    await server.wait_closed()
+        finally:
+            server.close_clients()

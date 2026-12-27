@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from estafet_arm_text.commands import Commands, Problem
 from estafet_arm_text.lines import serve_lines
-from estafet_common.arm.orders import Orders
+from estafet_common.arm.orders import FailureKind, MoveFailure, MoveOrder, Orders, Progress
 from estafet_common.arm.testing import PLACES, FakeHardware, make_clock, make_orders
 
 DEFINITION = Path(__file__).parents[2] / "api/arm-text"
@@ -37,7 +37,9 @@ def orders(hardware: FakeHardware) -> Orders:
 @pytest.fixture
 async def port(orders: Orders) -> AsyncIterator[int]:
     """The API of the arm, on a real connection."""
-    async with serve_lines("127.0.0.1", 0, Commands(orders, PLACES).answer) as server:
+    async with serve_lines(
+        "127.0.0.1", 0, Commands(orders, PLACES).answer, close_seconds=0
+    ) as server:
         yield server.sockets[0].getsockname()[1]
 
 
@@ -131,14 +133,28 @@ async def test_a_part_that_is_not_there_is_a_failure(ask: Ask, hardware: FakeHar
     assert hardware.closes == 0
 
 
-async def test_each_failure_has_its_code(ask: Ask, hardware: FakeHardware) -> None:
-    hardware.misses = 3
-    await ask(MOVE)
-    assert await _end(ask) == "FAILED 4 PICK MISSED"
+@pytest.mark.parametrize(
+    ("kind", "answer"),
+    [
+        (FailureKind.NO_PART, "FAILED 3 NO PART"),
+        (FailureKind.PICK_MISSED, "FAILED 4 PICK MISSED"),
+        (FailureKind.PART_LOST, "FAILED 5 PART LOST"),
+        (FailureKind.NOT_IN_PLACE, "FAILED 6 NOT IN PLACE"),
+        (FailureKind.OUT_OF_REACH, "FAILED 7 OUT OF REACH"),
+        (FailureKind.FAULT, "FAILED 8 ARM FAULT"),
+        (FailureKind.STOPPED, "FAILED 9 STOPPING"),
+    ],
+)
+async def test_each_failure_has_its_code(kind: FailureKind, answer: str) -> None:
+    async def fail(_order: MoveOrder, _progress: Progress) -> MoveFailure:
+        return MoveFailure(kind, "A test.")
 
-    hardware.slips = True
-    await ask("MOVE 8 B1 WAITING-1 MACHINE-1")
-    assert await _end(ask, "STATE 8") == "FAILED 5 PART LOST"
+    orders = Orders(make_clock(), fail)
+    commands = Commands(orders, PLACES)
+    assert commands.answer(MOVE) == "OK"
+    await orders.stop(seconds=5)
+
+    assert commands.answer(STATE) == answer
 
 
 @pytest.mark.parametrize(

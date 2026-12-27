@@ -62,4 +62,7 @@ command, and nothing moves. `FAILED` is the end of an order.
 After `ERROR 9 STOPPING`, the scheduler can send the same order again later, because the
 program can start again. All other errors are final for an order.
 
+When its program stops, the arm ends the active order first. An open connection then stays
+for 3 more seconds, so that the scheduler can ask for the last state.
+
 The API has no times. The scheduler uses the time when it gets an answer.
