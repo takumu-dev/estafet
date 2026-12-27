@@ -20,7 +20,7 @@ public sealed class FleetPlugin : IFleetManagerPlugin
 #pragma warning disable CA2000 // The scheduler gets the fleet manager, and disposes it.
                 new Checked<IFleetManager>.Valid(new RestFleetManager(
                     device.Name,
-                    RestConnection.Open(address),
+                    RestConnection.Open(address, services.RealTime),
                     new ConnectionKeeper(services.RealTime),
                     services.Clock))));
 #pragma warning restore CA2000

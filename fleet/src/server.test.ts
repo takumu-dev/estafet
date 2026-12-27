@@ -8,9 +8,10 @@ import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { parse } from "yaml";
 
-import { EventStream } from "./event-stream.js";
+import { ALIVE_MS, EventStream } from "./event-stream.js";
 import { exampleFleet } from "./example.test-data.js";
 import { Fleet } from "./fleet.js";
+import { ManualTimer } from "./manual-timer.test-data.js";
 import { MovingVehicles } from "./moving-vehicles.test-data.js";
 import { createServer, toMessage } from "./server.js";
 
@@ -28,6 +29,7 @@ const settings = exampleFleet();
 let clock: RunClock;
 let vehicles: MovingVehicles;
 let events: EventStream;
+let timer: ManualTimer;
 let fleet: Fleet;
 let server: FastifyInstance;
 
@@ -35,7 +37,8 @@ beforeEach(() => {
   clock = new RunClock();
   clock.advanceTo(5);
   vehicles = new MovingVehicles(clock, settings.vehicles, 1);
-  events = new EventStream();
+  timer = new ManualTimer();
+  events = new EventStream(timer);
   fleet = new Fleet(clock, vehicles, settings, (transport) => {
     events.send(transport.order, transport.state, toMessage(transport));
   });
@@ -237,6 +240,18 @@ test("a client gets each change as an event, and the events are counted", async 
   expect(ofOrder7.every(({ name, data }) => name === data["state"])).toBe(true);
   expect(counts.find(({ order }) => order === 7)?.count).toBe(ofOrder7.length);
   expect(events.takeNewReports()).toEqual([]);
+});
+
+test("a client gets signs of life, which are not counted", async () => {
+  await server.listen({ host: "127.0.0.1", port: 0 });
+  const { port } = server.server.address() as AddressInfo;
+  const response = await fetch(`http://127.0.0.1:${port.toString()}/events`);
+
+  timer.advance(3 * ALIVE_MS);
+
+  expect(events.takeNewReports()).toEqual([]);
+  events.close();
+  expect(await response.text()).toBe(`: connected\n\n${"event: alive\ndata: {}\n\n".repeat(3)}`);
 });
 
 test.each([

@@ -13,7 +13,8 @@ namespace Estafet.Scheduler.RestConnections;
 /// </summary>
 /// <param name="http">The client with the address of the device. The disposal also disposes it.
 /// </param>
-public sealed class RestConnection(HttpClient http) : IDisposable
+/// <param name="realTime">The time of the computer.</param>
+public sealed class RestConnection(HttpClient http, TimeProvider realTime) : IDisposable
 {
     private const int _probeSeconds = 5;
     private const int _probes = 3;
@@ -21,12 +22,13 @@ public sealed class RestConnection(HttpClient http) : IDisposable
 
     /// <summary>Makes a connection object. It connects with the first request.</summary>
     /// <param name="address">The address of the device.</param>
-    public static RestConnection Open(Uri address)
+    /// <param name="realTime">The time of the computer.</param>
+    public static RestConnection Open(Uri address, TimeProvider realTime)
     {
 #pragma warning disable CA2000 // The client disposes the handler, and the caller gets the client.
         SocketsHttpHandler handler = new() { ConnectCallback = ConnectAsync };
         return new RestConnection(
-            new HttpClient(handler) { BaseAddress = address, Timeout = _requestLimit });
+            new HttpClient(handler) { BaseAddress = address, Timeout = _requestLimit }, realTime);
 #pragma warning restore CA2000
     }
 
@@ -93,7 +95,7 @@ public sealed class RestConnection(HttpClient http) : IDisposable
 
             Stream body = await response.Content.ReadAsStreamAsync(cancellationToken);
 #pragma warning disable CA2000 // The caller gets the events, and disposes them.
-            RestEvents<T> events = new(response, body, cancellationToken);
+            RestEvents<T> events = new(response, body, realTime, cancellationToken);
 #pragma warning restore CA2000
             HttpStatusCode status = response.StatusCode;
             response = null;

@@ -2,11 +2,24 @@ import type { ServerResponse } from "node:http";
 
 import type { OrderReports } from "@estafet/common/clock";
 
+import { realTimer, type StopTimer, type Timer } from "./timer.js";
+
+/** The time between two signs of life, in milliseconds of real time. */
+export const ALIVE_MS = 5000;
+
 /** Sends server-sent events to all clients, and counts them for each order. */
 export class EventStream {
   readonly #clients = new Set<ServerResponse>();
   readonly #counts = new Map<number, number>();
   readonly #changed = new Set<number>();
+  readonly #stopSignsOfLife: StopTimer;
+
+  /** The clients can thus find out that this program does not work any more. */
+  constructor(timer: Timer = realTimer) {
+    this.#stopSignsOfLife = timer.every(ALIVE_MS, () => {
+      this.#write("alive", {});
+    });
+  }
 
   /** Gives all events to a client from now on. */
   add(client: ServerResponse): void {
@@ -25,9 +38,7 @@ export class EventStream {
     }
     this.#counts.set(order, (this.#counts.get(order) ?? 0) + 1);
     this.#changed.add(order);
-    for (const client of this.#clients) {
-      client.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
-    }
+    this.#write(name, data);
   }
 
   /** Returns the number of events of each order that has new ones since the last call. */
@@ -38,8 +49,15 @@ export class EventStream {
   }
 
   close(): void {
+    this.#stopSignsOfLife();
     for (const client of this.#clients) {
       client.end();
+    }
+  }
+
+  #write(name: string, data: object): void {
+    for (const client of this.#clients) {
+      client.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
     }
   }
 }

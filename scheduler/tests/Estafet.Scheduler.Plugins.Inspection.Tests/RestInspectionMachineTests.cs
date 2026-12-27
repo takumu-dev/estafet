@@ -27,7 +27,7 @@ public sealed class RestInspectionMachineTests : IAsyncDisposable
     public RestInspectionMachineTests()
     {
         _http = new HttpClient(_server) { BaseAddress = new Uri("http://inspection-1") };
-        _rest = new RestConnection(_http);
+        _rest = new RestConnection(_http, TimeProvider.System);
         _machine = new RestInspectionMachine(
             "inspection-1",
             _rest,

@@ -1,8 +1,11 @@
+using System.IO.Pipelines;
 using System.Net;
+using System.Text;
 using System.Text.Json.Nodes;
 using Estafet.Scheduler.Plugins.Testing;
 using Estafet.Scheduler.Plugins.Tests;
 using Estafet.Scheduler.RestConnections;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Plugins.Fleet.Tests;
 
@@ -21,6 +24,7 @@ public sealed class RestFleetManagerTests : IAsyncDisposable
     private static readonly TransportOrder _order = new(7, "B1", "machining", "inspection");
     private static readonly TimeSpan _start = TimeSpan.FromSeconds(5);
     private readonly JumpingClock _clock = new();
+    private readonly FakeTimeProvider _realTime = new();
     private readonly ScriptedServer _server = new();
     private readonly HttpClient _http;
     private readonly RestConnection _rest;
@@ -30,7 +34,7 @@ public sealed class RestFleetManagerTests : IAsyncDisposable
     public RestFleetManagerTests()
     {
         _http = new HttpClient(_server) { BaseAddress = new Uri("http://fleet-1") };
-        _rest = new RestConnection(_http);
+        _rest = new RestConnection(_http, _realTime);
         _fleet = new RestFleetManager(
             "fleet-1", _rest, new ConnectionKeeper(TimeProvider.System), _clock);
     }
@@ -134,6 +138,51 @@ public sealed class RestFleetManagerTests : IAsyncDisposable
         Assert.Equal((0, 2), (_clock.Holds, _clock.TimesFree));
     }
 
+    /// <summary>A program that does not work any more can still have open connections.</summary>
+    [Fact]
+    public async Task Events_without_a_sign_of_life_are_a_lost_connection()
+    {
+        PipeWriter events = _server.AnswerWithOpenEvents();
+        _server.Answer(HttpStatusCode.OK, _toStart);
+        _server.AnswerWithEvents();
+        _server.Answer(HttpStatusCode.OK, _atStart);
+        Task<OrderReport> order =
+            _fleet.BringVehicleAsync(_order, _reports.Add, Cancellation);
+
+        await WriteAsync(events, "event: alive\ndata: {}\n\n");
+        Assert.Equal(2, _server.Requests.Count);
+        for (int second = 0; second < 20; second++)
+        {
+            _realTime.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(20, Cancellation);
+        }
+
+        OrderReport last = await order.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
+        Assert.Equal(OrderState.Done, last.State);
+        Assert.Equal(4, _server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task A_sign_of_life_keeps_the_connection_and_is_not_a_report()
+    {
+        PipeWriter events = _server.AnswerWithOpenEvents();
+        _server.Answer(HttpStatusCode.OK, _toStart);
+        Task<OrderReport> order =
+            _fleet.BringVehicleAsync(_order, _reports.Add, Cancellation);
+
+        for (int count = 0; count < 5; count++)
+        {
+            await WriteAsync(events, "event: alive\ndata: {}\n\n");
+            _realTime.Advance(TimeSpan.FromSeconds(7));
+        }
+
+        await WriteAsync(events, $"event: at_start\ndata: {_atStart}\n\n");
+        OrderReport last = await order.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
+        Assert.Equal(OrderState.Done, last.State);
+        Assert.Equal(2, _server.Requests.Count);
+        Assert.Equal(2, _reports.Count);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.Conflict)]
     [InlineData(HttpStatusCode.BadRequest)]
@@ -160,6 +209,11 @@ public sealed class RestFleetManagerTests : IAsyncDisposable
             (OrderState.Failed, "The vehicle vehicle-2 does not have the part B1."),
             (last.State, last.Failure));
     }
+
+    /// <summary>Writes to the stream, and waits until the plugin read it.</summary>
+    private static async Task WriteAsync(PipeWriter events, string text) =>
+        _ = await events.WriteAsync(Encoding.UTF8.GetBytes(text), Cancellation)
+            .AsTask().WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
 
     /// <summary>Returns an example without the spaces.</summary>
     private static string Read(string example) => JsonNode.Parse(File.ReadAllText(

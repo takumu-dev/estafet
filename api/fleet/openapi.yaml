@@ -120,7 +120,8 @@ paths:
         A stream of server-sent events. It has only the changes after the connection, so a client
         that connects again must read the state of its transports. An event has the state of the
         transport as its name, and the transport after the change as its data. The states `to_start`
-        and `to_end` come again when the expected arrival changes.
+        and `to_end` come again when the expected arrival changes. The event `alive` with empty data
+        comes each 5 seconds of real time. When it does not come, the program does not work any more.
       responses:
         "200":
           description: The events, without an end.

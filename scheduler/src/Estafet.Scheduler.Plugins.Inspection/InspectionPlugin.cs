@@ -23,7 +23,7 @@ public sealed class InspectionPlugin : IMachinePlugin
 #pragma warning disable CA2000 // The scheduler gets the machine, and disposes it.
                     ? new Checked<IMachine>.Valid(new RestInspectionMachine(
                         device.Name,
-                        RestConnection.Open(address),
+                        RestConnection.Open(address, services.RealTime),
                         new ConnectionKeeper(services.RealTime),
                         services.Clock,
                         settings.AskInterval))
