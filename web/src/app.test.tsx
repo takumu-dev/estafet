@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "./app.js";
 import { RunPage } from "./components/run-page.js";
-import { exampleRun, exampleRunWithVehicles } from "./example-run.js";
+import { exampleRun, exampleRunWithStorage, exampleRunWithVehicles } from "./example-run.js";
 import type { Step } from "./run.js";
 import type { RunSource } from "./run-source.js";
 
@@ -85,6 +85,18 @@ describe("the page", () => {
       "Release the vehicle",
     ]);
     expect(rows[2]?.[7]).toBe("expected 0:52");
+  });
+
+  it("shows the storage robot with its cells", () => {
+    render(<RunPage run={exampleRunWithStorage} isConnected />);
+
+    const devices = within(screen.getByRole("region", { name: "Devices" }));
+    expect(devices.getAllByRole("term")[0]?.textContent).toBe("storage-robot-1 Stavrack H20");
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1).map(readCells);
+    expect(rows.map((cells) => cells[3])).toEqual([
+      "Retrieve from storage-1-2 to storage-out",
+      "Store from storage-in in storage-2-3",
+    ]);
   });
 
   it("has no list of vehicles in a factory without vehicles", () => {

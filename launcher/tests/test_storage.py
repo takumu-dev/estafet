@@ -97,7 +97,7 @@ def test_the_robot_has_the_data_of_the_factory_file(files: Files) -> None:
     assert robot.planned_move == 12
 
 
-@pytest.mark.parametrize("turn", [90, 60])
+@pytest.mark.parametrize("turn", [90, 80])
 def test_the_places_turn_with_the_rack(files: Files, turn: float) -> None:
     files.storage["turn"] = turn
 
@@ -327,6 +327,10 @@ def _solids(model: ET.Element) -> list[tuple[str, tuple[tuple[float, float], ...
         link_pose = _numbers(link.findtext("pose"))
         for shape in link.iter("collision"):
             offset = _numbers(shape.findtext("pose"))
+            if link_pose[5]:
+                # The rail on the left is a half turn of the one on the right.
+                assert link_pose[5] == pytest.approx(math.pi, abs=0.001)
+                offset[:2] = -offset[0], -offset[1]
             size = _numbers(shape.findtext("geometry/box/size"))
             limits = tuple(
                 (a + b - length / 2, a + b + length / 2)
@@ -424,14 +428,14 @@ def test_the_robot_drives_in_its_lane_and_touches_nothing(
         float(joints["along"].findtext(f"axis/limit/{end}") or "nan") for end in ("lower", "upper")
     )
     rack = _solids(models["storage-robot-1-rack"])
-    for name, (x, y, _) in _solids(models["storage-robot-1"]):
+    for name, (x, y, z) in _solids(models["storage-robot-1"]):
         # The joint moves the robot against the direction of y.
         way = (y[0] - high, y[1] - low)
-        for other, (other_x, other_y, _) in rack:
-            if "rail" in other:
-                # The robot is between the ends of its rails.
-                continue
+        # The carriage and the fork go up and down, but not to the top of the mast.
+        top = z[1] if name.startswith("chassis") else 0.3 + rows * 0.22
+        for other, (other_x, other_y, other_z) in rack:
             apart = x[1] < other_x[0] or other_x[1] < x[0]
+            apart |= top < other_z[0] or other_z[1] < z[0]
             assert apart or way[1] < other_y[0] or other_y[1] < way[0], (name, other)
 
 

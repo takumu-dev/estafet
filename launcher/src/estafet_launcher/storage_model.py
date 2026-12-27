@@ -48,9 +48,17 @@ _RED = "0.74 0.12 0.16"
 _LIGHT = "0.84 0.85 0.86"
 _POST = 0.02
 _SUPPORT_HEIGHT = 0.012
+# The beams carry the supports. They are below the way of the fork.
+_BEAM: tuple[float, float] = (0.012, 0.02)
+_BEAM_TOP = -0.03
 # How deep the gaps in the table are, so that the fork can go in below the parts.
 _CHANNEL_DEPTH = 0.05
 _RAIL_HEIGHT = 0.03
+_TOP_RAIL_WIDTH = 0.05
+# The space between the mast and the rail above it.
+_TOP_GAP = 0.01
+_TIE_HEIGHT = 0.02
+_SIGN: Size = (0.012, 0.36, 0.07)
 # The mast stands beside the parts on the fork.
 _MAST_Y = 0.105
 _MAST: tuple[float, float] = (0.05, 0.04)
@@ -91,8 +99,12 @@ def _piece(name: str, position: Size, shapes: Shapes, turn: float = 0.0) -> str:
     return f"<link name='{name}'><pose>{x:g} {y:g} {z:g} 0 0 {turn:g}</pose>{shapes}</link>"
 
 
+def _top_rail_height(rows: int) -> float:
+    return _mast_top(rows) + _TOP_GAP
+
+
 def _supports() -> Shapes:
-    """Return the two supports of a cell. Their upper side is at the origin."""
+    """Return the two supports of a cell and their beams. The parts stand at the origin."""
     width = (COLUMN_DISTANCE - _POST - GAP_WIDTH) / 2
     y = (GAP_WIDTH + width) / 2
     return together(
@@ -104,6 +116,14 @@ def _supports() -> Shapes:
             TABLE_FRICTION,
         )
         for side, sign in (("left", 1), ("right", -1))
+    ) + together(
+        solid(
+            f"{side}_beam",
+            box((_BEAM[0], COLUMN_DISTANCE - _POST, _BEAM[1])),
+            _RED,
+            f"{sign * (CELL_DEPTH - _BEAM[0]) / 2:g} 0 {_BEAM_TOP - _BEAM[1] / 2:g} 0 0 0",
+        )
+        for side, sign in (("front", -1), ("back", 1))
     )
 
 
@@ -137,6 +157,28 @@ def _cells(rows: int, columns: int, detailed: DetailedModel) -> Iterator[str]:
         yield _piece(f"foot_{number}", (REACH, column_offset(number + 0.5, columns), 0), foot)
 
 
+def _top(rows: int, columns: int, detailed: DetailedModel) -> Iterator[str]:
+    """Return what holds the upper rail: a tie above each row of posts. A sign stands on them."""
+    bottom = row_height(rows + 1) - _SUPPORT_HEIGHT
+    top = _top_rail_height(rows) + _RAIL_HEIGHT
+    back = REACH + CELL_DEPTH / 2
+    front = -_TOP_RAIL_WIDTH / 2
+    tie = detailed.look(
+        "tie",
+        _posts("stub", bottom - top, 0)
+        + solid(
+            "tie",
+            box((back - front, _POST, _TIE_HEIGHT)),
+            GRAY,
+            f"{(front + back) / 2 - REACH:g} 0 {_TIE_HEIGHT / 2:g} 0 0 0",
+        ),
+    )
+    for number in range(columns + 1):
+        yield _piece(f"tie_{number}", (REACH, column_offset(number + 0.5, columns), top), tie)
+    sign = detailed.look("sign", solid("sign", box(_SIGN), _RED, f"0 0 {_SIGN[2] / 2:g} 0 0 0"))
+    yield _piece("sign", (0, 0, top + _TIE_HEIGHT), sign)
+
+
 def _rails(rows: int, columns: int, detailed: DetailedModel) -> Iterator[str]:
     """Return the rail on the floor and the one above the mast."""
     length, end = lane_length(columns), LANE_MARGIN
@@ -145,11 +187,17 @@ def _rails(rows: int, columns: int, detailed: DetailedModel) -> Iterator[str]:
     width = middle / count
     for name, x_size, height, z in (
         ("floor_rail", 0.04, _RAIL_HEIGHT, 0.0),
-        ("top_rail", 0.05, _RAIL_HEIGHT, _mast_top(rows) + 0.01),
+        ("top_rail", _TOP_RAIL_WIDTH, _RAIL_HEIGHT, _top_rail_height(rows)),
     ):
         pose = f"0 0 {height / 2:g} 0 0 0"
         piece = detailed.look(name, solid(name, box((x_size, width, height)), GRAY, pose))
-        stop = detailed.look(f"{name}_end", solid(name, box((x_size, end, height)), GRAY, pose))
+        last = solid(name, box((x_size, end, height)), GRAY, pose)
+        if name == "floor_rail":
+            # A stop for the case that the drive has a problem.
+            last += solid(
+                "stop", box((0.06, 0.03, 0.07)), _RED, f"0 {0.015 - end / 2:g} 0.065 0 0 0"
+            )
+        stop = detailed.look(f"{name}_end", last)
         for number in range(count):
             yield _piece(f"{name}_{number}", (0, (number + 0.5) * width - middle / 2, z), piece)
         yield _piece(f"{name}_right", (0, -(length - end) / 2, z), stop)
@@ -200,7 +248,22 @@ def _chassis(rows: int, detailed: DetailedModel) -> Shapes:
             origin=f"0 0 {bottom:g} 0 0 0",
             name=f"mast_{row}",
         )
-    return shapes
+    return shapes + detailed.look(
+        "head", _head(_mast_top(rows)), origin=f"0 0 {_mast_top(rows):g} 0 0 0"
+    )
+
+
+def _head(top: float) -> Shapes:
+    """Return the guides beside the upper rail."""
+    return together(
+        solid(
+            f"{side}_guide",
+            box((0.01, 0.04, 0.05)),
+            _RED,
+            f"{sign * (_TOP_RAIL_WIDTH / 2 + 0.012):g} {_MAST_Y:g} {top + 0.01:g} 0 0 0",
+        )
+        for side, sign in (("front", -1), ("back", 1))
+    )
 
 
 def _mast_piece(name: str, bottom: float, top: float) -> Shapes:
@@ -272,7 +335,10 @@ def storage_model(robot: StorageRobot, detailed: DetailedModel) -> str:
         f"{robot.name}-rack",
         pose,
         Shapes(),
-        table + "".join(_cells(rows, columns, detailed)) + "".join(_rails(rows, columns, detailed)),
+        table
+        + "".join(_cells(rows, columns, detailed))
+        + "".join(_rails(rows, columns, detailed))
+        + "".join(_top(rows, columns, detailed)),
     )
     axes = tuple(_axes(rows, columns))
     height = START_POSITIONS.height

@@ -30,8 +30,9 @@ CELL_DEPTH = 0.14
 # The gap between the supports, and the tongue that goes into it.
 GAP_WIDTH = 0.034
 FORK_WIDTH = 0.024
-# The lane is longer than the columns, because the mast stands beside the fork.
-LANE_MARGIN = 0.10
+# The lane is longer than the columns, because the mast stands beside the fork, and the rails have a
+# stop at each end.
+LANE_MARGIN = 0.18
 LANE_DEPTH = 0.30
 TABLE_DEPTH = 0.13
 TABLE_LENGTH = 2 * TRANSFER_OFFSET + 0.12

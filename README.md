@@ -7,7 +7,8 @@ these APIs.
 
 The project is at its start, and there is no release yet. Until now, the factory
 has two areas, one with an inspection machine and one with a CNC machine. Each
-area has an arm, and two vehicles take the parts from one area to the other. The
+area has an arm, and two vehicles take the parts from one area to the other. A robot
+puts parts into a high storage rack beside the inspection machine and takes them out. The
 scheduler does the parts one after the other.
 
 ## Start
@@ -43,11 +44,15 @@ signal light shows its state:
 | Yellow | The machine waits for an order                                       |
 | Red    | The last order failed, or the program of the machine does not answer |
 
+A part can also start and end in the storage rack. The scenario `storage` shows this:
+the robot of the rack and the arm pass each part through two transfer places, one for
+each direction.
+
 The file in `factories/` has the position of each object. If you change a
 position, the object moves in the 3D world at the next start, and the vehicles get
-new paths. For each device, the file also has the vendor, the model, the plugin of
-the scheduler, the address and, for an arm or a machine, the parts that it
-accepts. The vendors and the models are not real. The start command checks the
+new paths. The file also has the number of rows and columns of the rack. For each device, the file also has the vendor, the model, the plugin of
+the scheduler, the address and, for an arm, a machine or a storage robot, the parts
+that it accepts. The vendors and the models are not real. The start command checks the
 file, and explains each error in one sentence.
 
 Each run has a folder in `runs/`, with a SQLite file of its plan and its orders,
@@ -60,7 +65,7 @@ same programs do the same scenario without Gazebo and without a graphics
 processor. A run of 65 minutes then needs some seconds.
 
 The world program then only knows which part is in which place, and each movement
-of an arm or a vehicle takes the planned time from the factory file. The clock moves in steps
+of an arm, a storage robot or a vehicle takes the planned time from the factory file. The clock moves in steps
 of 0.5 seconds, so a movement or a process always ends at one of these steps. It
 stands still until the scheduler and all devices confirm that their work for this
 time is complete. Thus the result does not depend on the speed of the computer.
@@ -91,12 +96,14 @@ flowchart LR
   scheduler -- OPC UA --> cnc[CNC machine]
   scheduler -- REST --> inspection[Inspection machine]
   scheduler -- REST with events --> fleet[Fleet manager]
+  scheduler -- SOAP --> storage[Storage robot]
   fleet -- VDA 5050 with MQTT --> vehicles[Two vehicles]
   world[World program, with or without Gazebo] -- simulated clock --> scheduler
   arm1 -- world link --> world
   arm2 -- world link --> world
   cnc -- world link --> world
   inspection -- world link --> world
+  storage -- world link --> world
   vehicles -- world link --> world
 ```
 
@@ -108,6 +115,10 @@ it does not speak to the vehicles. The fleet manager selects the vehicle and the
 docks, calculates the paths from the factory file, and makes sure that the
 vehicles do not block or touch each other. A vehicle waits at its dock until the
 scheduler says that the arm loaded or unloaded the part.
+
+The scheduler selects the cell for each part that goes into the storage rack: the free
+cell with the shortest way from the transfer places. The storage robot only does the
+move, and it refuses an order for a cell that is full, empty or unknown.
 
 The scheduler also does not depend on the simulation. Its setting `Clock` selects
 the time of a run:
@@ -128,25 +139,26 @@ change of the planner or of the other plugins.
 
 ## Repository
 
-| Folder        | Contents                                                                                                       |
-| ------------- | -------------------------------------------------------------------------------------------------------------- |
-| `api/`        | The [definitions of all APIs](api/README.md)                                                                   |
-| `arm-grpc/`   | The program of an arm with a gRPC API, in Python                                                               |
-| `arm-ros2/`   | The program of an arm with a ROS 2 action, in C++                                                              |
-| `cnc-opcua/`  | The program of a CNC machine with an OPC UA API, in Python                                                     |
-| `common/`     | Code that the programs of one language share                                                                   |
-| `docs/`       | Rules for [code](docs/coding-conventions.md), [versions](docs/versioning.md) and [releases](docs/releasing.md) |
-| `factories/`  | The factory files: all objects with their positions                                                            |
-| `fleet/`      | The fleet manager with a REST API, in TypeScript                                                               |
-| `inspection/` | The program of an inspection machine with a REST API, in TypeScript                                            |
-| `launcher/`   | Makes the 3D world and the list of programs from the factory file                                              |
-| `models/`     | How all objects look in the 3D world: Blender projects and the exported models                                 |
-| `scenarios/`  | The scenario files: the parts of a run and their steps                                                         |
-| `scheduler/`  | The scheduler with its GraphQL API, in C#                                                                      |
-| `scripts/`    | The checks                                                                                                     |
-| `vehicle/`    | The program of a vehicle with the VDA 5050 interface, in Python                                                |
-| `web/`        | The web page, in TypeScript with React                                                                         |
-| `world/`      | The world program: it gives the clock and the world link, with Gazebo or with a simple calculation             |
+| Folder          | Contents                                                                                                       |
+| --------------- | -------------------------------------------------------------------------------------------------------------- |
+| `api/`          | The [definitions of all APIs](api/README.md)                                                                   |
+| `arm-grpc/`     | The program of an arm with a gRPC API, in Python                                                               |
+| `arm-ros2/`     | The program of an arm with a ROS 2 action, in C++                                                              |
+| `cnc-opcua/`    | The program of a CNC machine with an OPC UA API, in Python                                                     |
+| `common/`       | Code that the programs of one language share                                                                   |
+| `docs/`         | Rules for [code](docs/coding-conventions.md), [versions](docs/versioning.md) and [releases](docs/releasing.md) |
+| `factories/`    | The factory files: all objects with their positions                                                            |
+| `fleet/`        | The fleet manager with a REST API, in TypeScript                                                               |
+| `inspection/`   | The program of an inspection machine with a REST API, in TypeScript                                            |
+| `launcher/`     | Makes the 3D world and the list of programs from the factory file                                              |
+| `models/`       | How all objects look in the 3D world: Blender projects and the exported models                                 |
+| `scenarios/`    | The scenario files: the parts of a run and their steps                                                         |
+| `scheduler/`    | The scheduler with its GraphQL API, in C#                                                                      |
+| `scripts/`      | The checks                                                                                                     |
+| `storage-soap/` | The program of a storage robot with a SOAP 1.1 API, in TypeScript                                              |
+| `vehicle/`      | The program of a vehicle with the VDA 5050 interface, in Python                                                |
+| `web/`          | The web page, in TypeScript with React                                                                         |
+| `world/`        | The world program: it gives the clock and the world link, with Gazebo or with a simple calculation             |
 
 [How to contribute](CONTRIBUTING.md) lists the tools and the steps for a change.
 [Security](SECURITY.md) says how to report a security problem.
