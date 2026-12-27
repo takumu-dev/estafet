@@ -25,7 +25,7 @@ constexpr double slowest_world = 1.0 / 3.0;
 
 /// Asks one question. A stop or the time limit ends the wait for the answer.
 template <typename Response, typename Stub, typename Request>
-Result<Response>
+[[nodiscard]] Result<Response>
 ask(Stub& stub, grpc::Status (Stub::*method)(grpc::ClientContext*, const Request&, Response*),
     const Request& request, std::chrono::duration<double> limit, const std::stop_token& stop) {
     grpc::ClientContext context;

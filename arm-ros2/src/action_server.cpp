@@ -48,7 +48,7 @@ void finish(GoalHandle& goal, const MoveEnd& end) {
     goal.succeed(result);
 }
 
-Result<void> check_places(const MovePart::Goal& goal, const Places& places) {
+[[nodiscard]] Result<void> check_places(const MovePart::Goal& goal, const Places& places) {
     for (const std::string& place : {goal.from_place, goal.to_place}) {
         if (!places.contains(place)) {
             return std::unexpected{Failure{std::format("The place '{}' is unknown.", place)}};
@@ -57,9 +57,9 @@ Result<void> check_places(const MovePart::Goal& goal, const Places& places) {
     return {};
 }
 
-void start(const std::shared_ptr<GoalHandle>& handle, Orders& orders, const Places& places) {
-    const MovePart::Goal& goal = *handle->get_goal();
-    const Result<void> accepted = check_places(goal, places).and_then([&] {
+[[nodiscard]] Result<void> submit(const MovePart::Goal& goal, Orders& orders,
+                                  const Places& places) {
+    return check_places(goal, places).and_then([&] {
         return orders.submit({
             .number = goal.order,
             .part = goal.part,
@@ -67,21 +67,20 @@ void start(const std::shared_ptr<GoalHandle>& handle, Orders& orders, const Plac
             .target = goal.to_place,
         });
     });
-    if (!accepted) {
-        finish(*handle, {.failure = accepted.error()});
-        return;
-    }
-    orders.follow(goal.order, {
-                                  .on_phase =
-                                      [handle](Phase phase, int picks) {
-                                          const auto feedback =
-                                              std::make_shared<MovePart::Feedback>();
-                                          feedback->phase = phase_number(phase);
-                                          feedback->picks = static_cast<std::uint8_t>(picks);
-                                          handle->publish_feedback(feedback);
-                                      },
-                                  .on_end = [handle](const MoveEnd& end) { finish(*handle, end); },
-                              });
+}
+
+void follow(const std::shared_ptr<GoalHandle>& handle, Orders& orders) {
+    orders.follow(handle->get_goal()->order,
+                  {
+                      .on_phase =
+                          [handle](Phase phase, int picks) {
+                              const auto feedback = std::make_shared<MovePart::Feedback>();
+                              feedback->phase = phase_number(phase);
+                              feedback->picks = static_cast<std::uint8_t>(picks);
+                              handle->publish_feedback(feedback);
+                          },
+                      .on_end = [handle](const MoveEnd& end) { finish(*handle, end); },
+                  });
 }
 
 } // namespace
@@ -92,13 +91,24 @@ ActionServer::ActionServer(const std::shared_ptr<rclcpp::Node>& node, Orders& or
           node, "move_part",
           // ROS 2 cannot give a reason when it rejects a goal. The arm accepts each goal, and a
           // refused order ends immediately with the reason.
-          [](const rclcpp_action::GoalUUID&, const std::shared_ptr<const MovePart::Goal>&) {
+          //
+          // The order starts before the client gets the answer. The clock of a fast run could
+          // otherwise move between the answer and the start of the order.
+          [this, &orders, &places](const rclcpp_action::GoalUUID& id,
+                                   const std::shared_ptr<const MovePart::Goal>& goal) {
+              if (const Result<void> accepted = submit(*goal, orders, places); !accepted) {
+                  refusals_.insert_or_assign(id, accepted.error());
+              }
               return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
           },
           // A client that goes away must not stop the arm with a part in its hand.
           [](const std::shared_ptr<GoalHandle>&) { return rclcpp_action::CancelResponse::REJECT; },
-          [&orders, &places](const std::shared_ptr<GoalHandle>& handle) {
-              start(handle, orders, places);
+          [this, &orders](const std::shared_ptr<GoalHandle>& handle) {
+              if (const auto refusal = refusals_.extract(handle->get_goal_id())) {
+                  finish(*handle, {.failure = refusal.mapped()});
+              } else {
+                  follow(handle, orders);
+              }
           })} {}
 
 } // namespace estafet::arm

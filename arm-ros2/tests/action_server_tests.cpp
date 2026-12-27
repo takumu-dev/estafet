@@ -72,8 +72,9 @@ struct Arm {
         : orders{clock, std::move(work), [](const MoveOrder&, const std::string&) {}} {
         clock.advance_to(100.0);
         executor.add_node(server_node);
-        executor.add_node(client_node);
+        client_executor.add_node(client_node);
         spinning = std::jthread{[this] { executor.spin(); }};
+        client_spinning = std::jthread{[this] { client_executor.spin(); }};
         REQUIRE(action_client->wait_for_action_server(patience));
     }
 
@@ -84,6 +85,7 @@ struct Arm {
 
     ~Arm() {
         orders.stop(std::chrono::seconds{0});
+        client_executor.cancel();
         executor.cancel();
     }
 
@@ -123,9 +125,12 @@ struct Arm {
         rclcpp_action::create_client<MovePart>(client_node, "/arm_1/move_part"),
     };
     rclcpp::executors::SingleThreadedExecutor executor;
+    // As in the factory, the client does not wait for the thread of the arm.
+    rclcpp::executors::SingleThreadedExecutor client_executor;
     mutable std::mutex seen_mutex;
     std::vector<int> seen;
     std::jthread spinning;
+    std::jthread client_spinning;
 };
 
 /// The arm of the calculated world. Each move needs 17 seconds.
@@ -156,6 +161,18 @@ TEST_CASE("an order ends with its times on the clock of the run", "[action]") {
     CHECK(result.get().result->failure.empty());
     CHECK(result.get().result->accepted_at == 100.0);
     CHECK(result.get().result->ended_at == 117.0);
+}
+
+TEST_CASE("the arm has the order before the client gets the answer", "[action]") {
+    Arm arm{[](const MoveOrder&, const Orders::Progress&, ClockHold&,
+               const std::stop_token&) -> Result<void> { return {}; }};
+
+    // The clock of a fast run moves when nobody has work, and then the order would start too late.
+    for (int number = 1; number <= 50; ++number) {
+        const auto result = arm.send(goal(number));
+        REQUIRE(arm.orders.take_new_reports().value_or(OrderReports{}).number == number);
+        get(result);
+    }
 }
 
 TEST_CASE("an order that fails gives the reason", "[action]") {

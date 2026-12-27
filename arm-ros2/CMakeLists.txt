@@ -46,9 +46,9 @@ add_library(
 target_include_directories(estafet_arm PUBLIC src)
 target_link_libraries(
   estafet_arm
-  PUBLIC estafet_arm_api rclcpp::rclcpp
+  PUBLIC estafet_arm_api rclcpp::rclcpp rclcpp_action::rclcpp_action
   PRIVATE estafet_arm_interfaces::estafet_arm_interfaces__rosidl_typesupport_cpp
-          nlohmann_json::nlohmann_json rclcpp_action::rclcpp_action)
+          nlohmann_json::nlohmann_json)
 estafet_target_conventions(estafet_arm)
 
 add_executable(estafet_arm_ros2 src/main.cpp)

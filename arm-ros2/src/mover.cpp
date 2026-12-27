@@ -60,8 +60,8 @@ class Mover::Movement {
         : mover_{&mover}, hold_{&hold}, stop_{std::move(stop)} {}
 
     /// Tries to take a part. Returns how many picks were necessary.
-    Result<int> pick(const std::string& part, const std::string& origin,
-                     const Orders::Progress& progress) {
+    [[nodiscard]] Result<int> pick(const std::string& part, const std::string& origin,
+                                   const Orders::Progress& progress) {
         for (int picks = 1; picks <= max_picks; ++picks) {
             progress(Phase::pick, picks);
             const Result<bool> holds_part = try_pick(part, origin);
@@ -77,8 +77,8 @@ class Mover::Movement {
         }};
     }
 
-    Result<void> put(const std::string& part, const std::string& target,
-                     const std::function<void(Phase)>& progress) {
+    [[nodiscard]] Result<void> put(const std::string& part, const std::string& target,
+                                   const std::function<void(Phase)>& progress) {
         const Place& place = mover_->places_.at(target);
         progress(Phase::carry);
         const Result<bool> holds_part =
@@ -99,9 +99,9 @@ class Mover::Movement {
             .transform([&](const PartPose&) { progress(Phase::go_back); });
     }
 
-    Result<void> open() { return use_fingers(open_force, open_seconds); }
+    [[nodiscard]] Result<void> open() { return use_fingers(open_force, open_seconds); }
 
-    Result<void> go(const Joints& target, double speed) {
+    [[nodiscard]] Result<void> go(const Joints& target, double speed) {
         double way = 0.0;
         for (std::size_t joint = 0; joint < target.size(); ++joint) {
             way = std::max(way, std::abs(target.at(joint) - mover_->target_.at(joint)));
@@ -117,7 +117,7 @@ class Mover::Movement {
     }
 
   private:
-    Result<bool> try_pick(const std::string& part, const std::string& origin) {
+    [[nodiscard]] Result<bool> try_pick(const std::string& part, const std::string& origin) {
         const Result<PartPose> pose = part_in(origin, part);
         if (!pose) {
             return std::unexpected{pose.error()};
@@ -132,7 +132,7 @@ class Mover::Movement {
     }
 
     /// Returns the real position of a part that must be in a place.
-    Result<PartPose> part_in(const std::string& name, const std::string& part) {
+    [[nodiscard]] Result<PartPose> part_in(const std::string& name, const std::string& part) {
         const Place& place = mover_->places_.at(name);
         return mover_->link_->part(part, stop_).and_then([&](PartPose pose) -> Result<PartPose> {
             const double distance = std::hypot(pose.x - place.x, pose.y - place.y);
@@ -146,7 +146,7 @@ class Mover::Movement {
     }
 
     /// Tells if the part is between the fingers.
-    Result<bool> holds(const std::string& part) {
+    [[nodiscard]] Result<bool> holds(const std::string& part) {
         return mover_->link_->part(part, stop_).transform([&](const PartPose& pose) {
             const HandPose& hand = mover_->hand_;
             return std::hypot(pose.x - hand.x, pose.y - hand.y) <= hold_tolerance &&
@@ -155,7 +155,7 @@ class Mover::Movement {
     }
 
     /// Puts the hand at a point. The fingers close across the long side of the part.
-    Result<void> go_to(const Target& target, double z, double speed) {
+    [[nodiscard]] Result<void> go_to(const Target& target, double z, double speed) {
         const auto joints = joints_for({
             .x = target.x - mover_->arm_.x,
             .y = target.y - mover_->arm_.y,
@@ -171,7 +171,7 @@ class Mover::Movement {
         return go(*joints, speed);
     }
 
-    Result<void> use_fingers(double force, double seconds) {
+    [[nodiscard]] Result<void> use_fingers(double force, double seconds) {
         return mover_->link_->set_finger_force(force, stop_).and_then([&] -> Result<void> {
             if (!hold_->sleep(seconds, stop_)) {
                 return std::unexpected{Failure{"The arm stopped."}};
