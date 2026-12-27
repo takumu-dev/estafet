@@ -22,6 +22,7 @@ COPY common/python-api common/python-api
 COPY arm-grpc arm-grpc
 COPY cnc-opcua cnc-opcua
 COPY launcher launcher
+COPY vehicle vehicle
 COPY world world
 
 FROM python-build AS arm-grpc-build
@@ -35,6 +36,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 FROM python-build AS launcher-build
 RUN --mount=type=cache,target=/root/.cache/uv \
   UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-launcher
+
+FROM python-build AS vehicle-build
+RUN --mount=type=cache,target=/root/.cache/uv \
+  UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-vehicle
 
 FROM python-build AS world-build
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -51,6 +56,10 @@ ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_cnc_opcua"]
 FROM python-base AS launcher
 COPY --from=launcher-build /opt/estafet /opt/estafet
 ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_launcher"]
+
+FROM python-base AS vehicle
+COPY --from=vehicle-build /opt/estafet /opt/estafet
+ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_vehicle"]
 
 # The world without 3D needs only Python.
 FROM python-base AS world-fast
@@ -115,13 +124,28 @@ WORKDIR /source
 COPY VERSION package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY api api
 COPY common/typescript common/typescript
+COPY fleet fleet
 COPY inspection inspection
 COPY web web
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 
+FROM node-build AS fleet-build
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+  pnpm --filter @estafet/fleet... run build \
+  && pnpm --filter @estafet/fleet deploy --legacy --prod /opt/estafet
+
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS fleet
+ENV NODE_ENV=production
+COPY --from=fleet-build /opt/estafet /opt/estafet
+ENTRYPOINT ["node", "/opt/estafet/dist/main.js"]
+
+# The messages between the fleet manager and the vehicles go through this program.
+FROM eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4 AS vehicle-broker
+COPY fleet/broker/mosquitto.conf /mosquitto/config/mosquitto.conf
+
 FROM node-build AS inspection-build
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-  pnpm --filter @estafet/inspection run build \
+  pnpm --filter @estafet/inspection... run build \
   && pnpm --filter @estafet/inspection deploy --legacy --prod /opt/estafet
 
 FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS inspection

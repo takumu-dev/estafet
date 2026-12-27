@@ -2,7 +2,7 @@
 
 import yaml
 from estafet_common.program import READY_FILE
-from estafet_common.run_file import RunFile
+from estafet_common.run_file import Fleet, RunFile
 
 type _Service = dict[str, object]
 
@@ -10,6 +10,7 @@ type _Service = dict[str, object]
 _RUN_FILE_VOLUME = "./run.json:/run/estafet/run.json:ro"
 # Only the world reads this file. The other programs get to know a problem when it occurs.
 _PROBLEMS_FILE_VOLUME = "./problems.json:/run/estafet/problems.json:ro"
+_BROKER = "vehicle-broker"
 _WORLD_NETWORKS = {"devices": {"aliases": ["world-clock"]}, "link": {"aliases": ["world-link"]}}
 # The user of the computer, so that the saved runs belong to this user.
 _USER = "${ESTAFET_USER:?}"
@@ -93,6 +94,44 @@ def _device(program: str, *command: str) -> _Service:
     return service
 
 
+def _vehicle_broker() -> _Service:
+    """Return the program that gives the messages of the fleet manager to the vehicles."""
+    service = _service(_BROKER, ["vehicles"])
+    # The image has no program that makes the ready file. The other programs connect again.
+    del service["healthcheck"]
+    service["volumes"] = []
+    # Without these folders, Docker makes a volume for each run, and does not delete it.
+    service["tmpfs"] = ["/mosquitto/data", "/mosquitto/log"]
+    return service
+
+
+def _vehicle(name: str, *options: str) -> _Service:
+    service = _device("vehicle", name, *options)
+    service["networks"] = ["devices", "link", "vehicles"]
+    service["depends_on"] = _after("world", _BROKER)
+    return service
+
+
+def _fleet_manager(fleet: Fleet) -> _Service:
+    # Not on the network "link": the fleet manager knows only what the vehicles tell it.
+    service = _device(fleet.manager.plugin, fleet.manager.name)
+    service["networks"] = ["devices", "vehicles"]
+    # The fleet manager stops first, so that the vehicles can end their transports.
+    service["depends_on"] = _after("world", _BROKER, *(item.name for item in fleet.vehicles))
+    return service
+
+
+def _fleet(fleet: Fleet | None, *options: str) -> dict[str, _Service]:
+    if fleet is None:
+        return {}
+    vehicles = {vehicle.name: _vehicle(vehicle.name, *options) for vehicle in fleet.vehicles}
+    return {
+        _BROKER: _vehicle_broker(),
+        **vehicles,
+        fleet.manager.name: _fleet_manager(fleet),
+    }
+
+
 def _scheduler(devices: list[str]) -> _Service:
     # Not on the network "link": the scheduler uses only the APIs of the devices and the clock.
     service = _service("scheduler", ["devices"])
@@ -117,9 +156,10 @@ def compose_file(run: RunFile, *, fast: bool) -> str:
     moves = ["--planned-moves"] if fast else []
     devices = {arm.name: _device(arm.plugin, arm.name, *moves) for arm in run.arms}
     devices |= {machine.name: _device(machine.plugin, machine.name) for machine in run.machines}
+    devices |= _fleet(run.fleet, *moves)
     services = {**world, **devices, "scheduler": _scheduler(list(devices))}
     # Docker connects an internal network only to the containers on it.
-    networks = {"devices": {}, "link": {"internal": True}}
+    networks = {"devices": {}, "link": {"internal": True}, "vehicles": {"internal": True}}
     content = {"name": "estafet", "services": services, "networks": networks}
     return "# The start command makes this file again at each start.\n" + yaml.safe_dump(
         content, sort_keys=False

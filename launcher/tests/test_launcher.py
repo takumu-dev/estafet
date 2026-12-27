@@ -103,6 +103,8 @@ def test_each_device_has_the_simulated_program_of_its_plugin(root: Path) -> None
     assert images["arm-2"] == "estafet-arm-grpc"
     assert images["cnc-1"] == "estafet-cnc-opcua"
     assert images["inspection-1"] == "estafet-inspection"
+    assert images["fleet-1"] == "estafet-fleet"
+    assert images["vehicle-1"] == images["vehicle-2"] == "estafet-vehicle"
 
 
 def test_the_parts_start_in_the_first_free_places(root: Path) -> None:
@@ -228,12 +230,34 @@ def test_only_the_device_programs_and_the_world_are_on_the_network_of_the_world_
 
     services = _compose(root)["services"]
     on_link = {name for name, service in services.items() if "link" in service.get("networks", [])}
-    assert on_link == {"world", "arm-1", "arm-2", "cnc-1", "inspection-1"}
+    vehicles = {"vehicle-1", "vehicle-2"}
+    assert on_link == {"world", "arm-1", "arm-2", "cnc-1", "inspection-1", *vehicles}
     assert services["scheduler"]["networks"] == ["devices"]
     assert services["world"]["networks"] == {
         "devices": {"aliases": ["world-clock"]},
         "link": {"aliases": ["world-link"]},
     }
+
+
+def test_only_the_fleet_manager_and_the_vehicles_are_on_the_network_of_the_broker(
+    root: Path,
+) -> None:
+    assert _launch(root) == 0
+
+    networks = {
+        name: service.get("networks", []) for name, service in _compose(root)["services"].items()
+    }
+    on_network = {name for name, names in networks.items() if "vehicles" in names}
+    assert on_network == {"vehicle-broker", "fleet-1", "vehicle-1", "vehicle-2"}
+    assert networks["vehicle-broker"] == ["vehicles"]
+
+
+def test_a_factory_without_vehicles_has_no_broker(root: Path) -> None:
+    _remove_vehicles(root)
+
+    assert _launch(root) == 0
+
+    assert "vehicle-broker" not in _compose(root)["services"]
 
 
 def test_other_computers_cannot_connect_to_the_programs(root: Path) -> None:
@@ -253,9 +277,14 @@ def test_the_scheduler_stops_before_the_devices_and_the_devices_before_the_world
 
     services = _compose(root)["services"]
     devices = {"arm-1", "arm-2", "cnc-1", "inspection-1"}
-    assert services["scheduler"]["depends_on"].keys() == {"world", *devices}
+    vehicles = {"vehicle-1", "vehicle-2"}
+    after = {name: service.get("depends_on", {}).keys() for name, service in services.items()}
+    assert after["scheduler"] == {"world", "vehicle-broker", "fleet-1", *devices, *vehicles}
+    assert after["fleet-1"] == {"world", "vehicle-broker", *vehicles}
     for device in devices:
-        assert services[device]["depends_on"].keys() == {"world"}
+        assert after[device] == {"world"}
+    for vehicle in vehicles:
+        assert after[vehicle] == {"world", "vehicle-broker"}
 
 
 def test_a_different_factory_can_replace_the_one_in_the_scenario(root: Path) -> None:
@@ -587,11 +616,12 @@ def test_a_fast_run_has_the_same_data_and_no_3d_world(root: Path) -> None:
     assert _run(root) == slow
     assert not (root / "run/world.sdf").exists()
     services = _compose(root)["services"]
-    assert services.keys() == {"world", "arm-1", "arm-2", "cnc-1", "inspection-1", "scheduler"}
+    devices = {"arm-1", "arm-2", "cnc-1", "inspection-1", "fleet-1", "vehicle-1", "vehicle-2"}
+    assert services.keys() == {"world", *devices, "vehicle-broker", "scheduler"}
     assert services["world"]["image"].startswith("estafet-world-fast:")
     assert "devices" not in services["world"]
-    for arm in ("arm-1", "arm-2"):
-        assert services[arm]["command"] == [arm, "--planned-moves"]
+    for mover in ("arm-1", "arm-2", "vehicle-1", "vehicle-2"):
+        assert services[mover]["command"] == [mover, "--planned-moves"]
 
 
 def test_a_missing_scenario_stops_the_start_with_the_reason(
