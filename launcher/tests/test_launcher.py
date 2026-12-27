@@ -308,8 +308,6 @@ def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(roo
 def test_the_window_looks_at_the_arm_that_gets_the_first_part(
     root: Path, scenario: str, arm_name: str
 ) -> None:
-    _remove_storage(root)
-
     assert _launch(root, scenario) == 0
     layout = (root / "run/window.config").read_text(encoding="utf-8")
     window = ET.fromstring(f"<gui>{layout}</gui>")  # noqa: S314 - the launcher wrote this file

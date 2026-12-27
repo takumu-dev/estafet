@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from estafet_common.run_file import StoreType
+from estafet_common.run_file import EndPlaceType
 
 from estafet_launcher.input_files import (
     AreaEntry,
@@ -27,7 +27,7 @@ def _machine_type(step: str) -> str:
     return step.split("/", maxsplit=1)[0]
 
 
-def _has_places(area: AreaEntry, kind: StoreType) -> bool:
+def _has_places(area: AreaEntry, kind: EndPlaceType) -> bool:
     return area.storage is not None if kind == "storage" else bool(area.places)
 
 

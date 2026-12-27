@@ -36,9 +36,11 @@ def _view_of_rack(arm: Arm, rack: StorageRobot) -> str:
 def window_layout(run: RunFile) -> str:
     """Return the layout, with a camera that looks at the area where the first part starts."""
     places = {place.name: place for place in run.places}
-    area = places[run.parts[0].start].area if run.parts else run.arms[0].area
+    first = run.parts[0] if run.parts else None
+    area = places[first.start].area if first else run.arms[0].area
+    uses_rack = first is not None and "storage" in {places[first.start].type, first.end_type}
     arm = next(arm for arm in run.arms if arm.area == area)
-    rack = next((robot for robot in run.storage_robots if robot.area == area), None)
+    rack = next((robot for robot in run.storage_robots if uses_rack and robot.area == area), None)
     machines = [places[machine.name] for machine in run.machines if machine.area == area]
     camera = _view_of_machines(arm, machines) if rack is None else _view_of_rack(arm, rack)
     return (

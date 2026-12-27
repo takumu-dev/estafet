@@ -213,9 +213,9 @@
               "$ref": "#/$defs/name"
             },
             "rows": {
-              "description": "The number of cells one above the other.",
+              "description": "The number of cells one above the other. The robot has no space in a rack with only one row.",
               "type": "integer",
-              "minimum": 1,
+              "minimum": 2,
               "maximum": 6
             },
             "columns": {

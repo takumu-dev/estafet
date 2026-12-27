@@ -7,7 +7,7 @@ from typing import Literal
 import msgspec
 
 # Where a part can start and end its way.
-type StoreType = Literal["waiting", "storage"]
+type EndPlaceType = Literal["waiting", "storage"]
 type PlaceType = Literal["waiting", "machine", "dock", "storage", "transfer"]
 type Shape = Literal["plate", "block", "tube"]
 type Material = Literal["aluminum", "steel", "plastic"]
@@ -122,7 +122,7 @@ class Part:
     mass: float
     start: str
     steps: tuple[Step, ...]
-    end_type: StoreType
+    end_type: EndPlaceType
 
 
 @dataclass(frozen=True, slots=True)

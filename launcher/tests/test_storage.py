@@ -187,6 +187,10 @@ def _without_time(files: Files) -> None:
     del files.factory["planned_times"]["storage_move"]
 
 
+def _with_one_row(files: Files) -> None:
+    files.storage["rows"] = 1
+
+
 def _without_rack(files: Files) -> None:
     del files.factory["areas"][INSPECTION]["storage"]
 
@@ -213,13 +217,13 @@ def _with_high_parts(files: Files) -> None:
 
 
 def _with_one_cell_too_few(files: Files) -> None:
-    files.storage.update(rows=1, columns=2)
-    files.scenario["parts"] = {"A": 1, "B": 2}
+    files.storage.update(rows=2, columns=2)
+    files.scenario["parts"] = {"A": 2, "B": 3}
 
 
 def _with_a_full_end(files: Files) -> None:
-    files.storage.update(rows=1, columns=2)
-    files.scenario["parts"] = {"A": 1, "B": 2}
+    files.storage.update(rows=2, columns=2)
+    files.scenario["parts"] = {"A": 2, "B": 3}
     for route in files.scenario["routes"].values():
         route["start"] = "waiting"
 
@@ -261,6 +265,10 @@ def _in_an_area_without_vehicles(files: Files) -> None:
             _without_time,
             "The factory has a storage rack, but no planned time for storage_move.",
         ),
+        (
+            _with_one_row,
+            "standard.yaml, $.areas.inspection.storage.rows: 1 is less than the minimum of 2",
+        ),
         (_without_rack, "The factory has not enough storage places."),
         (
             _with_light_parts_only,
@@ -294,8 +302,8 @@ def _in_an_area_without_vehicles(files: Files) -> None:
         (
             _with_a_full_end,
             (
-                "The area inspection has 2 storage places, but the parts that start and end there "
-                "need 3."
+                "The area inspection has 4 storage places, but the parts that start and end there "
+                "need 5."
             ),
         ),
         (
@@ -459,34 +467,34 @@ def test_each_axis_can_go_to_all_places(root: Path, files: Files) -> None:
         assert places[name].z + above - 0.55 < limits["height"][1]
 
 
-@pytest.mark.parametrize("size", [(1, 2), (4, 5), (6, 12)])
+@pytest.mark.parametrize("size", [(2, 2), (4, 5), (6, 12)])
 def test_the_robot_drives_in_its_lane_and_touches_nothing(
     root: Path, files: Files, size: tuple[int, int]
 ) -> None:
     rows, columns = size
     files.storage.update(rows=rows, columns=columns)
-    if columns > 5:
-        # A long rack needs the floor of the dock.
-        files.storage["position"] = [3.35, 0.0]
-        files.factory["areas"][INSPECTION]["docks"][0]["position"] = [3.65, -0.65]
     files.scenario["parts"] = {"A": 1, "B": 1}
 
     assert files.start() == 0
 
     models = _models(root)
     joints = {joint.attrib["name"]: joint for joint in models["storage-robot-1"].iter("joint")}
-    low, high = (
-        float(joints["along"].findtext(f"axis/limit/{end}") or "nan") for end in ("lower", "upper")
-    )
+
+    def limits(joint: str) -> list[float]:
+        ends = ("lower", "upper")
+        return [float(joints[joint].findtext(f"axis/limit/{end}") or "nan") for end in ends]
+
+    low, high = limits("along")
+    down, up = limits("height")
     rack = _solids(models["storage-robot-1-rack"])
     for name, (x, y, z) in _solids(models["storage-robot-1"]):
         # The joint moves the robot against the direction of y.
         way = (y[0] - high, y[1] - low)
-        # The carriage and the fork go up and down, but not to the top of the mast.
-        top = z[1] if name.startswith("chassis") else 0.3 + rows * 0.22
+        # The carriage and the fork also go up and down.
+        lift = (0.0, 0.0) if name.startswith("chassis") else (down, up)
         for other, (other_x, other_y, other_z) in rack:
             apart = x[1] < other_x[0] or other_x[1] < x[0]
-            apart |= top < other_z[0] or other_z[1] < z[0]
+            apart |= z[1] + lift[1] < other_z[0] or other_z[1] < z[0] + lift[0]
             assert apart or way[1] < other_y[0] or other_y[1] < way[0], (name, other)
 
 

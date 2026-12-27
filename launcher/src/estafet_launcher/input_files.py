@@ -9,7 +9,7 @@ from typing import Any, Literal, cast, override
 
 import msgspec
 import yaml
-from estafet_common.run_file import Material, Shape, StoreType, VehicleTrip
+from estafet_common.run_file import EndPlaceType, Material, Shape, VehicleTrip
 from jsonschema import Draft202012Validator
 
 
@@ -180,9 +180,9 @@ class Factory:
 class RouteEntry:
     """The way of a part type through the factory."""
 
-    start: StoreType
+    start: EndPlaceType
     steps: tuple[str, ...]
-    end: StoreType
+    end: EndPlaceType
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
