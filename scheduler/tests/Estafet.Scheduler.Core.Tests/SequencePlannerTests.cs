@@ -195,6 +195,19 @@ public sealed class SequencePlannerTests
     }
 
     [Fact]
+    public void A_part_that_ends_in_a_waiting_place_stays_in_the_area_of_its_last_step()
+    {
+        RunFile run = Example.RunInTwoAreas();
+
+        Assert.Equal(
+            "There is no free place for the part B1.",
+            ReasonOfNoPlan(run with
+            {
+                Places = [.. run.Places.Where(place => place.Name != "waiting-1")],
+            }));
+    }
+
+    [Fact]
     public void A_run_without_a_storage_robot_for_the_part_has_no_plan()
     {
         RunFile run = Example.RunWithStorage(Example.Run(), 1, 2, "inspection");

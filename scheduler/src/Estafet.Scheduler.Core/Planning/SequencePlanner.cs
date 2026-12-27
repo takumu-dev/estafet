@@ -75,15 +75,17 @@ internal static class SequencePlanner
         }
 
         /// <summary>
-        /// Selects the free place where a part ends. A part stays in its area when this is possible. In
-        /// a rack, it is the cell with the shortest way from the two transfer places.
+        /// Selects the free place where a part ends. Only a part that ends in a rack can go to a
+        /// different area for this, and it stays in its area when this is possible. In a rack, it is
+        /// the cell with the shortest way from the two transfer places.
         /// </summary>
         private Place? EndFor(Part part, string area) =>
             run.Places
                 .Where(place => place.Type == part.EndType
                     && !_usedPlaces.Contains(place.Name)
-                    && CanGoTo(part, area, place.Area)
-                    && (place.Type is not PlaceType.Storage || RobotFor(part, place) is not null))
+                    && (place.Type is PlaceType.Storage
+                        ? RobotFor(part, place) is not null && CanGoTo(part, area, place.Area)
+                        : place.Area == area))
                 .OrderBy(place => place.Area != area)
                 .ThenBy(place => RobotFor(part, place) is StorageRobot robot
                     ? WayLength(robot, place)
