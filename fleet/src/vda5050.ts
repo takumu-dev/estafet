@@ -96,8 +96,12 @@ export function orderMessage(header: Header, order: VehicleOrder): object {
 }
 
 export function triggerMessage(header: Header, order: VehicleOrder): object {
-  const trigger = { actionType: "trigger", actionId: triggerId(order), blockingType: "NONE" };
-  return { ...header, actions: [trigger] };
+  return instantAction(header, "trigger", triggerId(order));
+}
+
+/** Asks for a state. A vehicle sends no state before the first message of the fleet manager. */
+export function stateRequestMessage(header: Header): object {
+  return instantAction(header, "stateRequest", `state-request-${header.headerId.toString()}`);
 }
 
 /** Tells if a vehicle got an order. It can also refuse the order. */
@@ -143,6 +147,10 @@ function refusalOf(
       ({ referenceKey, referenceValue }) => referenceKey === key && referenceValue === value,
     ),
   );
+}
+
+function instantAction(header: Header, actionType: string, actionId: string): object {
+  return { ...header, actions: [{ actionType, actionId, blockingType: "NONE" }] };
 }
 
 function triggerId({ id }: VehicleOrder): string {

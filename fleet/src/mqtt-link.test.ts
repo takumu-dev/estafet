@@ -142,6 +142,25 @@ test("the vehicle gets the trigger again until its state shows it", async () => 
   expect(reports[1]).toMatchObject({ isIdle: true });
 });
 
+test("a vehicle that connects gets a request for its state", async () => {
+  send("connection", example("connection-online"));
+  await vi.waitFor(() => {
+    expect(received).toMatchObject([
+      { topic: `${topic}/instantActions`, message: { actions: [{ actionType: "stateRequest" }] } },
+    ]);
+  });
+  expect(mailbox.sent.get("vehicle-2")).toBe(1);
+
+  send("state", example("state-idle"));
+  await vi.waitFor(() => {
+    expect(reports).toHaveLength(1);
+  });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  expect(received).toHaveLength(1);
+  expect(problems).toEqual([]);
+});
+
 test("each state is counted, so that the clock can wait for it", async () => {
   send("state", example("state-idle"));
   send("state", example("state-idle"));

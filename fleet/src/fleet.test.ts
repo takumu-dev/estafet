@@ -243,6 +243,15 @@ test("the transport fails when its vehicle has a problem, and the other vehicle 
   expect(stateOf(9)).toMatchObject({ vehicle: "vehicle-2" });
 });
 
+test("the transport fails when the program of its vehicle starts again", () => {
+  fleet.start(toInspection);
+  vehicles.advance(0.1);
+
+  vehicles.report("vehicle-1", { order: "", isIdle: true });
+
+  expect(stateOf(7)).toMatchObject({ state: "failed", failure: "The vehicle lost its order." });
+});
+
 test("all transports fail when no vehicle can work", () => {
   fleet.start(toInspection);
   fleet.start(toMachining);

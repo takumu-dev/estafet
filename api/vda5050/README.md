@@ -17,9 +17,13 @@ vendor and the same name in the fields `manufacturer` and `serialNumber`.
 | Topic            | Sender        | Quality of service | Contents                              |
 | ---------------- | ------------- | ------------------ | ------------------------------------- |
 | `order`          | Fleet manager | 0                  | A path, with an action at the end     |
-| `instantActions` | Fleet manager | 0                  | The trigger that ends the wait        |
+| `instantActions` | Fleet manager | 0                  | A trigger, or a request for the state |
 | `state`          | Vehicle       | 0                  | Each change, and one every 30 seconds |
 | `connection`     | Vehicle       | 1, retained        | If the vehicle is connected           |
+
+A vehicle first sends its connection `ONLINE`. The fleet manager then asks for its state
+with the instant action `stateRequest`. Before this request, the vehicle sends no state,
+because nobody can read it.
 
 The field `timestamp` has the time on the clock of the run. The run starts at
 1970-01-01T00:00:00Z.

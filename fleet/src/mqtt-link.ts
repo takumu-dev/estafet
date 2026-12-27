@@ -9,6 +9,7 @@ import {
   orderMessage,
   protocolVersion,
   reportOf,
+  stateRequestMessage,
   timestampOf,
   triggerMessage,
   vehicleState,
@@ -161,14 +162,23 @@ export class MqttVehicleLink implements VehicleLink {
     } else {
       const content = connection.safeParse(parseJson(payload));
       if (content.success && content.data.connectionState === "ONLINE") {
-        // The state of the vehicle comes after this message.
-        this.#expectAnswer(peer, "The vehicle does not send its state.");
+        this.#onConnected(peer);
       } else {
         warn(`The vehicle ${peer.name} has no connection.`);
         this.#expectAnswer(peer, "The vehicle lost its connection.");
       }
     }
     hold.release();
+  }
+
+  /** Gets the state of a vehicle that connected. It can be a different one than before. */
+  #onConnected(peer: Peer): void {
+    if (peer.isReceived === undefined) {
+      this.#send(peer, "instantActions", stateRequestMessage, () => true);
+    } else {
+      // The link sends an other message again and again, and the answer is also a state.
+      this.#expectAnswer(peer, "The vehicle does not answer.");
+    }
   }
 
   #onState(peer: Peer, state: VehicleState): void {

@@ -12,6 +12,7 @@ import {
   type Header,
   orderMessage,
   reportOf,
+  stateRequestMessage,
   timestampOf,
   triggerMessage,
   type VehicleState,
@@ -107,6 +108,13 @@ test("the trigger is the same as the example", () => {
 
   check("instantActions", message);
   expect(message).toMatchObject({ actions: read("examples/trigger.json")["actions"] as object[] });
+});
+
+test("the request for a state obeys the schema", () => {
+  const message = stateRequestMessage(header);
+
+  check("instantActions", message);
+  expect(message).toMatchObject({ actions: read("examples/state-request.json")["actions"] as [] });
 });
 
 test("a vehicle that drives has the last point where it was", () => {

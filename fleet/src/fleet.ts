@@ -65,6 +65,8 @@ interface Vehicle {
 interface ActiveOrder extends VehicleOrder {
   /** The last point of the path where the vehicle was. */
   passed: number;
+  /** The vehicle accepted the order. */
+  isKnown: boolean;
   /** The vehicle got the message that it can go on. */
   isReleased: boolean;
 }
@@ -147,7 +149,12 @@ export class Fleet implements VehicleListener {
       this.onLost(name, report.problem);
       return;
     }
+    if (order !== undefined && order.id !== report.order && order.isKnown) {
+      this.onLost(name, "The vehicle lost its order.");
+      return;
+    }
     if (order?.id === report.order) {
+      order.isKnown = true;
       const transport = this.#transportOf(vehicle);
       if (transport !== undefined) {
         order.passed = Math.max(order.passed, report.lastPoint);
@@ -349,6 +356,7 @@ export class Fleet implements VehicleListener {
       start: trip.from,
       end: trip.to,
       passed: 0,
+      isKnown: false,
       isReleased: false,
     };
     vehicle.order = order;
