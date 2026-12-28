@@ -360,7 +360,7 @@ public abstract class FleetManagerPluginRules<TPlugin>()
     : DevicePluginRules<IFleetManager>(new TPlugin())
     where TPlugin : IFleetManagerPlugin, new()
 {
-    private static readonly TransportOrder _transport = new(7, "B1", "machining", "inspection");
+    private static readonly TransportOrder _transport = new(7, "B1", "north", "south");
     private readonly TPlugin _plugin = new();
 
     /// <summary>The arm needs the place of the vehicle, and people want to know which one it is.

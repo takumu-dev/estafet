@@ -195,7 +195,7 @@ internal sealed class Executor(
                 step.Device, report.Failure ?? "The device gave no reason."),
             (_, { Result: PartResult.Rejected }) => new RunOutcome.Failed(
                 step.Device,
-                $"The part {step.Part} is rejected, and this factory has no place for it."),
+                $"The part {step.Part} is rejected, so the run cannot complete it."),
             // The next step is for an arm, which must know the place.
             (TransportStep { Task: not TransportTask.ReleaseVehicle }, { Place: null }) =>
                 new RunOutcome.Failed(step.Device, "The device did not say where the vehicle is."),

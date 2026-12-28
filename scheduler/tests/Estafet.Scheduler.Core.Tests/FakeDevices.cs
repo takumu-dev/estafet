@@ -142,6 +142,7 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine,
         {
             State = End.State,
             Failure = End.Failure,
+            Result = End.Result,
             AcceptedAt = ClockStart + start,
             EndedAt = ClockStart + clock.Now,
         };

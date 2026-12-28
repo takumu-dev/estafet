@@ -1,0 +1,237 @@
+{
+  "run": "run-8",
+  "version": "0.1.0",
+  "seed": 1,
+  "factory_file": "name: invented\n",
+  "scenario_file": "name: heat-and-measure\n",
+  "factory": "invented",
+  "scenario": "heat-and-measure",
+  "planned_arm_move": 17,
+  "arms": [
+    {
+      "name": "arm-1",
+      "area": "north",
+      "plugin": "test-arm",
+      "vendor": "Acme",
+      "model": "Arm 1",
+      "address": "http://arm-1",
+      "settings": {},
+      "accepted_types": ["X", "Y"],
+      "x": 0,
+      "y": 4
+    },
+    {
+      "name": "arm-2",
+      "area": "south",
+      "plugin": "test-arm",
+      "vendor": "Acme",
+      "model": "Arm 1",
+      "address": "http://arm-2",
+      "settings": {},
+      "accepted_types": ["X", "Y"],
+      "x": 0,
+      "y": 0
+    }
+  ],
+  "machines": [
+    {
+      "name": "oven-1",
+      "area": "north",
+      "type": "heat",
+      "plugin": "test-machine",
+      "vendor": "Acme",
+      "model": "Machine 1",
+      "address": "http://oven-1",
+      "settings": {},
+      "accepted_types": ["X", "Y"]
+    },
+    {
+      "name": "scale-1",
+      "area": "south",
+      "type": "measure",
+      "plugin": "test-machine",
+      "vendor": "Acme",
+      "model": "Machine 1",
+      "address": "http://scale-1",
+      "settings": {},
+      "accepted_types": ["X", "Y"]
+    }
+  ],
+  "storage_robots": [],
+  "places": [
+    {
+      "name": "shelf-1",
+      "area": "north",
+      "type": "waiting",
+      "x": 0,
+      "y": 4.6,
+      "z": 0.45,
+      "turn": 0
+    },
+    {
+      "name": "oven-1",
+      "area": "north",
+      "type": "machine",
+      "x": -0.7,
+      "y": 4,
+      "z": 0.45,
+      "turn": 0
+    },
+    {
+      "name": "north-dock-1",
+      "area": "north",
+      "type": "dock",
+      "x": -0.35,
+      "y": 3.35,
+      "z": 0.45,
+      "turn": 0
+    },
+    {
+      "name": "table-1",
+      "area": "south",
+      "type": "waiting",
+      "x": -0.1,
+      "y": 0.6,
+      "z": 0.45,
+      "turn": 0
+    },
+    {
+      "name": "table-2",
+      "area": "south",
+      "type": "waiting",
+      "x": 0.1,
+      "y": 0.6,
+      "z": 0.45,
+      "turn": 0
+    },
+    {
+      "name": "scale-1",
+      "area": "south",
+      "type": "machine",
+      "x": 0.7,
+      "y": 0,
+      "z": 0.45,
+      "turn": 0
+    },
+    {
+      "name": "south-dock-1",
+      "area": "south",
+      "type": "dock",
+      "x": -0.35,
+      "y": -0.65,
+      "z": 0.45,
+      "turn": 0
+    }
+  ],
+  "programs": [
+    {
+      "machine_type": "heat",
+      "number": 1,
+      "duration": 40
+    },
+    {
+      "machine_type": "measure",
+      "number": 1,
+      "duration": 20
+    },
+    {
+      "machine_type": "measure",
+      "number": 2,
+      "duration": 30
+    }
+  ],
+  "parts": [
+    {
+      "name": "X1",
+      "type": "X",
+      "shape": "block",
+      "length": 0.05,
+      "width": 0.05,
+      "height": 0.08,
+      "material": "steel",
+      "mass": 0.6,
+      "start": "shelf-1",
+      "steps": [
+        {
+          "machine_type": "heat",
+          "program": 1
+        },
+        {
+          "machine_type": "measure",
+          "program": 2
+        }
+      ],
+      "end_type": "waiting"
+    },
+    {
+      "name": "Y1",
+      "type": "Y",
+      "shape": "block",
+      "length": 0.05,
+      "width": 0.05,
+      "height": 0.08,
+      "material": "steel",
+      "mass": 0.6,
+      "start": "table-1",
+      "steps": [
+        {
+          "machine_type": "measure",
+          "program": 1
+        }
+      ],
+      "end_type": "waiting"
+    }
+  ],
+  "obstacles": [],
+  "fleet": {
+    "manager": {
+      "name": "fleet-1",
+      "plugin": "test-fleet",
+      "vendor": "Acme",
+      "model": "Fleet 1",
+      "address": "http://fleet-1",
+      "settings": {}
+    },
+    "vehicles": [
+      {
+        "name": "vehicle-1",
+        "vendor": "Acme",
+        "model": "Car 1",
+        "start": "north-dock-1"
+      }
+    ],
+    "vehicle_size": {
+      "length": 0.5,
+      "width": 0.4,
+      "clearance": 0.05
+    },
+    "docks": [
+      {
+        "name": "north-dock-1",
+        "approach_x": -0.35,
+        "approach_y": 2.73
+      },
+      {
+        "name": "south-dock-1",
+        "approach_x": -0.35,
+        "approach_y": -1.27
+      }
+    ],
+    "planned_trip": {
+      "fixed": 6,
+      "per_meter": 1.8
+    },
+    "planned_transports": [
+      {
+        "start_area": "north",
+        "end_area": "south",
+        "duration": 20
+      },
+      {
+        "start_area": "south",
+        "end_area": "north",
+        "duration": 20
+      }
+    ]
+  }
+}

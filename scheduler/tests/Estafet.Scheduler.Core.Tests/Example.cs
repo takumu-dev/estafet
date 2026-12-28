@@ -20,6 +20,11 @@ internal static class Example
     public static string RunFileWithStoragePath =>
         Path.Combine(AppContext.BaseDirectory, "example-with-storage.json");
 
+    /// <summary>A factory with invented types of machines. No code of the scheduler has their names.
+    /// </summary>
+    public static string RunFileWithInventedMachinesPath =>
+        Path.Combine(AppContext.BaseDirectory, "heat-and-measure.json");
+
     /// <summary>The first number is 1, and no file keeps the numbers.</summary>
     public static OrderNumbers OrderNumbers() => Assert.IsType<Checked<OrderNumbers>.Valid>(
         Execution.OrderNumbers.Open("", new FakeTimeProvider())).Value;

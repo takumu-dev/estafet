@@ -108,6 +108,9 @@ only a name.
    [`cnc-opcua/`](cnc-opcua/src/estafet_cnc_opcua/world_link.py),
    [`inspection/`](inspection/src/world-link.ts) and
    [`wash-modbus/`](wash-modbus/src/world_link.cpp).
+4. Add the words for the machine and its work to the check of the general code in
+   [`check-repository.sh`](scripts/check-repository.sh). The core of the scheduler must
+   not have them.
 
 The world program does the remaining work: it moves the parts while the machine works,
 brings them back to the start, and sets the color of the signal light. The tests in
