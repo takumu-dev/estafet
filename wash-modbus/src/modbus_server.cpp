@@ -58,7 +58,8 @@ asio::awaitable<void> Server::accept() {
         std::error_code error;
         Socket socket{context_};
         co_await acceptor_.async_accept(socket, asio::redirect_error(asio::use_awaitable, error));
-        if (error) {
+        // A client can come at the moment of the stop. Nothing would close its connection later.
+        if (error || !acceptor_.is_open()) {
             continue;
         }
         if (active_) {

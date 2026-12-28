@@ -32,9 +32,9 @@ public sealed class SqliteRunHistoryTests : IDisposable
 
         Assert.Equal(
             [
-                "A1 cnc-1 1 11 42 - -",
-                "B1 cnc-1 2 45 60 - -",
-                "A1 wash-1 3 100 160 cnc-1 58",
+                "A1 cnc-1 1 done 11 42 - -",
+                "B1 cnc-1 2 done 45 60 - -",
+                "A1 wash-1 3 done 100 160 cnc-1 58",
             ],
             rows);
     }
@@ -46,7 +46,24 @@ public sealed class SqliteRunHistoryTests : IDisposable
 
         List<string> rows = Save([step], [new StepStarted(Seconds(10), 1, step)]);
 
-        Assert.Equal(["A1 cnc-1 1 10 - - -"], rows);
+        Assert.Equal(["A1 cnc-1 1 - 10 - - -"], rows);
+    }
+
+    [Fact]
+    public void A_process_that_failed_shows_it()
+    {
+        ProcessStep step = Process(1, "A1", "wash-1", 1);
+        OrderReport refused = new(OrderState.Failed, Failure: "There is no part.");
+
+        List<string> rows = Save(
+            [step],
+            [
+                new StepStarted(Seconds(10), 1, step),
+                new OrderReported(Seconds(11), 1, step, refused),
+                new StepEnded(Seconds(11), 1, step, refused),
+            ]);
+
+        Assert.Equal(["A1 wash-1 1 failed 11 11 - -"], rows);
     }
 
     private static TimeSpan Seconds(double seconds) => TimeSpan.FromSeconds(seconds);
@@ -93,7 +110,7 @@ public sealed class SqliteRunHistoryTests : IDisposable
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = """
-            SELECT part, device, program, started_at, ended_at, previous_device,
+            SELECT part, device, program, state, started_at, ended_at, previous_device,
               seconds_since_previous
             FROM process ORDER BY started_at
             """;

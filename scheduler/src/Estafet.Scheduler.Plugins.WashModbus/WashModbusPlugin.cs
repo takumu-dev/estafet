@@ -17,16 +17,14 @@ public sealed class WashModbusPlugin : IMachinePlugin
     /// <inheritdoc/>
     public Checked<IMachine> Connect(DeviceEntry device, PluginServices services) =>
         HostAddress.Read(device.Address, "tcp").AndThen(address =>
-            PluginSettings.Read<WashModbusSettings>(device.Settings).AndThen<IMachine>(
-                settings => settings.AskInterval > TimeSpan.Zero
+            PluginSettings.ReadWithAskInterval<WashModbusSettings>(device.Settings).AndThen<IMachine>(
 #pragma warning disable CA2000 // The scheduler gets the machine, and disposes it.
-                    ? new Checked<IMachine>.Valid(new ModbusWash(
-                        device.Name,
-                        new ModbusConnection(new TcpConnection(
-                            address.IdnHost, address.Port, services.RealTime)),
-                        new ConnectionKeeper(services.RealTime),
-                        services.Clock,
-                        settings.AskInterval))
+                settings => new Checked<IMachine>.Valid(new ModbusWash(
+                    device.Name,
+                    new ModbusConnection(new TcpConnection(
+                        address.IdnHost, address.Port, services.RealTime)),
+                    new ConnectionKeeper(services.RealTime),
+                    services.Clock,
+                    settings.AskInterval))));
 #pragma warning restore CA2000
-                    : new Checked<IMachine>.NotValid("The setting ask_interval is not above 0.")));
 }

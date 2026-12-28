@@ -83,6 +83,20 @@ public sealed class ModbusWashTests : IAsyncDisposable
             _reports.Select(report => report.ExpectedEnd));
     }
 
+    /// <summary>The clocks of the two programs are not equal at each moment, so the difference can be
+    /// larger than the rounding.</summary>
+    [Fact]
+    public void A_difference_of_the_clocks_is_not_a_new_end()
+    {
+        RemainingTime remaining = new();
+
+        TimeSpan? first = remaining.ExpectedEnd(TimeSpan.FromSeconds(284.734), 20);
+        TimeSpan? second = remaining.ExpectedEnd(TimeSpan.FromSeconds(285.774), 20);
+
+        Assert.Equal(TimeSpan.FromSeconds(304.734), first);
+        Assert.Equal(first, second);
+    }
+
     [Fact]
     public async Task A_remaining_time_that_is_too_long_for_the_register_gives_no_end()
     {

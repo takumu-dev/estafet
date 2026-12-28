@@ -4,9 +4,12 @@
 #include <estafet/failure.hpp>
 
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <chrono>
 #include <expected>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -34,6 +37,24 @@ TEST_CASE("a wash shows the remaining time, and then the end") {
 
     CHECK(wash.washes.status() == WashStatus{.state = WashState::done, .order = 7});
     CHECK(wash.states() == std::vector{WashState::running, WashState::done});
+}
+
+TEST_CASE("each log line of an order has its part and its number") {
+    TestWash wash;
+    wash.place.is_away = true;
+    REQUIRE_FALSE(wash.washes.start({.number = 7, .program = 4}));
+    wash.place.is_away = false;
+    REQUIRE(wash.washes.start({.number = 7, .program = 4}));
+    wash.end_order_at(280.0);
+
+    std::vector<std::string> parts;
+    std::istringstream lines{wash.output.str()};
+    for (std::string line; std::getline(lines, line);) {
+        const auto fields = nlohmann::json::parse(line);
+        CHECK(fields.at("order") == 7);
+        parts.push_back(fields.value("part", ""));
+    }
+    CHECK(parts == std::vector<std::string>{"", "A1", "A1"});
 }
 
 TEST_CASE("the clock stands still until the wash knows the end") {
@@ -133,7 +154,8 @@ TEST_CASE("a stop waits for the active order") {
         wash.clock.advance_to(280.0);
     }};
 
-    wash.washes.stop(std::chrono::seconds{30});
+    // This limit is longer than the limit of a test.
+    wash.washes.stop(std::chrono::minutes{10});
 
     CHECK(wash.washes.status() == WashStatus{.state = WashState::done, .order = 7});
 }

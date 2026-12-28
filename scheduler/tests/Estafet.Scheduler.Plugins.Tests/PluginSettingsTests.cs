@@ -34,6 +34,24 @@ public sealed class PluginSettingsTests
             Assert.IsType<Checked<Example>.NotValid>(Read(settings)).Reason,
             StringComparison.Ordinal);
 
+    [Theory]
+    [InlineData("0", false)]
+    [InlineData("-1", false)]
+    [InlineData("0.5", true)]
+    public void The_time_between_two_questions_is_above_0(string interval, bool isValid)
+    {
+        using var json = JsonDocument.Parse($$"""{"ask_interval": {{interval}}}""");
+
+        Checked<AskExample> settings =
+            PluginSettings.ReadWithAskInterval<AskExample>(json.RootElement);
+
+        Assert.Equal(
+            isValid
+                ? new Checked<AskExample>.Valid(new AskExample(TimeSpan.FromSeconds(0.5)))
+                : new Checked<AskExample>.NotValid("The setting ask_interval is not above 0."),
+            settings);
+    }
+
     private static Checked<Example> Read(string settings)
     {
         using var json = JsonDocument.Parse(settings);
@@ -41,4 +59,6 @@ public sealed class PluginSettingsTests
     }
 
     private sealed record Example(TimeSpan AskInterval, Speed ArmSpeed = Speed.Slow);
+
+    private sealed record AskExample(TimeSpan AskInterval) : IAskSettings;
 }

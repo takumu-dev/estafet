@@ -14,6 +14,7 @@ add_library(
   src/modbus_server.cpp
   src/run_file.cpp
   src/wash_registers.cpp
+  src/wash_service.cpp
   src/washes.cpp
   src/world_link.cpp)
 target_include_directories(estafet_wash PUBLIC src)
@@ -39,10 +40,12 @@ if(BUILD_TESTING)
     tests/modbus_tests.cpp
     tests/run_file_tests.cpp
     tests/wash_registers_tests.cpp
+    tests/wash_service_tests.cpp
     tests/washes_tests.cpp
     tests/world_link_tests.cpp)
   target_link_libraries(
-    estafet_wash_tests PRIVATE estafet_wash estafet::testing Catch2::Catch2WithMain)
+    estafet_wash_tests PRIVATE estafet_wash estafet::testing nlohmann_json::nlohmann_json
+                               Catch2::Catch2WithMain)
   target_compile_definitions(
     estafet_wash_tests PRIVATE ESTAFET_API_DIR="${PROJECT_SOURCE_DIR}/api")
   estafet_target_conventions(estafet_wash_tests)

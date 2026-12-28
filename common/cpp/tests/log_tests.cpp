@@ -38,5 +38,16 @@ TEST_CASE("a warning has no part and no order") {
     CHECK(output.str().find('\n') == output.str().size() - 1);
 }
 
+TEST_CASE("a warning about an order with an unknown part has only its number") {
+    std::ostringstream output;
+    Log log{output, "wash-1", "run-1"};
+
+    log.warning("The world is away.", LogOrder{.part = "", .number = 7});
+
+    const auto line = nlohmann::json::parse(output.str());
+    CHECK(line.at("order") == 7);
+    CHECK_FALSE(line.contains("part"));
+}
+
 } // namespace
 } // namespace estafet

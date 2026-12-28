@@ -18,16 +18,14 @@ public sealed class ArmTextPlugin : IArmPlugin
     /// <inheritdoc/>
     public Checked<IArm> Connect(DeviceEntry device, PluginServices services) =>
         HostAddress.Read(device.Address, "tcp").AndThen(address =>
-            PluginSettings.Read<ArmTextSettings>(device.Settings).AndThen<IArm>(
-                settings => settings.AskInterval > TimeSpan.Zero
+            PluginSettings.ReadWithAskInterval<ArmTextSettings>(device.Settings).AndThen<IArm>(
 #pragma warning disable CA2000 // The scheduler gets the arm, and disposes it.
-                    ? new Checked<IArm>.Valid(new TextArm(
-                        device.Name,
-                        new LineConnection(new TcpConnection(
-                            address.IdnHost, address.Port, services.RealTime)),
-                        new ConnectionKeeper(services.RealTime),
-                        services.Clock,
-                        settings.AskInterval))
+                settings => new Checked<IArm>.Valid(new TextArm(
+                    device.Name,
+                    new LineConnection(new TcpConnection(
+                        address.IdnHost, address.Port, services.RealTime)),
+                    new ConnectionKeeper(services.RealTime),
+                    services.Clock,
+                    settings.AskInterval))));
 #pragma warning restore CA2000
-                    : new Checked<IArm>.NotValid("The setting ask_interval is not above 0.")));
 }

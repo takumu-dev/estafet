@@ -23,8 +23,9 @@ Washes::Washes(RunClock& clock, PartPlace& place, Durations durations, OnChange 
 Result<void> Washes::start(const WashOrder& order) {
     Result<void> decision = decide(order);
     if (!decision) {
-        log_.warning(std::format("The wash cannot decide about the order {} now: {}", order.number,
-                                 decision.error().reason));
+        log_.warning(
+            std::format("The wash cannot decide about the order now: {}", decision.error().reason),
+            LogOrder{.part = "", .number = order.number});
     }
     return decision;
 }

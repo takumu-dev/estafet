@@ -77,13 +77,15 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
           FOREIGN KEY (device_order, plan, step) REFERENCES device_order (number, plan, step)
         ) STRICT;
         -- Each process of a part, and the time after the end of its process before. The times of the
-        -- machine are the best ones, but some machines give none.
+        -- machine are the best ones, but some machines give none. A process without a state did not
+        -- end, and a failed one also has a line.
         CREATE VIEW process AS
           WITH known AS (
             SELECT
               planned_step.part,
               planned_step.device,
               planned_step.program,
+              device_order.state,
               COALESCE(
                 MIN(order_report.accepted_at), MIN(order_report.reported_at), device_order.sent_at
               ) AS started_at,

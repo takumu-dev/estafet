@@ -7,7 +7,10 @@ namespace Estafet.Scheduler.Plugins.WashModbus;
 /// </summary>
 internal sealed class RemainingTime
 {
-    private static readonly TimeSpan _roundedTime = TimeSpan.FromSeconds(1);
+    // The rounding makes a difference of 1 second. Also the clocks of the two programs are not
+    // equal at each moment.
+    private static readonly TimeSpan _largestError = TimeSpan.FromSeconds(1.5);
+
     private TimeSpan? _end;
 
     /// <summary>When the order ends, or null if the remaining time is too long for the register.
@@ -22,7 +25,7 @@ internal sealed class RemainingTime
         }
 
         TimeSpan end = now + TimeSpan.FromSeconds(seconds);
-        if (_end is not TimeSpan known || (end - known).Duration() > _roundedTime)
+        if (_end is not TimeSpan known || (end - known).Duration() > _largestError)
         {
             _end = end;
         }

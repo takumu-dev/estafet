@@ -1,6 +1,5 @@
-#include "modbus_server.hpp"
 #include "run_file.hpp"
-#include "wash_registers.hpp"
+#include "wash_service.hpp"
 #include "washes.hpp"
 #include "world_link.hpp"
 #include <estafet/clock_link.hpp>
@@ -11,7 +10,6 @@
 #include <estafet/run_clock.hpp>
 #include <estafet/text_file.hpp>
 
-#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdlib>
@@ -33,11 +31,6 @@ namespace {
 
 // The standard port of Modbus TCP. It is open only in Docker.
 constexpr std::uint16_t modbus_port = 502;
-// How long the active order can continue after the stop, in real time.
-constexpr std::chrono::seconds order_limit{30};
-// How long an open connection stays after the last order, so that the scheduler gets the last
-// state.
-constexpr std::chrono::seconds last_state_limit{3};
 
 void wait_for(const std::stop_token& stop) {
     std::mutex mutex;
@@ -63,14 +56,11 @@ void serve(const WashRun& run, const Options& options, Log& log) {
         return;
     }
 
-    WashRegisters registers{washes};
-    modbus::Server server{modbus_port, registers};
+    WashService service{modbus_port, washes};
     const std::ofstream ready{ready_file};
     log.info("The wash is ready.");
     wait_for(stop.token());
-    // First the last state goes to the scheduler, and then the connection closes.
-    washes.stop(order_limit);
-    server.stop(last_state_limit);
+    service.stop();
     log.info("The wash stopped.");
 }
 

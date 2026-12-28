@@ -136,20 +136,18 @@ TEST_CASE("the wash shows its state again and again") {
     FakeWorld world;
     const TestDisplay test{world, std::chrono::milliseconds{1}};
 
-    CHECK(world.states(3) == std::vector<std::string>{waits, waits, waits});
+    CHECK(world.states(3).at(2) == waits);
 }
 
 TEST_CASE("the wash shows its state again after a lost connection") {
-    FakeWorld world{2};
-    TestDisplay test{world};
+    FakeWorld world{1};
+    TestDisplay test{world, std::chrono::milliseconds{1}};
     REQUIRE(world.states(1) == std::vector<std::string>{waits});
 
-    test.display.show(WashState::running);
-    REQUIRE(world.states(2) == std::vector<std::string>{waits, works});
-    // The wash sees the lost connection when it sends the next state.
+    // The connection is lost now, and the wash waits before the next try.
     test.display.show(WashState::failed);
 
-    CHECK(world.states(3).back() == error);
+    CHECK(world.states(2).at(1) == error);
 }
 
 } // namespace

@@ -21,7 +21,9 @@ void Log::info(std::string_view message, const std::optional<LogOrder>& order) {
     write("info", message, order);
 }
 
-void Log::warning(std::string_view message) { write("warning", message, std::nullopt); }
+void Log::warning(std::string_view message, const std::optional<LogOrder>& order) {
+    write("warning", message, order);
+}
 
 void Log::error(std::string_view message) { write("error", message, std::nullopt); }
 
@@ -37,7 +39,9 @@ void Log::write(std::string_view level, std::string_view message,
         {"run", run_},
     };
     if (order) {
-        line.emplace("part", order->part);
+        if (!order->part.empty()) {
+            line.emplace("part", order->part);
+        }
         line.emplace("order", order->number);
     }
     line.emplace("message", message);

@@ -18,16 +18,13 @@ public sealed class InspectionPlugin : IMachinePlugin
     /// <inheritdoc/>
     public Checked<IMachine> Connect(DeviceEntry device, PluginServices services) =>
         WebAddress.Read(device.Address).AndThen(address =>
-            PluginSettings.Read<InspectionSettings>(device.Settings).AndThen<IMachine>(settings =>
-                settings.AskInterval > TimeSpan.Zero
+            PluginSettings.ReadWithAskInterval<InspectionSettings>(device.Settings).AndThen<IMachine>(
 #pragma warning disable CA2000 // The scheduler gets the machine, and disposes it.
-                    ? new Checked<IMachine>.Valid(new RestInspectionMachine(
-                        device.Name,
-                        RestConnection.Open(address, services.RealTime),
-                        new ConnectionKeeper(services.RealTime),
-                        services.Clock,
-                        settings.AskInterval))
+                settings => new Checked<IMachine>.Valid(new RestInspectionMachine(
+                    device.Name,
+                    RestConnection.Open(address, services.RealTime),
+                    new ConnectionKeeper(services.RealTime),
+                    services.Clock,
+                    settings.AskInterval))));
 #pragma warning restore CA2000
-                    : new Checked<IMachine>.NotValid(
-                        "The setting ask_interval is not above 0.")));
 }

@@ -66,7 +66,7 @@ sentence.
 
 Each run has a folder in `runs/`, with a SQLite file of its plan and its orders,
 and with all data that is necessary to do the run again. The view `process` in this file
-has the start and the end of each process, and the time since the last process of the
+has the start, the end and the state of each process, and the time since the last process of the
 same part. For example, this is the time between the cut and the wash:
 
 ```sh
