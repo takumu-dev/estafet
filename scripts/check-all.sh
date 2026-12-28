@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 # of them much slower, and the tests and the fast runs then miss their time limits. Thus only two checks
 # are active together, and the C++ compiler does not use all processors.
 export JOBS=4
-scripts/run-together.sh 2 \
+# This program takes the place of the shell, so that each stop of this script also stops the checks.
+exec scripts/run-together.sh 2 \
   scripts/check-repository.sh \
   scripts/check-commits.sh \
   scripts/check-typescript.sh \
@@ -16,4 +17,3 @@ scripts/run-together.sh 2 \
   scripts/check-runs.sh \
   scripts/check-cpp.sh \
   scripts/check-csharp.sh
-echo "All checks passed."

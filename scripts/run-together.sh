@@ -92,3 +92,4 @@ if [ -e "$work/failed" ]; then
   cat "$work/failed"
   exit 1
 fi
+echo "All $started commands passed."
