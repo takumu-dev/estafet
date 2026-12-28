@@ -9,8 +9,6 @@ namespace Estafet.Scheduler.Tests;
 
 public sealed class PlanUpdaterTests
 {
-    /// <summary>The devices get no new orders during the search.</summary>
-    private static readonly TimeSpan _speedLimit = TimeSpan.FromSeconds(2);
 
     private readonly CpSatOptimizer _optimizer = new(
         SearchLimits.ForNewPlan(42), TimeProvider.System, NullLogger<CpSatOptimizer>.Instance);
@@ -59,9 +57,13 @@ public sealed class PlanUpdaterTests
             var watch = Stopwatch.StartNew();
 
             PlanningResult result = updater.UpdatePlan(
-                run, progress.State, progress.Remaining, progress.NextNumber);
+                run,
+                progress.State,
+                progress.Remaining,
+                progress.NextNumber,
+                PlanKeeper.TimeForSearch);
 
-            Assert.InRange(watch.Elapsed, TimeSpan.Zero, _speedLimit);
+            Assert.InRange(watch.Elapsed, TimeSpan.Zero, PlanKeeper.TimeForPlan);
             progress.Use(Assert.IsType<PlanningResult.Found>(result).Best.Steps, progress.Now);
         }
     }
