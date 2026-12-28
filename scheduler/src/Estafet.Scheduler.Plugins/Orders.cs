@@ -48,7 +48,8 @@ public enum OrderState
     Failed,
 }
 
-/// <summary>What an inspection found.</summary>
+/// <summary>Tells if a part is good after a step. A device of each kind can give this result, and
+/// the scheduler does not know how the device finds it.</summary>
 public enum PartResult
 {
     /// <summary>The part is good.</summary>
@@ -68,7 +69,8 @@ public enum PartResult
 /// <param name="EndedAt">When the order became done or failed.</param>
 /// <param name="Detail">What the device does now, in its own words.</param>
 /// <param name="Failure">Why the order failed.</param>
-/// <param name="Result">What an inspection found.</param>
+/// <param name="Result">Tells if the part is good after the step. It is empty when the device does not
+/// check this.</param>
 /// <param name="ExpectedEnd">When the device expects the end of the order. This time can change.
 /// </param>
 /// <param name="Vehicle">The name of the vehicle that does a transport.</param>

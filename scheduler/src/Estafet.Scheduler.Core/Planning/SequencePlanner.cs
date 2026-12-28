@@ -89,8 +89,8 @@ internal static class SequencePlanner
                     : 0)
                 .FirstOrDefault();
 
-        /// <summary>Vehicles take a part only to a rack or to the bay, and not to a waiting place.
-        /// </summary>
+        /// <summary>A transport can take a part to a cell or a bay place in a different area. A waiting
+        /// place is only for the parts that are in its area.</summary>
         private bool CanEndAt(Part part, string area, Place place) => place.Type switch
         {
             PlaceType.Storage => RobotFor(part, place) is not null

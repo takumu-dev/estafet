@@ -20,7 +20,7 @@ public abstract class TestDevice : IAsyncDisposable
     /// <summary>From now on, the device refuses each order and gives a reason.</summary>
     public abstract void RefuseOrders();
 
-    /// <summary>Cuts all connections. From now on, the device does not answer.</summary>
+    /// <summary>Closes all connections. From now on, the device does not answer.</summary>
     public abstract void Disconnect();
 
     /// <summary>From now on, the device answers again.</summary>

@@ -107,15 +107,33 @@ public sealed class SchedulerProgramTests : IDisposable
         OrderState end, int exitCode)
     {
         _arms.End = new OrderReport(end);
+
         Task<int> program = StartAsync("real", "--StopAtEnd=true");
 
-        while (!program.IsCompleted)
-        {
-            _realTime.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(5, TestContext.Current.CancellationToken);
-        }
+        Assert.Equal(
+            exitCode, await RunToEndAsync(program, TestContext.Current.CancellationToken));
+    }
 
-        Assert.Equal(exitCode, await program);
+    /// <summary>For the scheduler, a type of machine is only a name in the run file.</summary>
+    [Fact(Timeout = 60_000)]
+    public async Task A_factory_with_invented_types_of_machines_completes_its_run()
+    {
+        Task<int> program = StartAsync(
+            Example.RunFileWithInventedMachinesPath,
+            [new FakeArmPlugin(), new FakeMachinePlugin(model: "Machine 1"), new FakeFleetPlugin()],
+            "real",
+            "--StopAtEnd=true");
+
+        Assert.Equal(0, await RunToEndAsync(program, TestContext.Current.CancellationToken));
+
+        Assert.Equal("done", ReadRun());
+        Assert.Equal(
+            "X1 oven-1 1, X1 scale-1 2, Y1 scale-1 1",
+            Read(
+                """
+                SELECT group_concat(concat_ws(' ', part, device, program), ', ' ORDER BY started_at)
+                FROM process WHERE state = 'done'
+                """));
     }
 
     [Fact]
@@ -159,7 +177,23 @@ public sealed class SchedulerProgramTests : IDisposable
         await StopAsync(program);
     }
 
-    private Task<int> StartAsync(string clock, params string[] more)
+    /// <summary>Moves the time until a program with the setting <c>StopAtEnd</c> stops.</summary>
+    private async Task<int> RunToEndAsync(Task<int> program, CancellationToken cancellation)
+    {
+        while (!program.IsCompleted)
+        {
+            _realTime.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(5, cancellation);
+        }
+
+        return await program;
+    }
+
+    private Task<int> StartAsync(string clock, params string[] more) =>
+        StartAsync(Example.RunFilePath, [_arms, _machines], clock, more);
+
+    private Task<int> StartAsync(
+        string runFile, IReadOnlyList<IDevicePlugin> plugins, string clock, params string[] more)
     {
         _stop.Dispose();
         _stop = new();
@@ -168,14 +202,14 @@ public sealed class SchedulerProgramTests : IDisposable
         File.Delete(ReadyFile);
         return SchedulerProgram.RunAsync(
             [
-                $"--RunFile={Example.RunFilePath}",
+                $"--RunFile={runFile}",
                 $"--History={History}",
                 $"--ReadyFile={ReadyFile}",
                 $"--Clock={clock}",
                 "--urls=http://127.0.0.1:0",
                 .. more,
             ],
-            [_arms, _machines],
+            plugins,
             [RealClock.Option],
             _realTime,
             _stop.Token);

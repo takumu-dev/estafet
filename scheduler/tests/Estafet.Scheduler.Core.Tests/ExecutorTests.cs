@@ -166,17 +166,29 @@ public sealed class ExecutorTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_rejected_part_ends_the_run_with_the_reason()
+    public async Task A_device_of_each_kind_can_reject_a_part_and_this_ends_the_run_with_the_reason()
     {
-        _machine.End = new OrderReport(OrderState.Done, Result: PartResult.Rejected);
+        PlannedStep[] steps =
+        [
+            Move(1, "B1", "rack", "machine"),
+            Process(1, "B1"),
+            Storage(1, "B1", StorageTask.Store, "in", "cell"),
+            Transport(1, "B1", TransportTask.BringVehicle),
+        ];
+        OrderReport rejected = new(OrderState.Done, Result: PartResult.Rejected);
+        _arm.End = _machine.End = _robot.End = _fleet.End = rejected;
 
-        (_, RunOutcome outcome) = await ExecuteAsync(Process(1, "B1"), Process(2, "B1"));
+        foreach (PlannedStep step in steps)
+        {
+            (_, RunOutcome outcome) = await ExecuteAsync(
+                step, new ProcessStep(2, "B1", "other", default, default, 1));
 
-        Assert.Equal(
-            new RunOutcome.Failed(
-                "machine", "The part B1 is rejected, and this factory has no place for it."),
-            outcome);
-        _ = Assert.Single(_machine.Orders);
+            Assert.Equal(
+                new RunOutcome.Failed(
+                    step.Device, "The part B1 is rejected, so the run cannot complete it."),
+                outcome);
+            Assert.Empty(_otherMachine.Orders);
+        }
     }
 
     [Fact]

@@ -71,6 +71,15 @@ of a test counts.
 - **Simulated or real.** The scheduler gets its clock from a setting, and only the
   start program knows the list of clocks. The core and the plugins contain no code
   and no word about a simulation, and `scripts/check-repository.sh` checks this.
+- **General scheduler.** The core, the plugin interface and the common code for
+  plugins have no word for a type of machine or for what it does, also not in a
+  comment or an error text. A type of machine is only a name in the factory file and
+  the scenario file, and the result of a step is only good or not good. A rule that
+  only one factory needs comes from these files or from a plugin. The reason is that
+  the same scheduler must operate a different factory, or a laboratory, without a
+  change of its code. `scripts/check-repository.sh` checks the words, and a test
+  completes a run with invented types of machines. The words of a new type of
+  machine go into the list of this check.
 - **Contract tests.** A test compares each program with the definition of its
   API in `api/`, and with the common rules for devices. Both sides of an API have
   such a test. The common rules for plugins are in
