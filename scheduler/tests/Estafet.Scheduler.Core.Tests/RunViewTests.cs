@@ -32,7 +32,7 @@ public sealed class RunViewTests
         TransportStep release = Transport(4, TransportTask.ReleaseVehicle);
         Assert.Equal(DeviceState.Connecting, view.Read().Vehicles[0].State);
         view.Observe(new DeviceReady(default, "fleet-1"));
-        view.Observe(new PlanMade(default, new Plan(1, "Test", default, [bring, load, drive, release])));
+        view.Observe(PlanWith(bring, load, drive, release));
         view.Observe(new RunStarted(default));
         Assert.Equal(
             new VehicleMessage(
@@ -75,7 +75,7 @@ public sealed class RunViewTests
         StorageStep store = new(
             1, "B1", "robot-inspection", default, default, "inspection-in", "inspection-1-2",
             StorageTask.Store, Row: 1, Column: 2);
-        view.Observe(new PlanMade(default, new Plan(1, "Test", default, [store])));
+        view.Observe(PlanWith(store));
         view.Observe(new RunStarted(default));
 
         view.Observe(new StepStarted(default, 1, store));
@@ -103,10 +103,18 @@ public sealed class RunViewTests
     }
 
     private static TransportStep Transport(int number, TransportTask task) => new(
-        number, "B1", "fleet-1", default, default, task, "machining", "inspection");
+        number, "B1", "fleet-1", default, default, task, "machining", "inspection",
+        "vehicle-1");
 
     [Fact]
     public void A_run_cannot_be_done_before_it_starts() =>
         Assert.Throws<InvalidOperationException>(
             () => _view.Observe(new RunEnded(TimeSpan.FromSeconds(1), new RunOutcome.Done())));
+
+    /// <summary>The page does not use how good the plan is.</summary>
+    private static PlanMade PlanWith(params PlannedStep[] steps)
+    {
+        PlanQuality quality = new(0, 0, default);
+        return new PlanMade(default, new Plan(1, "Test", default, steps), quality, quality);
+    }
 }

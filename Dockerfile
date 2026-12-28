@@ -204,9 +204,11 @@ WORKDIR /source
 COPY VERSION global.json Directory.Build.props Directory.Packages.props .editorconfig ./
 COPY api api
 COPY scheduler/src scheduler/src
+# The solver of the planner has large libraries for each operating system, and the image needs only Linux.
 RUN --mount=type=cache,target=/root/.nuget/packages \
   dotnet publish scheduler/src/Estafet.Scheduler --configuration Release --output /opt/estafet \
-  -p:RestoreLockedMode=true
+  -p:RestoreLockedMode=true && \
+  find /opt/estafet/runtimes -mindepth 1 -maxdepth 1 ! -name 'linux-*' -exec rm -r {} +
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:71f8a18b46c3ef17d1b9b5eb1dcaa99a81c67e3f3c9a450e617d7e2781127a27 AS dotnet
 

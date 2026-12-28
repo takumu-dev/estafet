@@ -128,7 +128,7 @@ public sealed class SchedulerProgramTests : IDisposable
 
         Assert.Equal("done", ReadRun());
         Assert.Equal(
-            "X1 oven-1 1, X1 scale-1 2, Y1 scale-1 1",
+            "X1 oven-1 1, Y1 scale-1 1, X1 scale-1 2",
             Read(
                 """
                 SELECT group_concat(concat_ws(' ', part, device, program), ', ' ORDER BY started_at)

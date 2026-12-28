@@ -83,7 +83,7 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
                 case DeviceReady(_, string device):
                     _ = _readyDevices.Add(device);
                     break;
-                case PlanMade(_, Plan plan):
+                case PlanMade { Plan: Plan plan }:
                     UsePlan(plan);
                     break;
                 case RunStarted(TimeSpan time):

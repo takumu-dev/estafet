@@ -1,25 +1,28 @@
 using Estafet.Scheduler.Planning;
+using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Runs;
 
 namespace Estafet.Scheduler.Tests;
 
-public sealed class SequencePlannerTests
+/// <summary>The plans of the simple rule. The optimizer has its own tests.</summary>
+public sealed class PlannerTests
 {
+    private static readonly Planner _planner = new(new NoOptimizer());
+    private static readonly TimeSpan _extraWait = TimeSpan.FromSeconds(150);
+
     [Fact]
     public void One_part_goes_to_the_inspection_machine_and_back()
     {
-        PlanningResult result = SequencePlanner.MakePlan(Example.Run(), Seconds(5));
+        PlanningResult.Found plan = Plan(Example.Run());
 
-        PlanningResult.Found plan = Assert.IsType<PlanningResult.Found>(result);
         Assert.Equal(
             [
-                new MoveStep(
-                    1, "B1", "arm-2", Seconds(5), Seconds(22), "waiting-1", "inspection-1"),
-                new ProcessStep(2, "B1", "inspection-1", Seconds(22), Seconds(42), 1),
-                new MoveStep(
-                    3, "B1", "arm-2", Seconds(42), Seconds(59), "inspection-1", "waiting-1"),
+                new MoveStep(1, "B1", "arm-2", Seconds(0), Seconds(17), "waiting-1", "inspection-1"),
+                new ProcessStep(2, "B1", "inspection-1", Seconds(17), Seconds(37), 1),
+                new MoveStep(3, "B1", "arm-2", Seconds(37), Seconds(54), "inspection-1", "waiting-1"),
             ],
-            plan.Steps);
+            plan.Best.Steps);
+        Assert.Equal(new PlanQuality(0, 0, Seconds(54)), plan.Best.Quality);
     }
 
     [Fact]
@@ -29,7 +32,7 @@ public sealed class SequencePlannerTests
 
         Assert.Equal(
             ["MoveStep", "ProcessStep", "ProcessStep", "MoveStep"],
-            plan.Steps.Select(step => step.GetType().Name));
+            plan.Best.Steps.Select(step => step.GetType().Name));
     }
 
     [Fact]
@@ -43,7 +46,7 @@ public sealed class SequencePlannerTests
             Places = [.. run.Places, Example.Place("inspection-2", "inspection", PlaceType.Machine)],
         };
 
-        ProcessStep step = Assert.Single(Plan(run).Steps.OfType<ProcessStep>());
+        ProcessStep step = Assert.Single(Plan(run).Best.Steps.OfType<ProcessStep>());
 
         Assert.Equal("inspection-2", step.Device);
     }
@@ -59,34 +62,14 @@ public sealed class SequencePlannerTests
     }
 
     [Fact]
-    public void Each_plan_obeys_the_rules_of_the_factory()
-    {
-        // The seed is constant, so a failure comes again in the next test run.
-        Random random = new(20261226);
-        for (int number = 0; number < 500; number++)
-        {
-            int parts = random.Next(1, 13);
-            RunFile run = Example.Run(parts, parts + random.Next(0, 3), random.Next(0, 5));
-
-            PlanRules.Check(run, Plan(run).Steps);
-            RunFile twoAreas = Example.RunInTwoAreas(parts, random.Next(1, 3));
-            PlanRules.Check(twoAreas, Plan(twoAreas).Steps);
-            RunFile withStorage = Example.RunWithStorage(run, 2, parts, "inspection");
-            PlanRules.Check(withStorage, Plan(withStorage).Steps);
-            RunFile withTwoRacks = Example.RunWithStorage(twoAreas, 1, parts, "machining", "inspection");
-            PlanRules.Check(withTwoRacks, Plan(withTwoRacks).Steps);
-        }
-    }
-
-    [Fact]
     public void A_vehicle_takes_a_part_to_the_area_that_has_the_next_machine()
     {
         Assert.Equal(
             [
-                new MoveStep(1, "B1", "arm-1", Seconds(0), Seconds(17), "rack-1", "cnc-1"),
-                new ProcessStep(2, "B1", "cnc-1", Seconds(17), Seconds(47), 1),
-                // The first vehicle is in the area at the start.
-                Transport(3, TransportTask.BringVehicle, 47, 47),
+                // The vehicle is in the area at the start, so it comes to its dock immediately.
+                Transport(1, TransportTask.BringVehicle, 0, 0),
+                new MoveStep(2, "B1", "arm-1", Seconds(0), Seconds(17), "rack-1", "cnc-1"),
+                new ProcessStep(3, "B1", "cnc-1", Seconds(17), Seconds(47), 1),
                 new MoveStep(4, "B1", "arm-1", Seconds(47), Seconds(64), "cnc-1", null),
                 Transport(5, TransportTask.Drive, 64, 84),
                 new MoveStep(6, "B1", "arm-2", Seconds(84), Seconds(101), null, "inspection-1"),
@@ -95,10 +78,11 @@ public sealed class SequencePlannerTests
                 new MoveStep(
                     9, "B1", "arm-2", Seconds(121), Seconds(138), "inspection-1", "waiting-1"),
             ],
-            Plan(Example.RunInTwoAreas()).Steps);
+            Plan(Example.RunInTwoAreas()).Best.Steps);
 
         static TransportStep Transport(int number, TransportTask task, int start, int end) => new(
-            number, "B1", "fleet-1", Seconds(start), Seconds(end), task, "machining", "inspection");
+            number, "B1", "fleet-1", Seconds(start), Seconds(end), task, "machining", "inspection",
+            "vehicle-1");
     }
 
     [Fact]
@@ -122,7 +106,7 @@ public sealed class SequencePlannerTests
                     5, "B1", "robot-inspection", Seconds(66), Seconds(78), "inspection-in",
                     "inspection-1-2", StorageTask.Store, Row: 1, Column: 2),
             ],
-            Plan(run).Steps);
+            Plan(run).Best.Steps);
     }
 
     [Fact]
@@ -138,7 +122,7 @@ public sealed class SequencePlannerTests
             ],
         };
 
-        StorageStep store = Plan(run).Steps.OfType<StorageStep>().Last();
+        StorageStep store = Plan(run).Best.Steps.OfType<StorageStep>().Last();
 
         Assert.Equal((2, 2), (store.Row, store.Column));
     }
@@ -169,11 +153,12 @@ public sealed class SequencePlannerTests
         RunFile run = Example.RunWithStorage(Example.Run(parts: 2), 1, 3, "inspection");
         run = run with
         {
-            Parts = [run.Parts[0], run.Parts[1] with { Start = "inspection-1-2", EndType = PlaceType.Waiting }],
+            // The second part is at its end from the start.
+            Parts = [run.Parts[0], run.Parts[1] with { Steps = [] }],
         };
 
         // The first part leaves the column 1, which is then as near as the column 3.
-        StorageStep store = Plan(run).Steps.OfType<StorageStep>()
+        StorageStep store = Plan(run).Best.Steps.OfType<StorageStep>()
             .First(step => step.Task is StorageTask.Store);
 
         Assert.Equal((1, 1), (store.Row, store.Column));
@@ -188,10 +173,12 @@ public sealed class SequencePlannerTests
             Parts = [run.Parts[0] with { EndType = PlaceType.Storage }],
         };
 
-        StorageStep store = Assert.Single(Plan(run).Steps.OfType<StorageStep>());
+        StorageStep store = Assert.Single(Plan(run).Best.Steps.OfType<StorageStep>());
 
         Assert.Equal("robot-machining", store.Device);
-        Assert.Equal(2, Plan(run).Steps.Count(step => step is TransportStep { Task: TransportTask.Drive }));
+        Assert.Equal(
+            2,
+            Plan(run).Best.Steps.Count(step => step is TransportStep { Task: TransportTask.Drive }));
     }
 
     [Fact]
@@ -201,8 +188,8 @@ public sealed class SequencePlannerTests
 
         PlanningResult.Found plan = Plan(run);
 
-        Assert.Equal("bay-1", plan.Steps.OfType<MoveStep>().Last().To);
-        Assert.Equal(2, plan.Steps.Count(step => step is TransportStep { Task: TransportTask.Drive }));
+        Assert.Equal("bay-1", plan.Best.Steps.OfType<MoveStep>().Last().To);
+        Assert.Equal(2, plan.Best.Steps.Count(step => step is TransportStep { Task: TransportTask.Drive }));
     }
 
     [Fact]
@@ -211,7 +198,7 @@ public sealed class SequencePlannerTests
         RunFile run = RunWithBay(places: 1);
         run = run with { Parts = [run.Parts[0] with { Start = "bay-1" }] };
 
-        MoveStep[] moves = [.. Plan(run).Steps.OfType<MoveStep>()];
+        MoveStep[] moves = [.. Plan(run).Best.Steps.OfType<MoveStep>()];
 
         Assert.Equal(("bay-1", "bay-1"), (moves[0].From, moves[^1].To));
     }
@@ -281,7 +268,7 @@ public sealed class SequencePlannerTests
 
         Assert.Equal(
             [Seconds(0), Seconds(25)],
-            plan.Steps.OfType<TransportStep>()
+            plan.Best.Steps.OfType<TransportStep>()
                 .Where(step => step.Task is TransportTask.BringVehicle)
                 .Select(step => step.End - step.Start));
     }
@@ -296,7 +283,7 @@ public sealed class SequencePlannerTests
             Places = [.. run.Places, Example.Place("eye-2", "machining", PlaceType.Machine)],
         };
 
-        Assert.DoesNotContain(Plan(run).Steps, step => step is TransportStep);
+        Assert.DoesNotContain(Plan(run).Best.Steps, step => step is TransportStep);
     }
 
     [Fact]
@@ -346,6 +333,103 @@ public sealed class SequencePlannerTests
         "No machine can do the step inspection 1 of the part B1.",
         ReasonOfNoPlan(Example.Run() with { Programs = [] }));
 
+    /// <summary>The planner does not use a plan of the rule that has a problem. Thus this test looks at
+    /// each plan of the rule.</summary>
+    [Fact]
+    public void Random_factories_get_plans_that_obey_the_rules()
+    {
+        RandomFactory factories = new(20261226);
+        int possible = 0;
+        int found = 0;
+        for (int number = 0; number < 500; number++)
+        {
+            RunFile run = factories.Next(maxParts: 12);
+            if (RouteFinder.Find(run, run.Parts)
+                is not Checked<PlanningProblem>.Valid(PlanningProblem problem))
+            {
+                continue;
+            }
+
+            possible++;
+            found += _planner.MakePlan(run) is PlanningResult.Found ? 1 : 0;
+            foreach (int parts in Enumerable.Range(1, run.Parts.Count))
+            {
+                if (FirstComeFirstServed.MakeSchedule(problem, new RuleSettings(parts, _extraWait))
+                    is Schedule schedule)
+                {
+                    _ = Assert.IsType<Checked<PlanQuality>.Valid>(
+                        PlanCheck.Check(run, run.Parts, StepWriter.Write(problem, schedule)));
+                }
+            }
+        }
+
+        // In a few factories, the parts block each other in all sequences that the planner tries.
+        Assert.InRange(possible, 200, 500);
+        Assert.InRange(found, 0.97 * possible, possible);
+    }
+
+    /// <summary>The first part ends in the only waiting place. Thus the second part, which goes through
+    /// the area, must be first.</summary>
+    [Fact]
+    public void Parts_that_block_each_other_get_a_different_sequence()
+    {
+        RunFile run = Example.RunWithStorage(Example.Run(parts: 2, places: 1), 1, 4, "inspection");
+        run = run with { Parts = [run.Parts[0] with { EndType = PlaceType.Waiting }, run.Parts[1]] };
+
+        IReadOnlyList<PlannedStep> steps = Plan(run).Best.Steps;
+
+        Assert.Equal(["B2", "B1"], steps.OfType<ProcessStep>().Select(step => step.Part));
+    }
+
+    [Fact]
+    public void A_wrong_plan_of_the_optimizer_is_not_used()
+    {
+        RunFile run = Example.Run();
+
+        PlanningResult.Found plan = Assert.IsType<PlanningResult.Found>(
+            new Planner(new WrongOptimizer()).MakePlan(run));
+
+        Assert.Equal(Plan(run).Best.Steps, plan.Best.Steps);
+        Assert.Equal("The part B1 does two steps at the same time.", plan.Error);
+    }
+
+    /// <summary>All parts of this wrong plan come back before a waiting place is free.</summary>
+    [Fact]
+    public void A_wrong_plan_with_too_few_places_is_not_used()
+    {
+        RunFile run = Example.Run(parts: 3, places: 3);
+
+        PlanningResult.Found plan = Assert.IsType<PlanningResult.Found>(
+            new Planner(new WrongOptimizer()).MakePlan(run));
+
+        Assert.Equal(Plan(run).Best.Steps, plan.Best.Steps);
+        Assert.NotNull(plan.Error);
+    }
+
+    [Fact]
+    public void Without_a_search_the_run_uses_the_start_plan()
+    {
+        RunFile run = Example.Run();
+
+        PlanningResult.Found plan = Assert.IsType<PlanningResult.Found>(
+            new Planner(new BrokenOptimizer()).MakePlan(run));
+
+        Assert.Equal(Plan(run).Best.Steps, plan.Best.Steps);
+        Assert.Equal("The search is not possible.", plan.Error);
+    }
+
+    [Fact]
+    public void A_worse_plan_of_the_optimizer_is_not_used()
+    {
+        RunFile run = Example.Run();
+
+        PlanningResult.Found plan = Assert.IsType<PlanningResult.Found>(
+            new Planner(new SlowOptimizer()).MakePlan(run));
+
+        Assert.Equal(Plan(run).Best.Steps, plan.Best.Steps);
+        Assert.Null(plan.Error);
+    }
+
     /// <summary>The last step of each part is in one area, and the bay is in the other one.</summary>
     private static RunFile RunWithBay(int places, int parts = 1)
     {
@@ -365,8 +449,8 @@ public sealed class SequencePlannerTests
     private static TimeSpan Seconds(int seconds) => TimeSpan.FromSeconds(seconds);
 
     private static PlanningResult.Found Plan(RunFile run) => Assert.IsType<PlanningResult.Found>(
-        SequencePlanner.MakePlan(run, TimeSpan.Zero));
+        _planner.MakePlan(run));
 
     private static string ReasonOfNoPlan(RunFile run) => Assert.IsType<PlanningResult.NotPossible>(
-        SequencePlanner.MakePlan(run, TimeSpan.Zero)).Reason;
+        _planner.MakePlan(run)).Reason;
 }

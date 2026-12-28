@@ -25,6 +25,10 @@ internal static class Example
     public static string RunFileWithInventedMachinesPath =>
         Path.Combine(AppContext.BaseDirectory, "heat-and-measure.json");
 
+    /// <summary>The standard factory with 12 parts of three types.</summary>
+    public static string RunFileWithTwelvePartsPath =>
+        Path.Combine(AppContext.BaseDirectory, "twelve-parts.json");
+
     /// <summary>The first number is 1, and no file keeps the numbers.</summary>
     public static OrderNumbers OrderNumbers() => Assert.IsType<Checked<OrderNumbers>.Valid>(
         Execution.OrderNumbers.Open("", new FakeTimeProvider())).Value;
@@ -69,6 +73,7 @@ internal static class Example
             new ProcessProgram("inspection", 1, TimeSpan.FromSeconds(20)),
             new ProcessProgram("inspection", 2, TimeSpan.FromSeconds(30)),
         ],
+        TimeLimits: [],
         Parts:
         [
             .. Enumerable.Range(1, parts).Select(number => new Part(

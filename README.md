@@ -9,8 +9,8 @@ The project is at its start, and there is no release yet. Until now, the factory
 has three areas: one with an inspection machine, one with a CNC machine and a wash machine,
 and the bay, where parts come into the factory and leave it. Each area has an arm, and two vehicles
 take the parts from one area to another. A robot puts parts into a high storage rack
-beside the inspection machine and takes them out. The scheduler does the parts one after
-the other.
+beside the inspection machine and takes them out. The scheduler plans all steps before the start,
+and more than one device works at the same time.
 
 ## Start
 
@@ -71,6 +71,38 @@ same part. For example, this is the time between the cut and the wash:
 
 ```sh
 sqlite3 -header -column runs/<name>/*.sqlite "SELECT * FROM process"
+```
+
+## Plan
+
+The planner has three goals, in this sequence: the fewest rejected parts, the fewest late
+processes, and the shortest total time. A process is late when the part waited too long
+before it. The scenario file has these time limits:
+
+```yaml
+time_limits:
+  - { after: cnc, before: wash, planned: 480, maximum: 600 } # Seconds.
+```
+
+The planner keeps the planned time when this is possible. A part that waits longer than the
+maximum time is a rejected part in the plan.
+
+First, a simple rule makes a complete plan: each device takes the part that waited for
+the longest time. Then the solver [CP-SAT](https://developers.google.com/optimization/cp/cp_solver)
+improves the plan. A separate check makes sure that each plan obeys the rules of the
+factory. The first plan is ready in less than 20 seconds. The same run always gets the same
+plan. Only on a slow computer, the search can stop earlier, and the log then says this.
+
+If two machines of one type are in the same area, the planner selects the best one for each
+part. If they are in different areas, a part goes to the machine in its own area, or to the
+first one in the factory file.
+
+In the scenario `full-run` with 12 parts, the simple rule needs 75.1 minutes and rejects 4
+parts. The plan of the solver needs 63.5 minutes and rejects no part. The SQLite file of
+each run has this comparison:
+
+```sh
+sqlite3 -line runs/<name>/*.sqlite "SELECT * FROM plan"
 ```
 
 ## Fast runs

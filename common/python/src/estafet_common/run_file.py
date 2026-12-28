@@ -102,6 +102,19 @@ class Program:
 
 
 @dataclass(frozen=True, slots=True)
+class TimeLimit:
+    """How long a part can wait between processes on two machine types, in seconds.
+
+    The scheduler tries to keep the planned time. After the maximum time, the part is not good.
+    """
+
+    after: str
+    before: str
+    planned: float
+    maximum: float
+
+
+@dataclass(frozen=True, slots=True)
 class Step:
     """One process of a part."""
 
@@ -235,6 +248,7 @@ class RunFile:
     storage_robots: tuple[StorageRobot, ...]
     places: tuple[Place, ...]
     programs: tuple[Program, ...]
+    time_limits: tuple[TimeLimit, ...]
     parts: tuple[Part, ...]
     # The vehicles drive around these objects.
     obstacles: tuple[Obstacle, ...]

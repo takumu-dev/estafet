@@ -3,6 +3,7 @@ using Estafet.Scheduler.Devices;
 using Estafet.Scheduler.Execution;
 using Estafet.Scheduler.History;
 using Estafet.Scheduler.Logs;
+using Estafet.Scheduler.Planning;
 using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Runs;
 using Estafet.Scheduler.WebApi;
@@ -42,6 +43,10 @@ internal static class SchedulerApp
             .AddSingleton(devices)
             .AddSingleton(numbers);
         AddLogs(builder, run);
+        _ = services
+            .AddSingleton(SearchLimits.ForFirstPlan(run.Seed))
+            .AddSingleton<IScheduleOptimizer, CpSatOptimizer>()
+            .AddSingleton<Planner>();
 
         _ = services
             .AddSingleton<RunView>()

@@ -11,33 +11,49 @@ internal static class StepSequence
     /// </summary>
     /// <param name="step">The step.</param>
     /// <param name="earlier">All steps before it in the plan.</param>
-    /// <param name="vehicles">How many transports the fleet manager can do at the same time.</param>
     public static IEnumerable<PlannedStep> StepsBefore(
-        PlannedStep step, IReadOnlyList<PlannedStep> earlier, int vehicles)
+        PlannedStep step, IReadOnlyList<PlannedStep> earlier)
     {
-        PlannedStep?[] before =
-        [
-            earlier.LastOrDefault(other => other.Part == step.Part),
-            step is TransportStep transport
-                ? LastUseOfVehicle(transport, earlier, vehicles)
-                : earlier.LastOrDefault(other => other.Device == step.Device),
-            step is CarryStep { To: string target }
-                ? earlier.LastOrDefault(other => other is CarryStep carry && carry.From == target)
-                : null,
-        ];
+        PlannedStep?[] before = step switch
+        {
+            TransportStep { Task: TransportTask.BringVehicle } bring =>
+            [
+                // The plan gives a part to a vehicle only when the vehicle is free. Without this rule, a
+                // later transport could take the last vehicle, and an earlier one, for which an arm
+                // waits, would never start.
+                LastRelease(earlier, other => other.Vehicle == bring.Vehicle),
+                // The arms know a transport by its part.
+                LastRelease(earlier, other => other.Part == bring.Part),
+            ],
+            TransportStep =>
+            [
+                LastOf(step.Part, earlier),
+                earlier.LastOrDefault(other => other is TransportStep && other.Part == step.Part),
+            ],
+            _ =>
+            [
+                LastOf(step.Part, earlier),
+                earlier.LastOrDefault(other => other.Device == step.Device),
+                step is CarryStep { To: string target }
+                    ? earlier.LastOrDefault(other => other is CarryStep carry && carry.From == target)
+                    : null,
+                step is CarryStep { To: null }
+                    ? earlier.LastOrDefault(other => other.Part == step.Part
+                        && other is TransportStep { Task: TransportTask.BringVehicle })
+                    : null,
+            ],
+        };
         return before.OfType<PlannedStep>().Distinct();
     }
 
-    /// <summary>
-    /// A transport starts when a vehicle is free for it. Without this rule, a later transport could
-    /// take the last vehicle, and an earlier one, for which an arm waits, would never start.
-    /// </summary>
-    private static TransportStep? LastUseOfVehicle(
-        TransportStep step, IReadOnlyList<PlannedStep> earlier, int vehicles) =>
-        step.Task is TransportTask.BringVehicle
-            ? earlier.OfType<TransportStep>()
-                .Where(other => other.Task is TransportTask.ReleaseVehicle)
-                .Reverse()
-                .ElementAtOrDefault(vehicles - 1)
-            : null;
+    /// <summary>Returns the last step that needs the part. A vehicle comes and leaves without it, so the
+    /// part can do a different step at the same time.</summary>
+    private static PlannedStep? LastOf(string part, IReadOnlyList<PlannedStep> earlier) =>
+        earlier.LastOrDefault(other => other.Part == part
+            && other is not TransportStep { Task: not TransportTask.Drive });
+
+    private static TransportStep? LastRelease(
+        IReadOnlyList<PlannedStep> earlier, Func<TransportStep, bool> isIt) =>
+        earlier.OfType<TransportStep>().LastOrDefault(
+            other => other.Task is TransportTask.ReleaseVehicle && isIt(other));
 }

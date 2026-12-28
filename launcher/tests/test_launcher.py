@@ -20,7 +20,7 @@ from estafet_common.arm_kinematics import (
 )
 from estafet_common.machine_movements import MACHINE_MOVEMENTS, Slide
 from estafet_common.problems_file import Problem, ProblemsFile, read_problems_file
-from estafet_common.run_file import Fleet, RunFile, read_run_file
+from estafet_common.run_file import Fleet, RunFile, TimeLimit, read_run_file
 from estafet_launcher.__main__ import main
 from jsonschema import Draft202012Validator
 
@@ -92,7 +92,17 @@ def _pose(model: ET.Element) -> list[float]:
 
 
 @pytest.mark.parametrize(
-    "scenario", ["bay", "machining", "one-part", "storage", "three-shapes", "two-areas", "washing"]
+    "scenario",
+    [
+        "bay",
+        "full-run",
+        "machining",
+        "one-part",
+        "storage",
+        "three-shapes",
+        "two-areas",
+        "washing",
+    ],
 )
 def test_the_run_file_obeys_its_schema(root: Path, scenario: str) -> None:
     assert _launch(root, scenario) == 0
@@ -143,6 +153,50 @@ def test_each_device_has_the_simulated_program_of_its_plugin(root: Path) -> None
     assert images["wash-1"] == "estafet-wash-modbus"
     assert images["fleet-1"] == "estafet-fleet"
     assert images["vehicle-1"] == images["vehicle-2"] == "estafet-vehicle"
+
+
+def test_the_run_has_the_time_limits_of_the_scenario(root: Path) -> None:
+    assert _launch(root, "full-run") == 0
+
+    assert _run(root).time_limits == (
+        TimeLimit(after="cnc", before="wash", planned=480, maximum=600),
+    )
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "reason"),
+    [
+        (
+            "maximum: 600",
+            "maximum: 479.5",
+            (
+                "The time limit from cnc to wash has a maximum of 479.5 s, which is less than the "
+                "planned 480 s."
+            ),
+        ),
+        (
+            "before: wash",
+            "before: oven",
+            (
+                "The time limit from cnc to oven has the machine type oven, but the scenario "
+                "full-run has no programs for it."
+            ),
+        ),
+        (
+            "time_limits:\n",
+            "time_limits:\n  - { after: cnc, before: wash, planned: 1, maximum: 2 }\n",
+            "The scenario full-run has 2 time limits from cnc to wash.",
+        ),
+    ],
+)
+def test_a_wrong_time_limit_stops_the_start_with_the_reason(
+    root: Path, capsys: pytest.CaptureFixture[str], old: str, new: str, reason: str
+) -> None:
+    _change(root / "scenarios/full-run.yaml", old, new)
+
+    assert _launch(root, "full-run") == 1
+
+    assert reason in capsys.readouterr().err
 
 
 def test_the_parts_start_in_the_first_free_places(root: Path) -> None:

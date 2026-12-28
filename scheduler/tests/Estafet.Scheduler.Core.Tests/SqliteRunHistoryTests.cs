@@ -6,8 +6,8 @@ using Microsoft.Data.Sqlite;
 
 namespace Estafet.Scheduler.Tests;
 
-/// <summary>The tests of the scheduler program also read the tables. These are the tests of the view
-/// for people.</summary>
+/// <summary>The tests of the scheduler program also read the tables. These are the tests of the data for
+/// people.</summary>
 public sealed class SqliteRunHistoryTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("estafet-").FullName;
@@ -66,6 +66,29 @@ public sealed class SqliteRunHistoryTests : IDisposable
         Assert.Equal(["A1 wash-1 1 failed 11 11 - -"], rows);
     }
 
+    [Fact]
+    public void The_file_compares_the_plan_with_the_simple_rule()
+    {
+        using (SqliteRunHistory history = new(_folder, Example.Run(), "simulated"))
+        {
+            history.Observe(new PlanMade(
+                Seconds(1),
+                new Plan(1, "start", Seconds(1), []),
+                new PlanQuality(Rejected: 2, Late: 3, Seconds(400)),
+                new PlanQuality(Rejected: 5, Late: 6, Seconds(700)),
+                "One step is wrong."));
+        }
+
+        Assert.Equal(
+            ["400 3 2 700 6 5 One step is wrong."],
+            ReadRows(
+                """
+                SELECT total_seconds, late_processes, rejected_parts, rule_total_seconds,
+                  rule_late_processes, rule_rejected_parts, planner_error
+                FROM plan
+                """));
+    }
+
     private static TimeSpan Seconds(double seconds) => TimeSpan.FromSeconds(seconds);
 
     private static ProcessStep Process(int number, string part, string machine, int program) =>
@@ -98,22 +121,32 @@ public sealed class SqliteRunHistoryTests : IDisposable
     {
         using (SqliteRunHistory history = new(_folder, Example.Run(), "simulated"))
         {
-            history.Observe(new PlanMade(Seconds(0), new Plan(1, "start", Seconds(0), steps)));
+            PlanQuality quality = new(0, 0, Seconds(0));
+            history.Observe(new PlanMade(
+                Seconds(0), new Plan(1, "start", Seconds(0), steps), quality, quality));
             foreach (RunEvent runEvent in events)
             {
                 history.Observe(runEvent);
             }
         }
 
+        return ReadRows(
+            """
+            SELECT part, device, program, state, started_at, ended_at, previous_device,
+              seconds_since_previous
+            FROM process ORDER BY started_at
+            """);
+    }
+
+    private List<string> ReadRows(string constantQuery)
+    {
         using SqliteConnection connection = new(
             $"Data Source={Path.Combine(_folder, "run-7.sqlite")};Mode=ReadOnly;Pooling=False");
         connection.Open();
         using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT part, device, program, state, started_at, ended_at, previous_device,
-              seconds_since_previous
-            FROM process ORDER BY started_at
-            """;
+#pragma warning disable CA2100 // Each test gives a constant text.
+        command.CommandText = constantQuery;
+#pragma warning restore CA2100
         using SqliteDataReader reader = command.ExecuteReader();
         List<string> rows = [];
         while (reader.Read())

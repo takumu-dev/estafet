@@ -91,6 +91,24 @@ def _programs(scenario: Scenario, run: RunFile) -> Iterator[str]:
         yield f"The scenario {scenario.name} has no time for the program {machine_type}/{number}."
 
 
+def _time_limits(scenario: Scenario) -> Iterator[str]:
+    pairs = Counter((limit.after, limit.before) for limit in scenario.time_limits)
+    for (after, before), count in pairs.items():
+        if count > 1:
+            yield f"The scenario {scenario.name} has {count} time limits from {after} to {before}."
+        for machine_type in sorted({after, before} - set(scenario.programs)):
+            yield (
+                f"The time limit from {after} to {before} has the machine type {machine_type}, but "
+                f"the scenario {scenario.name} has no programs for it."
+            )
+    for limit in scenario.time_limits:
+        if limit.maximum < limit.planned:
+            yield (
+                f"The time limit from {limit.after} to {limit.before} has a maximum of "
+                f"{limit.maximum:g} s, which is less than the planned {limit.planned:g} s."
+            )
+
+
 def _ways(factory: Factory, scenario: Scenario, run: RunFile) -> Iterator[str]:
     """Check the full way of each part, through all areas."""
     area_of = {place.name: place.area for place in run.places}
@@ -126,5 +144,6 @@ def find_problems(factory: Factory, scenario: Scenario, run: RunFile) -> list[st
         *_models(run),
         *_layout(run),
         *_programs(scenario, run),
+        *_time_limits(scenario),
         *_ways(factory, scenario, run),
     ]
