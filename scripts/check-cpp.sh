@@ -13,8 +13,9 @@ git ls-files -z --cached --others --exclude-standard '*.cpp' '*.hpp' >"$work/fil
 git ls-files -z --cached --others --exclude-standard '*.cpp' >"$work/sources"
 
 # The folder has the same path in the container, so that messages show the correct files. Tests of
-# ROS 2 programs stay inside the container.
-docker run --rm --init \
+# ROS 2 programs stay inside the container. The build uses all processors for a long time, so the
+# programs of the other checks get their time first.
+docker run --rm --init --cpu-shares 128 \
   --user "$(id -u):$(id -g)" \
   --volume "$PWD:$PWD" --workdir "$PWD" \
   --env HOME="$PWD/$work/home" \
@@ -28,8 +29,13 @@ docker run --rm --init \
 
     scripts/build-arm-interfaces.sh "$0/interfaces"
     export LD_LIBRARY_PATH="$PWD/$0/interfaces/lib:$LD_LIBRARY_PATH"
-    cmake --workflow --preset sanitize
-    cmake --workflow --preset release
+    # The two builds have different ROS 2 domains, so their tests do not get the messages of the other
+    # one. More compilers at the same time need too much memory.
+    processors=$(nproc)
+    CMAKE_BUILD_PARALLEL_LEVEL=$(((processors + 1) / 2)) scripts/run-together.sh 2 \
+      "ROS_DOMAIN_ID=1 cmake --workflow --preset sanitize" \
+      "ROS_DOMAIN_ID=2 cmake --workflow --preset release"
 
-    xargs -0 -r uv run --no-sync clang-tidy --quiet -p build/sanitize <"$0/sources"
+    sed -z "s|^|uv run --no-sync clang-tidy --quiet -p build/sanitize |" "$0/sources" |
+      xargs -0 -r scripts/run-together.sh "$processors"
   ' "$work"

@@ -64,5 +64,6 @@ for file in start.sh scripts/*.sh; do
   sh -n "$file" || fail "$file has a syntax error"
   [ -x "$file" ] || fail "$file is not executable"
 done
+scripts/test-run-together.sh || fail "scripts/run-together.sh has an error"
 
 exit "$status"

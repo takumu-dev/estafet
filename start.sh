@@ -14,6 +14,8 @@ Usage: ./start.sh [scenario] [options]
   --window          Also opens the 3D window of Gazebo
   --fast            Calculates the movements, without 3D. A run of one hour needs less than 2 minutes
   --stop-at-end     Stops when the run ends. The exit code is 0 only when all parts are complete
+  --name NAME       The name of the run. Runs with different names can be active at the same time
+  --images TAG      Uses the images with this tag, and does not build them
 END
 }
 
@@ -27,17 +29,21 @@ port=8080
 window=
 fast=
 stop_at_end=false
+name=
+images=
 # The other options go to the launcher, which writes the files of the run.
 factory=
 seed=1
 while [ $# -gt 0 ]; do
   case $1 in
-    --factory | --seed | --port)
+    --factory | --seed | --port | --name | --images)
       [ $# -ge 2 ] || fail "The option $1 needs a value."
       case $1 in
         --factory) factory=$2 ;;
         --seed) seed=$2 ;;
         --port) port=$2 ;;
+        --name) name=$2 ;;
+        --images) images=$2 ;;
       esac
       shift
       ;;
@@ -56,12 +62,17 @@ done
 [ "$stop_at_end" = false ] || [ -z "$window" ] ||
   fail "The options --stop-at-end and --window are not possible together."
 
+case $name in
+  -* | *[!a-z0-9-]*) fail "The name of a run has only small letters, digits and hyphens." ;;
+esac
+
 docker compose version >/dev/null 2>&1 || fail "This command needs Docker with Docker Compose."
-[ -z "$(docker compose ls --quiet --filter name=^estafet$)" ] ||
-  fail "A run is active. Stop it first with: docker compose --project-name estafet down"
+project=estafet${name:+-$name}
+[ -z "$(docker compose ls --quiet --filter "name=^$project$")" ] ||
+  fail "A run is active. Stop it first with: docker compose --project-name $project down"
 # The builds take some time. The lock stops a second start during that time.
 mkdir -p runs
-exec 9>runs/.lock
+exec 9>"runs/.lock${name:+-$name}"
 flock --nonblock 9 || fail "A different start command is active. Stop it first with Ctrl+C."
 if [ -n "$fast" ]; then
   world=world-fast
@@ -73,22 +84,22 @@ else
   export ESTAFET_GRAPHICS_GROUP
 fi
 
-for program in launcher "$world" arm-grpc arm-ros2 arm-text cnc-opcua inspection storage-soap fleet \
-  vehicle vehicle-broker wash-modbus scheduler; do
-  echo "Building $program ..."
-  docker build --quiet --target "$program" --tag "estafet-$program:local" . >/dev/null
-done
+if [ -z "$images" ]; then
+  images=local
+  echo "Building the images ..."
+  scripts/build-images.sh "$images" "$world"
+fi
 
 version=$(cat VERSION)
 if commit=$(git describe --always --exclude '*' --dirty 2>/dev/null); then
   version=$version+$commit
 fi
-run=$(date +%Y%m%d-%H%M%S)-$scenario
+run=$(date +%Y%m%d-%H%M%S)-${name:-$scenario}
 folder=$PWD/runs/$run
 # All runs share the order numbers, because a device can remember the orders of an earlier run.
 mkdir -p "$folder" runs/.order-numbers
 
-ESTAFET_TAG=local
+ESTAFET_TAG=$images
 ESTAFET_USER=$(id -u):$(id -g)
 ESTAFET_HISTORY=$folder
 ESTAFET_NUMBERS=$PWD/runs/.order-numbers
@@ -105,7 +116,7 @@ docker run --rm --user "$ESTAFET_USER" --network none \
 }
 
 compose() {
-  docker compose --file "$folder/compose.yaml" ${window:+--profile window} "$@"
+  docker compose --project-name "$project" --file "$folder/compose.yaml" ${window:+--profile window} "$@"
 }
 
 stop() {
