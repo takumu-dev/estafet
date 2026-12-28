@@ -169,14 +169,18 @@ def test_the_run_has_the_time_limits_of_the_scenario(root: Path) -> None:
         (
             "maximum: 600",
             "maximum: 479.5",
-            "The time limit from cnc to wash has a maximum of 479.5 s, which is less than the "
-            "planned 480 s.",
+            (
+                "The time limit from cnc to wash has a maximum of 479.5 s, which is less than the "
+                "planned 480 s."
+            ),
         ),
         (
             "before: wash",
             "before: oven",
-            "The time limit from cnc to oven has the machine type oven, but the scenario full-run "
-            "has no programs for it.",
+            (
+                "The time limit from cnc to oven has the machine type oven, but the scenario "
+                "full-run has no programs for it."
+            ),
         ),
         (
             "time_limits:\n",

@@ -16,11 +16,7 @@
       "model": "T6",
       "address": "http://arm-2:50051",
       "settings": {},
-      "accepted_types": [
-        "A",
-        "B",
-        "C"
-      ],
+      "accepted_types": ["A", "B", "C"],
       "x": 4.0,
       "y": 0.0
     },
@@ -32,11 +28,7 @@
       "model": "B6",
       "address": "/arm_1",
       "settings": {},
-      "accepted_types": [
-        "A",
-        "B",
-        "C"
-      ],
+      "accepted_types": ["A", "B", "C"],
       "x": 0.0,
       "y": 4.0
     },
@@ -48,11 +40,7 @@
       "model": "300",
       "address": "tcp://arm-3:4001",
       "settings": {},
-      "accepted_types": [
-        "A",
-        "B",
-        "C"
-      ],
+      "accepted_types": ["A", "B", "C"],
       "x": 0.0,
       "y": 0.0
     }
@@ -66,11 +54,7 @@
       "model": "S2",
       "address": "http://inspection-1:8080",
       "settings": {},
-      "accepted_types": [
-        "A",
-        "B",
-        "C"
-      ],
+      "accepted_types": ["A", "B", "C"],
       "type": "inspection"
     },
     {
@@ -81,11 +65,7 @@
       "model": "M5",
       "address": "opc.tcp://cnc-1:4840",
       "settings": {},
-      "accepted_types": [
-        "A",
-        "B",
-        "C"
-      ],
+      "accepted_types": ["A", "B", "C"],
       "type": "cnc"
     },
     {
@@ -96,11 +76,7 @@
       "model": "W2",
       "address": "tcp://wash-1:502",
       "settings": {},
-      "accepted_types": [
-        "A",
-        "B",
-        "C"
-      ],
+      "accepted_types": ["A", "B", "C"],
       "type": "wash"
     }
   ],
@@ -113,11 +89,7 @@
       "model": "H20",
       "address": "http://storage-robot-1:8080",
       "settings": {},
-      "accepted_types": [
-        "A",
-        "B",
-        "C"
-      ],
+      "accepted_types": ["A", "B", "C"],
       "x": 3.13,
       "y": 2.694222958124177e-17,
       "turn": 3.141592653589793,
