@@ -123,9 +123,10 @@ Then the solver improves it. Each process that moves has a small cost, so that t
 changes only when this makes the run shorter. The steps that started stay as they are.
 
 The new plan is ready in less than 2 seconds. If it is not, the old plan continues. With
-`--fast`, the run waits for the plan, so a slow computer gets the same plan. When a late step has no new end time, the planner expects its end one minute later, again and
-again until the step ends. If a rejected part finds no free reject place, the active
-orders end, and the run ends with an error.
+`--fast`, the run waits for the plan, so a slow computer gets the same plan. When a late step
+has no new end time, the planner expects its end one minute later, again and again until the
+step ends. If a rejected part finds no free reject place, the active orders end, and the run
+ends with an error.
 
 The table `plan` has each plan of a run and its reason:
 
