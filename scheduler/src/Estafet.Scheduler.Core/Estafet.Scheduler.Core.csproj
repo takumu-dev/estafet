@@ -4,6 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Google.OrTools" />
     <PackageReference Include="HotChocolate.AspNetCore" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <!-- No plugin and no clock of a different program: only the start of the program knows them. -->

@@ -18,6 +18,7 @@
     "storage_robots",
     "places",
     "programs",
+    "time_limits",
     "parts",
     "obstacles",
     "fleet"
@@ -165,6 +166,26 @@
           "machine_type": { "type": "string" },
           "number": { "type": "integer", "minimum": 1 },
           "duration": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "time_limits": {
+      "description": "How long a part can wait between two processes. The list is empty when the scenario has none.",
+      "type": "array",
+      "items": {
+        "description": "The time from the end of a process on a machine of the first type to the start of the next process of the same part, if this is on a machine of the second type. The scheduler tries to keep the planned time. After the maximum time, the part is not good any more.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["after", "before", "planned", "maximum"],
+        "properties": {
+          "after": { "description": "A machine type.", "type": "string" },
+          "before": { "description": "A machine type.", "type": "string" },
+          "planned": { "type": "number", "exclusiveMinimum": 0 },
+          "maximum": {
+            "description": "It is not shorter than the planned time.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
         }
       }
     },

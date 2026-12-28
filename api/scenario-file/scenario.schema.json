@@ -24,6 +24,39 @@
         "additionalProperties": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 }
       }
     },
+    "time_limits": {
+      "description": "How long a part can wait between two processes, for example between the cut and the wash. The time goes from the end of a process on a machine of the first type to the start of the next process of the same part, if this is on a machine of the second type.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["after", "before", "planned", "maximum"],
+        "properties": {
+          "after": {
+            "description": "A machine type.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "before": {
+            "description": "A machine type.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "planned": {
+            "description": "The scheduler keeps this time when it is possible.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 86400
+          },
+          "maximum": {
+            "description": "After this time, the part is not good any more. It is not shorter than the planned time.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 86400
+          }
+        }
+      }
+    },
     "routes": {
       "description": "For each part type, the kind of place where it starts, its steps, and the kind of place where it ends. The kind storage is a cell of a storage rack. The kind bay is a place where parts come into the factory and leave it. A part that ends at a waiting place stays in the area of its last step, and vehicles take the other parts to their end.",
       "type": "object",

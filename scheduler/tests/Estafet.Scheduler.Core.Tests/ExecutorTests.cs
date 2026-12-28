@@ -181,13 +181,17 @@ public sealed class ExecutorTests : IAsyncDisposable
         foreach (PlannedStep step in steps)
         {
             (_, RunOutcome outcome) = await ExecuteAsync(
-                step, new ProcessStep(2, "B1", "other", default, default, 1));
+                step,
+                step is TransportStep
+                    ? Move(2, "B1", "machine", null)
+                    : new ProcessStep(2, "B1", "other", default, default, 1));
 
             Assert.Equal(
                 new RunOutcome.Failed(
                     step.Device, "The part B1 is rejected, so the run cannot complete it."),
                 outcome);
-            Assert.Empty(_otherMachine.Orders);
+            Assert.DoesNotContain(
+                _recorder.Events.OfType<StepStarted>(), started => started.Step.Number == 2);
         }
     }
 
@@ -293,7 +297,7 @@ public sealed class ExecutorTests : IAsyncDisposable
 
         Directory.Delete(folder, recursive: true);
         Executor executor = new(
-            _devices, _runningClock, numbers, vehicles: 0, new RunEventPublisher([_recorder]));
+            _devices, _runningClock, numbers, new RunEventPublisher([_recorder]));
 
         (_, RunOutcome outcome) = await executor.ExecuteAsync(
             PlanOf(Move(1, "B1", "rack", "machine"), Process(2, "B1")), Cancellation, Cancellation);
@@ -338,9 +342,9 @@ public sealed class ExecutorTests : IAsyncDisposable
         [
             .. Enumerable.Range(0, _vehicles + 1).SelectMany(index => new[]
             {
-                Transport((3 * index) + 1, $"B{index}", TransportTask.BringVehicle),
-                Transport((3 * index) + 2, $"B{index}", TransportTask.Drive),
-                Transport((3 * index) + 3, $"B{index}", TransportTask.ReleaseVehicle),
+                Transport((3 * index) + 1, $"B{index}", TransportTask.BringVehicle, index % _vehicles),
+                Transport((3 * index) + 2, $"B{index}", TransportTask.Drive, index % _vehicles),
+                Transport((3 * index) + 3, $"B{index}", TransportTask.ReleaseVehicle, index % _vehicles),
             }),
         ];
 
@@ -354,6 +358,122 @@ public sealed class ExecutorTests : IAsyncDisposable
         int lastStart = Array.FindIndex(orders, order => order.StartsWith("bring", StringComparison.Ordinal)
             && order.Contains($"B{_vehicles}", StringComparison.Ordinal));
         Assert.Contains(orders[..lastStart], order => order.StartsWith("release", StringComparison.Ordinal));
+    }
+
+    /// <summary>The trip of an empty vehicle needs much time, so it starts before the part is ready.
+    /// </summary>
+    [Fact]
+    public async Task A_vehicle_comes_during_a_process_and_the_arm_waits_for_both()
+    {
+        _machine.HoldOrders();
+
+        Task<RunEnded> execution = ExecuteAsync(
+            Process(1, "B1"),
+            Transport(2, "B1", TransportTask.BringVehicle),
+            Move(3, "B1", "machine", null));
+        await WaitForOrdersAsync(_machine, _fleet);
+        await WaitForEndsAsync(1);
+        Assert.Empty(_arm.Orders);
+        _machine.Permit();
+
+        Assert.IsType<RunOutcome.Done>((await execution).Outcome);
+        _ = Assert.Single(_arm.Orders);
+    }
+
+    [Fact]
+    public async Task An_arm_does_not_load_a_vehicle_that_is_not_there()
+    {
+        _fleet.HoldOrders();
+
+        Task<RunEnded> execution = ExecuteAsync(
+            Process(1, "B1"),
+            Transport(2, "B1", TransportTask.BringVehicle),
+            Move(3, "B1", "machine", null));
+        await WaitForOrdersAsync(_machine, _fleet);
+        await WaitForEndsAsync(1);
+        Assert.Empty(_arm.Orders);
+        _fleet.Permit();
+
+        Assert.IsType<RunOutcome.Done>((await execution).Outcome);
+    }
+
+    [Fact]
+    public async Task A_part_does_not_wait_until_its_vehicle_is_free_again()
+    {
+        _fleet.HoldOrders(after: 2);
+
+        Task<RunEnded> execution = ExecuteAsync(
+            Transport(1, "B1", TransportTask.BringVehicle),
+            Move(2, "B1", "rack", null),
+            Transport(3, "B1", TransportTask.Drive),
+            Move(4, "B1", null, "machine"),
+            Transport(5, "B1", TransportTask.ReleaseVehicle),
+            Process(6, "B1"));
+        await WaitForOrdersAsync(_machine);
+        Assert.Equal(3, _fleet.Orders.Count);
+        _fleet.Permit();
+
+        Assert.IsType<RunOutcome.Done>((await execution).Outcome);
+    }
+
+    /// <summary>The part would otherwise wait longer after this step than in the plan.</summary>
+    [Fact]
+    public async Task Only_a_step_that_starts_a_time_limit_waits_for_its_planned_time()
+    {
+        TestClock clock = new();
+        var planned = TimeSpan.FromSeconds(100);
+
+        Task<RunEnded> execution = NewExecutor(_devices, clock).ExecuteAsync(
+            PlanOf(
+                Process(1, "B1") with { Start = planned, StartsOnTime = true },
+                new ProcessStep(2, "B2", "other", planned, planned, 1)),
+            Cancellation,
+            Cancellation);
+        await WaitForOrdersAsync(_otherMachine);
+        clock.AdvanceTo(TimeSpan.FromSeconds(99));
+        await Task.Delay(50, Cancellation);
+        Assert.Empty(_machine.Orders);
+        clock.AdvanceTo(planned);
+
+        Assert.Equal(planned, (await execution).Time);
+        _ = Assert.Single(_machine.Orders);
+    }
+
+    [Fact]
+    public async Task A_stop_ends_the_wait_for_a_planned_time()
+    {
+        using CancellationTokenSource stop = new();
+        TestClock clock = new();
+
+        Task<RunEnded> execution = NewExecutor(_devices, clock).ExecuteAsync(
+            PlanOf(Process(1, "B1") with { Start = TimeSpan.FromHours(1), StartsOnTime = true }),
+            stop.Token,
+            Cancellation);
+        Assert.False(execution.IsCompleted);
+        await stop.CancelAsync();
+
+        Assert.IsType<RunOutcome.Stopped>((await execution).Outcome);
+        Assert.Empty(_machine.Orders);
+        Assert.Empty(_recorder.Events);
+    }
+
+    [Fact]
+    public async Task A_failure_ends_the_wait_for_a_planned_time()
+    {
+        TestClock clock = new();
+        _arm.End = OrderReport.Failed("The arm lost the part B1.");
+
+        Task<RunEnded> execution = NewExecutor(_devices, clock).ExecuteAsync(
+            PlanOf(
+                Move(1, "B1", "rack", "place"),
+                Process(2, "B2") with { Start = TimeSpan.FromHours(1), StartsOnTime = true }),
+            Cancellation,
+            Cancellation);
+        clock.AdvanceTo(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(
+            new RunOutcome.Failed("arm", "The arm lost the part B1."), (await execution).Outcome);
+        Assert.Empty(_machine.Orders);
     }
 
     [Fact]
@@ -418,8 +538,9 @@ public sealed class ExecutorTests : IAsyncDisposable
         int number, string part, StorageTask task, string from, string to) =>
         new(number, part, "robot", default, default, from, to, task, Row: 2, Column: 5);
 
-    private static TransportStep Transport(int number, string part, TransportTask task) =>
-        new(number, part, "fleet", default, default, task, "west", "east");
+    private static TransportStep Transport(
+        int number, string part, TransportTask task, int vehicle = 0) =>
+        new(number, part, "fleet", default, default, task, "west", "east", $"vehicle-{vehicle}");
 
     private static MoveStep Move(int number, string part, string? from, string? to) =>
         new(number, part, "arm", default, default, from, to);
@@ -431,7 +552,6 @@ public sealed class ExecutorTests : IAsyncDisposable
         devices,
         clock,
         Example.OrderNumbers(),
-        _vehicles,
         new RunEventPublisher([_recorder]));
 
     private static Plan PlanOf(params PlannedStep[] steps) => new(1, "First plan", default, steps);
@@ -439,6 +559,14 @@ public sealed class ExecutorTests : IAsyncDisposable
     private static async Task WaitForOrdersAsync(params FakeDevice[] devices)
     {
         while (devices.Any(device => device.Orders.Count == 0))
+        {
+            await Task.Delay(1, Cancellation);
+        }
+    }
+
+    private async Task WaitForEndsAsync(int count)
+    {
+        while (_recorder.Events.OfType<StepEnded>().Count() < count)
         {
             await Task.Delay(1, Cancellation);
         }

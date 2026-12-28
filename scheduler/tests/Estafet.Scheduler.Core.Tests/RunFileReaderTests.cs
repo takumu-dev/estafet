@@ -69,6 +69,17 @@ public sealed class RunFileReaderTests
     }
 
     [Fact]
+    public void The_time_limits_can_be_read()
+    {
+        RunFile run = Assert.IsType<Checked<RunFile>.Valid>(
+            RunFileReader.Read(Example.RunFileWithTwelvePartsPath)).Value;
+
+        Assert.Equal(
+            [new TimeLimit("cnc", "wash", TimeSpan.FromMinutes(8), TimeSpan.FromMinutes(10))],
+            run.TimeLimits);
+    }
+
+    [Fact]
     public void A_run_file_without_vehicles_has_no_fleet() => Assert.Null(
         Assert.IsType<Checked<RunFile>.Valid>(RunFileReader.Read(Example.RunFilePath)).Value.Fleet);
 

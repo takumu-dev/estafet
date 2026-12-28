@@ -12,13 +12,14 @@ internal sealed class RunDirector(
     DeviceSet devices,
     IRunningClock clock,
     OrderNumbers numbers,
+    Planner planner,
     RunEventPublisher events,
     TimeProvider realTime) : BackgroundService
 {
     /// <summary>
     /// How long the active orders can continue after the user stops the scheduler. A movement of an
-    /// arm or a storage robot needs less time, so none of them stops with a part in the air. The trip of a vehicle can need more
-    /// time. The vehicle then ends it without the scheduler.
+    /// arm or a storage robot needs less time, so none of them stops with a part in the air. The trip of
+    /// a vehicle can need more time. The vehicle then ends it without the scheduler.
     /// </summary>
     public static readonly TimeSpan ActiveOrderLimit = TimeSpan.FromSeconds(30);
 
@@ -73,15 +74,34 @@ internal sealed class RunDirector(
             return new RunEnded(clock.Now, new RunOutcome.Stopped());
         }
 
-        TimeSpan now = clock.Now;
-        switch (SequencePlanner.MakePlan(run, now))
+        PlanningResult result;
+        try
         {
-            case PlanningResult.Found(IReadOnlyList<PlannedStep> steps):
-                Plan plan = new(1, "First plan", now, steps);
-                events.Publish(new PlanMade(now, plan));
+            // The search needs some seconds of the computer. A stop does not wait for it.
+            result = await Task.Run(() => planner.MakePlan(run), either.Token)
+                .WaitAsync(either.Token);
+        }
+        catch (OperationCanceledException) when (either.IsCancellationRequested)
+        {
+            return new RunEnded(clock.Now, new RunOutcome.Stopped());
+        }
+
+        // A clock that nobody can stop went on during the search.
+        TimeSpan now = clock.Now;
+        switch (result)
+        {
+            case PlanningResult.Found found:
+                Plan plan = new(
+                    1, "First plan", now, [.. found.Best.Steps.Select(step => step.Later(now))]);
+                if (found.Problem is string problem)
+                {
+                    events.Publish(new PlanRefused(now, problem));
+                }
+
+                events.Publish(
+                    new PlanMade(now, plan, found.Best.Quality, found.SimpleRule.Quality));
                 events.Publish(new RunStarted(now));
-                Executor executor = new(
-                    devices, clock, numbers, run.Fleet?.Vehicles.Count ?? 0, events);
+                Executor executor = new(devices, clock, numbers, events);
                 Task<RunEnded> execution = executor.ExecuteAsync(plan, stop, abort);
                 hold.Dispose();
                 return await execution;

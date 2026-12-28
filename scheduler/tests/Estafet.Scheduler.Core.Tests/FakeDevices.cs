@@ -9,6 +9,7 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine,
 {
     /// <summary>Nobody waits when this is complete.</summary>
     private TaskCompletionSource? _permit;
+    private int _ordersWithoutWait;
 
     public string Name => name;
 
@@ -27,8 +28,12 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine,
     public TimeSpan ClockStart { get; set; }
 
     /// <summary>From now on, each order waits for <see cref="Permit"/>.</summary>
-    public void HoldOrders() =>
+    /// <param name="after">This number of orders does not wait.</param>
+    public void HoldOrders(int after = 0)
+    {
+        _ordersWithoutWait = after;
         _permit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
 
     public void Permit() => _permit?.SetResult();
 
@@ -131,7 +136,7 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine,
     {
         TimeSpan start = clock.Now;
         onReport(running);
-        if (_permit is not null)
+        if (_permit is not null && Orders.Count > _ordersWithoutWait)
         {
             await _permit.Task.WaitAsync(cancellationToken);
         }

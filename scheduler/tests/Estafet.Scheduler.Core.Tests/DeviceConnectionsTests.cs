@@ -100,13 +100,12 @@ public sealed class DeviceConnectionsTests
         };
         await using DeviceSet devices = await ConnectAsync(run, washers);
         Plan plan = new(1, "First plan", TimeSpan.Zero, Assert.IsType<PlanningResult.Found>(
-            SequencePlanner.MakePlan(run, TimeSpan.Zero)).Steps);
+            new Planner(new NoOptimizer()).MakePlan(run)).Best.Steps);
 
         RunEnded end = await new Executor(
                 devices,
                 new WatchedClock(_clock),
                 Example.OrderNumbers(),
-                vehicles: 0,
                 new RunEventPublisher([]))
             .ExecuteAsync(plan, Cancellation, Cancellation);
 

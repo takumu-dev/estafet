@@ -98,7 +98,9 @@ public sealed class SqliteRunHistoryTests : IDisposable
     {
         using (SqliteRunHistory history = new(_folder, Example.Run(), "simulated"))
         {
-            history.Observe(new PlanMade(Seconds(0), new Plan(1, "start", Seconds(0), steps)));
+            PlanQuality quality = new(0, 0, Seconds(0));
+            history.Observe(new PlanMade(
+                Seconds(0), new Plan(1, "start", Seconds(0), steps), quality, quality));
             foreach (RunEvent runEvent in events)
             {
                 history.Observe(runEvent);

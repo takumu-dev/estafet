@@ -17,6 +17,7 @@ internal sealed record RunFile(
     IReadOnlyList<StorageRobot> StorageRobots,
     IReadOnlyList<Place> Places,
     IReadOnlyList<ProcessProgram> Programs,
+    IReadOnlyList<TimeLimit> TimeLimits,
     IReadOnlyList<Part> Parts,
     Fleet? Fleet = null)
 {
@@ -104,6 +105,14 @@ internal enum PlaceType
 
 /// <summary>A process program of a machine type.</summary>
 internal sealed record ProcessProgram(string MachineType, int Number, TimeSpan Duration);
+
+/// <summary>The time from the end of a process to the start of the next process of the same part, when
+/// the first one is on a machine of one type and the second one on a machine of the other type.</summary>
+/// <param name="After">The type of the first machine.</param>
+/// <param name="Before">The type of the second machine.</param>
+/// <param name="Planned">The planner keeps this time when it is possible.</param>
+/// <param name="Maximum">After this time, the part is rejected.</param>
+internal sealed record TimeLimit(string After, string Before, TimeSpan Planned, TimeSpan Maximum);
 
 /// <summary>A part, and its way through the factory.</summary>
 internal sealed record Part(

@@ -279,6 +279,7 @@ def combine(label: RunLabel, factory: Factory, scenario: Scenario) -> RunFile | 
             for machine_type, times in scenario.programs.items()
             for number, duration in times.items()
         ),
+        time_limits=scenario.time_limits,
         parts=tuple(parts),
         obstacles=tuple(Obstacle(item.name, item.corners) for item in objects),
         fleet=fleet,

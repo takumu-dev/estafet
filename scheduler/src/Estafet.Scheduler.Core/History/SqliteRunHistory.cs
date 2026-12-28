@@ -31,7 +31,14 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
         CREATE TABLE plan (
           number INTEGER PRIMARY KEY,
           reason TEXT NOT NULL,
-          made_at REAL NOT NULL
+          made_at REAL NOT NULL,
+          total_seconds REAL NOT NULL,
+          late_processes INTEGER NOT NULL,
+          rejected_parts INTEGER NOT NULL,
+          -- What the simple rule would do, first come and first served. It is only for the comparison.
+          rule_total_seconds REAL NOT NULL,
+          rule_late_processes INTEGER NOT NULL,
+          rule_rejected_parts INTEGER NOT NULL
         ) STRICT;
         CREATE TABLE planned_step (
           plan INTEGER NOT NULL REFERENCES plan (number),
@@ -145,8 +152,8 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
     {
         switch (runEvent)
         {
-            case PlanMade(_, Plan plan):
-                SavePlan(plan);
+            case PlanMade(_, Plan plan, PlanQuality quality, PlanQuality rule):
+                SavePlan(plan, quality, rule);
                 break;
             case RunStarted(TimeSpan time):
                 Write("UPDATE run SET state = 'running', started_at = $time", ("$time", time));
@@ -227,15 +234,28 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
     private static string Name(PartResult result) =>
         result is PartResult.Accepted ? "accepted" : "rejected";
 
-    private void SavePlan(Plan plan)
+    private void SavePlan(Plan plan, PlanQuality quality, PlanQuality rule)
     {
         _plan = plan.Number;
         using SqliteTransaction transaction = _connection.BeginTransaction();
         Write(
-            "INSERT INTO plan (number, reason, made_at) VALUES ($number, $reason, $time)",
+            """
+            INSERT INTO plan
+              (number, reason, made_at, total_seconds, late_processes, rejected_parts,
+              rule_total_seconds, rule_late_processes, rule_rejected_parts)
+            VALUES
+              ($number, $reason, $time, $total, $late, $rejected, $rule_total, $rule_late,
+              $rule_rejected)
+            """,
             ("$number", plan.Number),
             ("$reason", plan.Reason),
-            ("$time", plan.MadeAt));
+            ("$time", plan.MadeAt),
+            ("$total", quality.TotalTime),
+            ("$late", quality.Late),
+            ("$rejected", quality.Rejected),
+            ("$rule_total", rule.TotalTime),
+            ("$rule_late", rule.Late),
+            ("$rule_rejected", rule.Rejected));
         foreach (PlannedStep step in plan.Steps)
         {
             var carry = step as CarryStep;

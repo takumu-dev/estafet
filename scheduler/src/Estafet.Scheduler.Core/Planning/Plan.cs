@@ -1,12 +1,17 @@
 namespace Estafet.Scheduler.Planning;
 
-/// <summary>The start time and the device for each step. The steps are in the sequence of their start.</summary>
+/// <summary>The start time and the device for each step. The steps are in the sequence of their start.
+/// </summary>
 internal sealed record Plan(
     int Number, string Reason, TimeSpan MadeAt, IReadOnlyList<PlannedStep> Steps);
 
 /// <summary>One movement of a part, one process on a machine, or one task of a transport.</summary>
 internal abstract record PlannedStep(
-    int Number, string Part, string Device, TimeSpan Start, TimeSpan End);
+    int Number, string Part, string Device, TimeSpan Start, TimeSpan End)
+{
+    /// <summary>Returns the same step at a later time.</summary>
+    public PlannedStep Later(TimeSpan time) => this with { Start = Start + time, End = End + time };
+}
 
 /// <summary>A device takes a part out of one place and puts it into a different one.</summary>
 internal abstract record CarryStep(
@@ -44,11 +49,35 @@ internal enum StorageTask
 }
 
 /// <summary>A machine does a program on a part.</summary>
+/// <param name="Number">The number of the step in the plan.</param>
+/// <param name="Part">The name of the part.</param>
+/// <param name="Device">The name of the machine.</param>
+/// <param name="Start">The planned start.</param>
+/// <param name="End">The planned end.</param>
+/// <param name="Program">The number of the program.</param>
+/// <param name="StartsOnTime">The step does not start before its planned time, because a time limit
+/// starts at its end. All other steps can start earlier.</param>
 internal sealed record ProcessStep(
-    int Number, string Part, string Device, TimeSpan Start, TimeSpan End, int Program)
+    int Number,
+    string Part,
+    string Device,
+    TimeSpan Start,
+    TimeSpan End,
+    int Program,
+    bool StartsOnTime = false)
     : PlannedStep(Number, Part, Device, Start, End);
 
 /// <summary>The fleet manager does one task of a transport between two areas.</summary>
+/// <param name="Number">The number of the step in the plan.</param>
+/// <param name="Part">The name of the part.</param>
+/// <param name="Device">The name of the fleet manager.</param>
+/// <param name="Start">The planned start.</param>
+/// <param name="End">The planned end.</param>
+/// <param name="Task">The task.</param>
+/// <param name="StartArea">The area where the part is.</param>
+/// <param name="EndArea">The area where the part must go.</param>
+/// <param name="Vehicle">The vehicle that the plan has for the transport. The fleet manager makes the
+/// final selection, so a different vehicle can come.</param>
 internal sealed record TransportStep(
     int Number,
     string Part,
@@ -57,7 +86,8 @@ internal sealed record TransportStep(
     TimeSpan End,
     TransportTask Task,
     string StartArea,
-    string EndArea)
+    string EndArea,
+    string Vehicle)
     : PlannedStep(Number, Part, Device, Start, End);
 
 /// <summary>The tasks of a transport, in their sequence. An arm loads the part after the first one,

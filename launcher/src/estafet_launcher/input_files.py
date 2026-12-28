@@ -9,7 +9,7 @@ from typing import Any, Literal, cast, override
 
 import msgspec
 import yaml
-from estafet_common.run_file import EndPlaceType, Material, Shape, VehicleTrip
+from estafet_common.run_file import EndPlaceType, Material, Shape, TimeLimit, VehicleTrip
 from jsonschema import Draft202012Validator
 
 
@@ -206,6 +206,7 @@ class Scenario:
     types: dict[str, TypeEntry]
     parts: dict[str, int]
     programs: dict[str, dict[str, float]] = field(default_factory=dict)
+    time_limits: tuple[TimeLimit, ...] = ()
     problems: tuple[ProblemEntry, ...] = ()
 
 

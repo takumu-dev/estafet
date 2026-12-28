@@ -1,0 +1,20 @@
+# The parts for four toy robots: plates for the feet, blocks for the bodies and tubes for the heads. A
+# part must get into the wash soon after the CNC, before its surface becomes bad.
+version: 1
+name: full-run
+factory: standard
+programs:
+  cnc: { 1: 120, 2: 240, 3: 180 }
+  wash: { 1: 360, 2: 120, 3: 60, 4: 180 }
+  inspection: { 1: 120, 2: 180, 3: 240 }
+time_limits:
+  - { after: cnc, before: wash, planned: 480, maximum: 600 }
+routes:
+  A: { start: bay, steps: [cnc/1, wash/1, inspection/1], end: bay }
+  B: { start: storage, steps: [cnc/2, wash/2, cnc/3, wash/3, inspection/2], end: storage }
+  C: { start: bay, steps: [inspection/3, wash/4, inspection/2], end: storage }
+types:
+  A: { shape: plate, size: [0.12, 0.05, 0.025], material: aluminum, mass: 0.4 }
+  B: { shape: block, size: [0.05, 0.05, 0.08], material: steel, mass: 0.6 }
+  C: { shape: tube, size: [0.05, 0.05, 0.08], material: plastic, mass: 0.1 }
+parts: { A: 4, B: 4, C: 4 }

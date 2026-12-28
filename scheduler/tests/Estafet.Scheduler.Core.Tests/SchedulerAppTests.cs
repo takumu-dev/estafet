@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Estafet.Scheduler.Devices;
 using Estafet.Scheduler.Execution;
+using Estafet.Scheduler.Planning;
 using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Plugins.Testing;
 using Estafet.Scheduler.Runs;
@@ -30,6 +31,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     private readonly List<FakeDevice> _moreDevices = [];
     private RunFile _run = Example.Run();
     private DeviceSet _devices;
+    private IScheduleOptimizer? _optimizer;
     private WebApplication? _app;
 
     public SchedulerAppTests()
@@ -294,6 +296,36 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_stop_does_not_wait_for_the_planner()
+    {
+        using EndlessOptimizer optimizer = new();
+        _optimizer = optimizer;
+        _ = await StartAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        await optimizer.Started.WaitAsync(Cancellation);
+
+        await App.StopAsync(Cancellation);
+
+        optimizer.End.Set();
+        Assert.IsType<RunOutcome.Stopped>((await _recorder.WaitForAsync<RunEnded>()).Outcome);
+        Assert.Empty(_arm.Orders);
+    }
+
+    [Fact]
+    public async Task The_run_uses_the_start_plan_when_the_optimizer_has_an_error()
+    {
+        _optimizer = new WrongOptimizer();
+        _ = await StartAsync();
+        await StartRunAsync();
+        _clock.AdvanceTo(_end);
+
+        RunEnded end = await _recorder.WaitForAsync<RunEnded>();
+
+        Assert.IsType<RunOutcome.Done>(end.Outcome);
+        _ = await _recorder.WaitForAsync<PlanRefused>();
+    }
+
+    [Fact]
     public async Task The_saved_run_has_the_plan_the_orders_and_all_that_is_necessary_to_repeat_it()
     {
         _ = await StartAsync();
@@ -309,8 +341,14 @@ public sealed class SchedulerAppTests : IAsyncDisposable
                   name, version, seed, clock, factory_file, scenario_file, state)
                 FROM run
                 """));
-        Assert.Equal(["1|First plan|1.0"], ReadRows(
-            "SELECT concat_ws('|', number, reason, made_at) FROM plan"));
+        // For one part, the simple rule has the same plan.
+        Assert.Equal(["1|First plan|1.0|54.0|0|0|54.0|0|0"], ReadRows(
+            """
+            SELECT concat_ws('|',
+              number, reason, made_at, total_seconds, late_processes, rejected_parts,
+              rule_total_seconds, rule_late_processes, rule_rejected_parts)
+            FROM plan
+            """));
         Assert.Equal(
             [
                 "1|1|B1|arm-2|waiting-1|inspection-1|1.0|18.0",
@@ -352,7 +390,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         Assert.IsType<RunOutcome.Done>(end.Outcome);
         Assert.Equal(
             [
-                "1|move|rack-1|cnc-1", "2|process|1", "3|bring_vehicle|machining|inspection",
+                "1|bring_vehicle|machining|inspection", "2|move|rack-1|cnc-1", "3|process|1",
                 "4|move|cnc-1", "5|drive|machining|inspection", "6|move|inspection-1",
                 "7|release_vehicle|machining|inspection", "8|process|1",
                 "9|move|inspection-1|waiting-1",
@@ -364,7 +402,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
                 FROM planned_step ORDER BY number
                 """));
         // All steps of the transport have the number of its first step.
-        Assert.Equal(["3|3", "3|5", "3|7"], ReadRows(
+        Assert.Equal(["1|1", "1|5", "1|7"], ReadRows(
             """
             SELECT concat_ws('|', device_order.number, device_order.step)
             FROM device_order JOIN planned_step
@@ -373,14 +411,14 @@ public sealed class SchedulerAppTests : IAsyncDisposable
             """));
         Assert.Equal(
             [
-                "3|running|vehicle-1|machining-dock-1|1", "3|done|vehicle-1|machining-dock-1|0",
+                "1|running|vehicle-1|machining-dock-1|1", "1|done|vehicle-1|machining-dock-1|0",
                 "5|running|vehicle-1|inspection-dock-1|1",
                 "5|done|vehicle-1|inspection-dock-1|0",
             ],
             ReadRows(
                 """
                 SELECT concat_ws('|', step, state, vehicle, place, expected_end IS NOT NULL)
-                FROM order_report WHERE step IN (3, 5) ORDER BY id
+                FROM order_report WHERE step IN (1, 5) ORDER BY id
                 """));
     }
 
@@ -492,6 +530,11 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         });
         SchedulerApp.AddModules(
             builder, _run, _clock, _realTime, _devices, Example.OrderNumbers());
+        if (_optimizer is not null)
+        {
+            _ = builder.Services.AddSingleton(_optimizer);
+        }
+
         // The recorder is the last one, so all modules know an event when a test sees it.
         _ = builder.Services.AddSingleton<IRunObserver>(_recorder);
         _app = SchedulerApp.Build(builder);

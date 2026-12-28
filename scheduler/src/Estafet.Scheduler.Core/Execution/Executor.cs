@@ -7,18 +7,17 @@ namespace Estafet.Scheduler.Execution;
 
 /// <summary>
 /// Sends the orders of a plan to the devices. A step starts when all steps before it are done, also
-/// when this is earlier than its planned time.
+/// when this is earlier than its planned time. Only a step that starts a time limit waits for its
+/// planned time, because the part would wait too long after it.
 /// </summary>
 /// <param name="devices">The devices of the run.</param>
 /// <param name="clock">The clock of the run.</param>
 /// <param name="numbers">Gives the numbers of the orders.</param>
-/// <param name="vehicles">How many vehicles the fleet manager has.</param>
 /// <param name="events">Gets the events of the run.</param>
 internal sealed class Executor(
     DeviceSet devices,
     IRunningClock clock,
     OrderNumbers numbers,
-    int vehicles,
     RunEventPublisher events)
 {
     private readonly ActiveTransports _transports = new();
@@ -33,7 +32,7 @@ internal sealed class Executor(
         Dictionary<PlannedStep, PlannedStep[]> before = [];
         foreach (PlannedStep step in plan.Steps)
         {
-            before[step] = [.. StepSequence.StepsBefore(step, [.. before.Keys], vehicles)];
+            before[step] = [.. StepSequence.StepsBefore(step, [.. before.Keys])];
         }
 
         List<PlannedStep> waiting = [.. plan.Steps];
@@ -41,17 +40,30 @@ internal sealed class Executor(
         List<Task<StepResult>> active = [];
         // The first failure of the run. After it, no step starts.
         RunOutcome.Failed? failure = null;
+        // Ends the waits for a planned time, so that these steps do not start.
+        using var noMoreSteps = CancellationTokenSource.CreateLinkedTokenSource(stop, abort);
 
         StartReadySteps();
         TimeSpan end = clock.Now;
         while (active.Count > 0)
         {
+            if (failure is not null)
+            {
+                await noMoreSteps.CancelAsync();
+            }
+
             Task<StepResult> next = await Task.WhenAny(active);
             _ = active.Remove(next);
             StepResult result = await next;
             using IClockHold hold = result.Hold;
-            failure ??= FailureOf(result.Step, result.Report);
-            _transports.End(result.Step, result.Report);
+            if (result.Report is not OrderReport report)
+            {
+                waiting.Add(result.Step);
+                continue;
+            }
+
+            failure ??= FailureOf(result.Step, report);
+            _transports.End(result.Step, report);
             _ = done.Add(result.Step);
             StartReadySteps();
             end = clock.Now;
@@ -77,7 +89,7 @@ internal sealed class Executor(
                     case Checked<int>.Valid(int number):
                         _transports.Start(step, number);
                         _ = waiting.Remove(step);
-                        active.Add(ExecuteStepAsync(number, step, abort));
+                        active.Add(ExecuteStepAsync(number, step, noMoreSteps.Token, abort));
                         break;
                     case Checked<int>.NotValid(string reason):
                         failure = new RunOutcome.Failed(null, reason);
@@ -95,11 +107,21 @@ internal sealed class Executor(
             : numbers.Next();
 
     private async Task<StepResult> ExecuteStepAsync(
-        int number, PlannedStep step, CancellationToken abort)
+        int number, PlannedStep step, CancellationToken noMoreSteps, CancellationToken abort)
     {
         // The clock stands still until the device has the order, and again from the last report until
         // the next steps start.
         IClockHold hold = clock.Hold();
+        if (step is ProcessStep { StartsOnTime: true })
+        {
+            await ((Task)hold.WaitUntilAsync(step.Start, noMoreSteps))
+                .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (noMoreSteps.IsCancellationRequested)
+            {
+                return new StepResult(step, null, hold);
+            }
+        }
+
         events.Publish(new StepStarted(clock.Now, number, step));
 
         void OnReport(OrderReport report)
@@ -208,6 +230,7 @@ internal sealed class Executor(
             ? report
             : report with { AcceptedAt = null, EndedAt = null, ExpectedEnd = null };
 
-    /// <summary>The end of a step. The hold ends when the next steps are active.</summary>
-    private sealed record StepResult(PlannedStep Step, OrderReport Report, IClockHold Hold);
+    /// <summary>The end of a step. The hold ends when the next steps are active. There is no report when
+    /// the step did not start.</summary>
+    private sealed record StepResult(PlannedStep Step, OrderReport? Report, IClockHold Hold);
 }
