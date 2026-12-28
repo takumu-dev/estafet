@@ -3,9 +3,9 @@
 #include <expected>
 #include <string>
 
-namespace estafet::arm {
+namespace estafet {
 
-/// Why the arm could not do something. People read the reason on the web page.
+/// Why a device could not do something. People read the reason on the web page.
 struct Failure {
     std::string reason;
 
@@ -14,4 +14,4 @@ struct Failure {
 
 template <typename T> using Result = std::expected<T, Failure>;
 
-} // namespace estafet::arm
+} // namespace estafet

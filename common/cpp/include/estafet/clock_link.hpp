@@ -1,8 +1,8 @@
 #pragma once
 
-#include "log.hpp"
-#include "orders.hpp"
-#include "run_clock.hpp"
+#include <estafet/log.hpp>
+#include <estafet/order_reports.hpp>
+#include <estafet/run_clock.hpp>
 
 #include <grpcpp/channel.h>
 
@@ -13,10 +13,10 @@
 #include <string>
 
 /// The connection to the clock of the run. See api/clock/clock.proto.
-namespace estafet::arm {
+namespace estafet {
 
 /// Opens a connection that tries again each second. The library waits up to 2 minutes after some
-/// failures, and the arm would then not know the time.
+/// failures, and the program would then not know the time.
 [[nodiscard]] std::shared_ptr<grpc::Channel> open_channel(const std::string& address);
 
 /// Moves the clock with the time of the run until the stop. Connects again when the connection
@@ -29,4 +29,4 @@ void follow_clock(const std::shared_ptr<grpc::Channel>& channel, const std::stri
                   const std::function<std::optional<OrderReports>()>& take_new_reports, Log& log,
                   const std::stop_token& stop);
 
-} // namespace estafet::arm
+} // namespace estafet

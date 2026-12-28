@@ -1,8 +1,8 @@
 #include "action_server.hpp"
 
-#include "failure.hpp"
 #include "mover.hpp"
 #include "orders.hpp"
+#include <estafet/failure.hpp>
 
 #include <estafet_arm_interfaces/action/move_part.hpp>
 #include <rclcpp/node.hpp>

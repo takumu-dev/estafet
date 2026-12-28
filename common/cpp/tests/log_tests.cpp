@@ -1,4 +1,4 @@
-#include "log.hpp"
+#include <estafet/log.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
@@ -6,7 +6,7 @@
 
 #include <sstream>
 
-namespace estafet::arm {
+namespace estafet {
 namespace {
 
 TEST_CASE("each log line is one JSON object with the program, the run, the part and the order") {
@@ -39,4 +39,4 @@ TEST_CASE("a warning has no part and no order") {
 }
 
 } // namespace
-} // namespace estafet::arm
+} // namespace estafet

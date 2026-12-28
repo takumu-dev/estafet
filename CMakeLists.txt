@@ -18,4 +18,9 @@ if(BUILD_TESTING)
 endif()
 
 add_subdirectory(common/cpp)
-add_subdirectory(arm-ros2)
+# The build of an image has only the folder of its own program.
+foreach(program IN ITEMS arm-ros2 wash-modbus)
+  if(EXISTS "${PROJECT_SOURCE_DIR}/${program}")
+    add_subdirectory(${program})
+  endif()
+endforeach()

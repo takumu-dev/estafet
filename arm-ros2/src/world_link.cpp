@@ -1,8 +1,8 @@
 #include "world_link.hpp"
 
-#include "failure.hpp"
 #include "kinematics.hpp"
 #include "mover.hpp"
+#include <estafet/failure.hpp>
 #include <estafet/world.grpc.pb.h>
 #include <estafet/world.pb.h>
 
@@ -23,25 +23,6 @@ namespace {
 
 constexpr double slowest_world = 1.0 / 3.0;
 
-/// Asks one question. A stop or the time limit ends the wait for the answer.
-template <typename Response, typename Stub, typename Request>
-[[nodiscard]] Result<Response>
-ask(Stub& stub, grpc::Status (Stub::*method)(grpc::ClientContext*, const Request&, Response*),
-    const Request& request, std::chrono::duration<double> limit, const std::stop_token& stop) {
-    grpc::ClientContext context;
-    context.set_deadline(std::chrono::system_clock::now() +
-                         std::chrono::duration_cast<std::chrono::system_clock::duration>(limit));
-    const std::stop_callback cancel{stop, [&context] { context.TryCancel(); }};
-    Response response;
-    const grpc::Status status = (stub.*method)(&context, request, &response);
-    if (!status.ok()) {
-        return std::unexpected{Failure{
-            std::format("The world program did not do a request: {}", status.error_message()),
-        }};
-    }
-    return response;
-}
-
 } // namespace
 
 GrpcWorldLink::GrpcWorldLink(const std::shared_ptr<grpc::Channel>& channel, std::string arm,
@@ -55,7 +36,7 @@ Result<Joints> GrpcWorldLink::move_joints(const Joints& target, double seconds,
     request.mutable_positions()->Add(target.begin(), target.end());
     request.set_duration(seconds);
     const std::chrono::duration<double> limit{(seconds / slowest_world) + limit_.count()};
-    return ask(*stub_, &world::v1::ArmHardware::Stub::MoveJoints, request, limit, stop)
+    return ask_world(*stub_, &world::v1::ArmHardware::Stub::MoveJoints, request, limit, stop)
         .and_then([](const world::v1::MoveJointsResponse& response) -> Result<Joints> {
             Joints joints{};
             if (std::cmp_not_equal(response.positions_size(), joints.size())) {
@@ -70,14 +51,14 @@ Result<void> GrpcWorldLink::set_finger_force(double force, const std::stop_token
     world::v1::SetFingerForceRequest request;
     request.set_arm(arm_);
     request.set_force(force);
-    return ask(*stub_, &world::v1::ArmHardware::Stub::SetFingerForce, request, limit_, stop)
+    return ask_world(*stub_, &world::v1::ArmHardware::Stub::SetFingerForce, request, limit_, stop)
         .transform([](const world::v1::SetFingerForceResponse&) {});
 }
 
 Result<PartPose> GrpcWorldLink::part(const std::string& name, const std::stop_token& stop) {
     world::v1::GetPartRequest request;
     request.set_part(name);
-    return ask(*stub_, &world::v1::ArmHardware::Stub::GetPart, request, limit_, stop)
+    return ask_world(*stub_, &world::v1::ArmHardware::Stub::GetPart, request, limit_, stop)
         .transform([](const world::v1::GetPartResponse& pose) {
             return PartPose{
                 .x = pose.x(),
@@ -97,7 +78,7 @@ GrpcPlacesLink::GrpcPlacesLink(const std::shared_ptr<grpc::Channel>& channel,
 Result<std::string> GrpcPlacesLink::part_in(const std::string& place, const std::stop_token& stop) {
     world::v1::GetPlaceRequest request;
     request.set_place(place);
-    return ask(*places_, &world::v1::WorldLink::Stub::GetPlace, request, limit_, stop)
+    return ask_world(*places_, &world::v1::WorldLink::Stub::GetPlace, request, limit_, stop)
         .transform([](const world::v1::GetPlaceResponse& response) { return response.part(); });
 }
 
@@ -106,7 +87,7 @@ Result<void> GrpcPlacesLink::put_part(const std::string& part, const std::string
     world::v1::PutPartRequest request;
     request.set_part(part);
     request.set_place(place);
-    return ask(*moves_, &world::v1::CalculatedMoves::Stub::PutPart, request, limit_, stop)
+    return ask_world(*moves_, &world::v1::CalculatedMoves::Stub::PutPart, request, limit_, stop)
         .transform([](const world::v1::PutPartResponse&) {});
 }
 

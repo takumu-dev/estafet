@@ -1,7 +1,8 @@
 #include "run_file.hpp"
 
-#include "failure.hpp"
 #include "mover.hpp"
+#include <estafet/failure.hpp>
+#include <estafet/text_file.hpp>
 
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
@@ -9,8 +10,6 @@
 #include <expected>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -49,13 +48,8 @@ Result<ArmRun> parse_run_file(std::string_view text, const std::string& arm) {
 }
 
 Result<ArmRun> read_run_file(const std::filesystem::path& path, const std::string& arm) {
-    std::ifstream file{path};
-    if (!file) {
-        return std::unexpected{
-            Failure{std::format("The program cannot read the file {}.", path.string())}};
-    }
-    const std::string text{std::istreambuf_iterator<char>{file}, {}};
-    return parse_run_file(text, arm);
+    return read_text_file(path).and_then(
+        [&arm](const std::string& text) { return parse_run_file(text, arm); });
 }
 
 } // namespace estafet::arm

@@ -1,20 +1,19 @@
 #include "action_server.hpp"
-#include "clock_link.hpp"
-#include "failure.hpp"
-#include "log.hpp"
 #include "mover.hpp"
-#include "options.hpp"
 #include "orders.hpp"
 #include "planned_mover.hpp"
-#include "run_clock.hpp"
 #include "run_file.hpp"
 #include "world_link.hpp"
+#include <estafet/clock_link.hpp>
+#include <estafet/failure.hpp>
+#include <estafet/log.hpp>
+#include <estafet/options.hpp>
+#include <estafet/program.hpp>
+#include <estafet/run_clock.hpp>
 
 #include <rclcpp/executors/single_threaded_executor.hpp>
 #include <rclcpp/node.hpp>
 #include <rclcpp/utilities.hpp>
-#include <signal.h> // NOLINT(modernize-deprecated-headers): <csignal> has no names of POSIX.
-#include <unistd.h>
 
 #include <array>
 #include <chrono>
@@ -36,45 +35,9 @@
 namespace estafet::arm {
 namespace {
 
-// The Compose file tells Docker to look for this file. It is in a private folder of the container.
-constexpr const char* ready_file = "/tmp/ready";
 // How long the active order can continue after the stop, in real time. A movement needs less time,
 // so the arm does not stop with a part in the air.
 constexpr std::chrono::seconds order_limit{30};
-
-/// Waits for a signal of the user or of Docker, and then requests the stop. Make it before all
-/// other threads: they take over its mask, so that only this object receives the signals.
-class StopSignal {
-  public:
-    StopSignal() {
-        sigemptyset(&signals_);
-        sigaddset(&signals_, SIGINT);
-        sigaddset(&signals_, SIGTERM);
-        pthread_sigmask(SIG_BLOCK, &signals_, nullptr);
-        thread_ = std::jthread{[this] {
-            int signal = 0;
-            sigwait(&signals_, &signal);
-            source_.request_stop();
-        }};
-    }
-
-    StopSignal(const StopSignal&) = delete;
-    StopSignal(StopSignal&&) = delete;
-    StopSignal& operator=(const StopSignal&) = delete;
-    StopSignal& operator=(StopSignal&&) = delete;
-
-    ~StopSignal() {
-        // The thread still waits when the program ends without a signal.
-        kill(getpid(), SIGTERM);
-    }
-
-    [[nodiscard]] std::stop_token token() const { return source_.get_token(); }
-
-  private:
-    sigset_t signals_{};
-    std::stop_source source_;
-    std::jthread thread_;
-};
 
 /// Starts ROS 2 without its own handling of signals and without its log files.
 class RosContext {
@@ -93,7 +56,8 @@ class RosContext {
     ~RosContext() { rclcpp::shutdown(); }
 };
 
-void serve(const ArmRun& run, const Options& options, Log& log) {
+/// Without `planned_moves`, the arm moves the joints of the 3D world.
+void serve(const ArmRun& run, const Options& options, bool planned_moves, Log& log) {
     const StopSignal stop;
     RunClock clock;
     const auto link_channel = open_channel(options.link_address);
@@ -104,8 +68,8 @@ void serve(const ArmRun& run, const Options& options, Log& log) {
     Orders orders{clock,
                   [&](const MoveOrder& order, const Orders::Progress& progress, ClockHold& hold,
                       const std::stop_token& order_stop) {
-                      return options.planned_moves ? planned_mover.move(order, hold, order_stop)
-                                                   : mover.move(order, progress, hold, order_stop);
+                      return planned_moves ? planned_mover.move(order, hold, order_stop)
+                                           : mover.move(order, progress, hold, order_stop);
                   },
                   [&log](const MoveOrder& order, const std::string& text) {
                       log.info(text, LogOrder{.part = order.part, .number = order.number});
@@ -145,7 +109,8 @@ void serve(const ArmRun& run, const Options& options, Log& log) {
 
 int run_program(std::span<char*> arguments) {
     const std::vector<std::string> words{arguments.begin() + 1, arguments.end()};
-    const Result<Options> options = parse_options(words);
+    bool planned_moves = false;
+    const Result<Options> options = parse_options(words, {{"--planned-moves", &planned_moves}});
     if (!options) {
         std::cerr << options.error().reason << '\n';
         return EXIT_FAILURE;
@@ -157,7 +122,7 @@ int run_program(std::span<char*> arguments) {
         return EXIT_FAILURE;
     }
     try {
-        serve(*run, *options, log);
+        serve(*run, *options, planned_moves, log);
     } catch (const std::exception& error) {
         // The libraries of ROS 2 throw exceptions.
         log.error(error.what());

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "clock_link.hpp"
+#include <estafet/clock_link.hpp>
 
 #include <grpcpp/security/server_credentials.h>
 #include <grpcpp/server.h>
@@ -11,7 +11,7 @@
 #include <initializer_list>
 #include <memory>
 
-namespace estafet::arm::testing {
+namespace estafet::testing {
 
 /// A gRPC server on this computer, and a connection to it.
 class Server {
@@ -41,4 +41,4 @@ class Server {
     std::unique_ptr<grpc::Server> server_;
 };
 
-} // namespace estafet::arm::testing
+} // namespace estafet::testing

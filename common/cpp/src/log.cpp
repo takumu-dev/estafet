@@ -1,4 +1,4 @@
-#include "log.hpp"
+#include <estafet/log.hpp>
 
 #include <nlohmann/json.hpp>
 #include <nlohmann/json_fwd.hpp>
@@ -12,7 +12,7 @@
 #include <string_view>
 #include <utility>
 
-namespace estafet::arm {
+namespace estafet {
 
 Log::Log(std::ostream& output, std::string program, std::string run)
     : output_{output}, program_{std::move(program)}, run_{std::move(run)} {}
@@ -48,4 +48,4 @@ void Log::write(std::string_view level, std::string_view message,
     output_ << text << std::flush;
 }
 
-} // namespace estafet::arm
+} // namespace estafet

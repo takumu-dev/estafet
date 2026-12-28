@@ -5,7 +5,7 @@
 #include <mutex>
 #include <stop_token>
 
-namespace estafet::arm {
+namespace estafet {
 
 class ClockHold;
 
@@ -78,4 +78,4 @@ class ClockHold {
     bool holds_{true};
 };
 
-} // namespace estafet::arm
+} // namespace estafet

@@ -1,7 +1,8 @@
 #pragma once
 
-#include "failure.hpp"
-#include "run_clock.hpp"
+#include <estafet/failure.hpp>
+#include <estafet/order_reports.hpp>
+#include <estafet/run_clock.hpp>
 
 #include <chrono>
 #include <condition_variable>
@@ -46,15 +47,6 @@ struct Follower {
     std::function<void(const MoveEnd& end)> on_end;
 };
 
-/// How many states of an order the scheduler gets: one when it runs, and one when it ended. The
-/// phases do not count, because one of them can be missing.
-struct OrderReports {
-    int number{};
-    int count{};
-
-    bool operator==(const OrderReports&) const = default;
-};
-
 /// Accepts one order at a time, and remembers all orders of the run.
 class Orders {
   public:
@@ -81,7 +73,8 @@ class Orders {
     void follow(int number, Follower follower);
 
     /// Returns the number of reports of the last order, or nothing without a change. The arm does
-    /// one order at a time, so an earlier order has no new reports.
+    /// one order at a time, so an earlier order has no new reports. An order has one report when it
+    /// runs, and one when it ended. The phases do not count, because one of them can be missing.
     [[nodiscard]] std::optional<OrderReports> take_new_reports();
 
     /// Accepts no more orders, and waits for the active one, so that no order stays open. After

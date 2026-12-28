@@ -1,4 +1,4 @@
-#include "run_clock.hpp"
+#include <estafet/run_clock.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -8,7 +8,7 @@
 #include <thread>
 #include <utility>
 
-namespace estafet::arm {
+namespace estafet {
 namespace {
 
 TEST_CASE("the clock never goes back") {
@@ -89,4 +89,4 @@ TEST_CASE("a hold that moves to a different owner stays one hold") {
 }
 
 } // namespace
-} // namespace estafet::arm
+} // namespace estafet

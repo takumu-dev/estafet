@@ -1,11 +1,11 @@
-#include "clock_link.hpp"
+#include <estafet/clock_link.hpp>
 
-#include "log.hpp"
-#include "orders.hpp"
-#include "run_clock.hpp"
-#include "server.hpp"
 #include <estafet/clock.grpc.pb.h>
 #include <estafet/clock.pb.h>
+#include <estafet/log.hpp>
+#include <estafet/order_reports.hpp>
+#include <estafet/run_clock.hpp>
+#include <estafet/testing/server.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 #include <grpcpp/server_context.h>
@@ -24,7 +24,7 @@
 #include <vector>
 
 // The arm program uses api/clock/clock.proto correctly.
-namespace estafet::arm {
+namespace estafet {
 namespace {
 
 /// The clock of a world program with fixed times. It writes down each message.
@@ -151,4 +151,4 @@ TEST_CASE("a program confirms its work again after a lost connection") {
 }
 
 } // namespace
-} // namespace estafet::arm
+} // namespace estafet

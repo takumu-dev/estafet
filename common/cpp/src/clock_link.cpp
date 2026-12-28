@@ -1,10 +1,10 @@
-#include "clock_link.hpp"
+#include <estafet/clock_link.hpp>
 
-#include "log.hpp"
-#include "orders.hpp"
-#include "run_clock.hpp"
 #include <estafet/clock.grpc.pb.h>
 #include <estafet/clock.pb.h>
+#include <estafet/log.hpp>
+#include <estafet/order_reports.hpp>
+#include <estafet/run_clock.hpp>
 
 #include <grpc/grpc.h>
 #include <grpcpp/client_context.h>
@@ -23,7 +23,7 @@
 #include <stop_token>
 #include <string>
 
-namespace estafet::arm {
+namespace estafet {
 namespace {
 
 // The time between two tries to connect, in real time.
@@ -93,4 +93,4 @@ void follow_clock(const std::shared_ptr<grpc::Channel>& channel, const std::stri
     }
 }
 
-} // namespace estafet::arm
+} // namespace estafet

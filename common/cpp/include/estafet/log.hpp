@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace estafet::arm {
+namespace estafet {
 
 /// The part and the number of an order. They let people find all lines about one part or one order.
 struct LogOrder {
@@ -33,4 +33,4 @@ class Log {
     std::mutex mutex_;
 };
 
-} // namespace estafet::arm
+} // namespace estafet

@@ -1,11 +1,11 @@
-#include "run_clock.hpp"
+#include <estafet/run_clock.hpp>
 
 #include <algorithm>
 #include <mutex>
 #include <stop_token>
 #include <utility>
 
-namespace estafet::arm {
+namespace estafet {
 
 double RunClock::now() const {
     const std::scoped_lock lock{mutex_};
@@ -92,4 +92,4 @@ bool ClockHold::sleep(double seconds, const std::stop_token& stop) {
     return clock_->wait(clock_->now() + seconds, true, stop);
 }
 
-} // namespace estafet::arm
+} // namespace estafet

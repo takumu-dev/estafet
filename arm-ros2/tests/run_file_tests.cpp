@@ -1,7 +1,7 @@
 #include "run_file.hpp"
 
-#include "failure.hpp"
 #include "mover.hpp"
+#include <estafet/failure.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -24,11 +24,6 @@ TEST_CASE("the arm gets its data and the places of its area from the run file") 
 TEST_CASE("an arm that is not in the run file is a failure") {
     CHECK(read_run_file(ESTAFET_API_DIR "/run-file/example.json", "arm-9").error() ==
           Failure{"The run has no arm arm-9."});
-}
-
-TEST_CASE("a file that is not there is a failure") {
-    CHECK(read_run_file("no-file.json", "arm-1").error() ==
-          Failure{"The program cannot read the file no-file.json."});
 }
 
 TEST_CASE("a run file with missing or wrong data is a failure") {

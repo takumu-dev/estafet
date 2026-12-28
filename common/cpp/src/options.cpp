@@ -1,6 +1,6 @@
-#include "options.hpp"
+#include <estafet/options.hpp>
 
-#include "failure.hpp"
+#include <estafet/failure.hpp>
 
 #include <expected>
 #include <format>
@@ -9,9 +9,9 @@
 #include <string>
 #include <string_view>
 
-namespace estafet::arm {
+namespace estafet {
 
-Result<Options> parse_options(std::span<const std::string> words) {
+Result<Options> parse_options(std::span<const std::string> words, const Switches& switches) {
     Options options;
     const std::map<std::string_view, std::string*> texts{
         {"--run-file", &options.run_file},
@@ -19,8 +19,8 @@ Result<Options> parse_options(std::span<const std::string> words) {
         {"--link-address", &options.link_address},
     };
     for (auto word = words.begin(); word != words.end(); ++word) {
-        if (*word == "--planned-moves") {
-            options.planned_moves = true;
+        if (const auto is_on = switches.find(*word); is_on != switches.end()) {
+            *is_on->second = true;
         } else if (const auto text = texts.find(*word); text != texts.end()) {
             if (++word == words.end()) {
                 return std::unexpected{
@@ -34,9 +34,9 @@ Result<Options> parse_options(std::span<const std::string> words) {
         }
     }
     if (options.name.empty()) {
-        return std::unexpected{Failure{"The name of the arm is missing."}};
+        return std::unexpected{Failure{"The name of the device is missing."}};
     }
     return options;
 }
 
-} // namespace estafet::arm
+} // namespace estafet
