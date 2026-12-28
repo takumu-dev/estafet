@@ -463,50 +463,54 @@ function randomNumbers(seed: number): () => number {
 
 // The test has its own limit for the steps. With other checks at the same time, it needs more than the
 // standard 5 seconds.
-test("random transports all end, and the vehicles never touch each other", { timeout: 30_000 }, () => {
-  const smallest = Math.hypot(vehicleSize.length, vehicleSize.width);
-  for (let seed = 1; seed <= 40; seed += 1) {
-    const random = randomNumbers(seed * 7919);
-    makeFleet(plannedSpeed * (0.5 + random()));
-    vehicles.report("vehicle-1");
-    vehicles.report("vehicle-2");
-    const open = new Set<number>();
-    const count = 8;
-    let next = 1;
-    for (let step = 0; next <= count || open.size > 0; step += 1) {
-      if (step > 20_000) {
-        const states = [...open].map((order) => stateOf(order).state).join(", ");
-        throw new Error(`The transports of the seed ${seed.toString()} do not end: ${states}.`);
-      }
-      if (next <= count && random() < 0.02) {
-        const request = random() < 0.5 ? toInspection : toMachining;
-        fleet.start({ ...request, order: next, part: `P${next.toString()}` });
-        open.add(next);
-        next += 1;
-      }
-      for (const order of open) {
-        const transport = stateOf(order);
-        // The arm needs a random time.
-        if (transport.state === "at_start" && random() < 0.02) {
-          useTray(order, transport.part);
-          fleet.reportLoaded(order);
-        } else if (transport.state === "at_end" && random() < 0.02) {
-          useTray(order, undefined);
-          fleet.reportUnloaded(order);
-        } else if (transport.state === "completed") {
-          open.delete(order);
-        } else {
-          expect(transport.state).not.toBe("failed");
+test(
+  "random transports all end, and the vehicles never touch each other",
+  { timeout: 30_000 },
+  () => {
+    const smallest = Math.hypot(vehicleSize.length, vehicleSize.width);
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const random = randomNumbers(seed * 7919);
+      makeFleet(plannedSpeed * (0.5 + random()));
+      vehicles.report("vehicle-1");
+      vehicles.report("vehicle-2");
+      const open = new Set<number>();
+      const count = 8;
+      let next = 1;
+      for (let step = 0; next <= count || open.size > 0; step += 1) {
+        if (step > 20_000) {
+          const states = [...open].map((order) => stateOf(order).state).join(", ");
+          throw new Error(`The transports of the seed ${seed.toString()} do not end: ${states}.`);
+        }
+        if (next <= count && random() < 0.02) {
+          const request = random() < 0.5 ? toInspection : toMachining;
+          fleet.start({ ...request, order: next, part: `P${next.toString()}` });
+          open.add(next);
+          next += 1;
+        }
+        for (const order of open) {
+          const transport = stateOf(order);
+          // The arm needs a random time.
+          if (transport.state === "at_start" && random() < 0.02) {
+            useTray(order, transport.part);
+            fleet.reportLoaded(order);
+          } else if (transport.state === "at_end" && random() < 0.02) {
+            useTray(order, undefined);
+            fleet.reportUnloaded(order);
+          } else if (transport.state === "completed") {
+            open.delete(order);
+          } else {
+            expect(transport.state).not.toBe("failed");
+          }
+        }
+        vehicles.advance(0.1);
+        const [one, other] = [...vehicles.vehicles.values()];
+        if (one !== undefined && other !== undefined) {
+          expect(distance(one.position, other.position)).toBeGreaterThan(smallest);
         }
       }
-      vehicles.advance(0.1);
-      const [one, other] = [...vehicles.vehicles.values()];
-      if (one !== undefined && other !== undefined) {
-        expect(distance(one.position, other.position)).toBeGreaterThan(smallest);
-      }
     }
-  }
-});
+  },
+);
 
 test("no trip starts before each vehicle sent its state", () => {
   makeFleet();
