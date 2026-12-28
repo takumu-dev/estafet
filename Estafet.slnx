@@ -17,7 +17,9 @@
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Inspection/Estafet.Scheduler.Plugins.Inspection.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.StorageSoap/Estafet.Scheduler.Plugins.StorageSoap.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins.WashModbus/Estafet.Scheduler.Plugins.WashModbus.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.RestConnections/Estafet.Scheduler.RestConnections.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.TcpConnections/Estafet.Scheduler.TcpConnections.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Tests/Estafet.Scheduler.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Clocks.Simulated.Tests/Estafet.Scheduler.Clocks.Simulated.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Core.Tests/Estafet.Scheduler.Core.Tests.csproj" />
@@ -29,5 +31,6 @@
     <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Fleet.Tests/Estafet.Scheduler.Plugins.Fleet.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Inspection.Tests/Estafet.Scheduler.Plugins.Inspection.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.StorageSoap.Tests/Estafet.Scheduler.Plugins.StorageSoap.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.WashModbus.Tests/Estafet.Scheduler.Plugins.WashModbus.Tests.csproj" />
   </Folder>
 </Solution>

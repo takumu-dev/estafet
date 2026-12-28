@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Estafet.Scheduler.TcpConnections;
 
 namespace Estafet.Scheduler.Plugins.ArmText;
 
@@ -25,7 +26,7 @@ internal sealed partial class TextArm(
     public Task WaitUntilReadyAsync(CancellationToken cancellationToken) =>
         connections.WaitUntilAnswerAsync(
             async cancellation =>
-                await lines.AskAsync(StateCommand(1), cancellation) is LineAnswer.Received,
+                await lines.AskAsync(StateCommand(1), cancellation) is TcpAnswer<string>.Received,
             cancellationToken);
 
     public async Task<OrderReport> MoveAsync(
@@ -75,7 +76,7 @@ internal sealed partial class TextArm(
     {
         switch (await lines.AskAsync(command, cancellationToken))
         {
-            case LineAnswer.Received(string text):
+            case TcpAnswer<string>.Received(string text):
                 ConnectionEnd? end = Translate(text, receive);
                 if (end is ConnectionEnd.Lost)
                 {
@@ -83,7 +84,7 @@ internal sealed partial class TextArm(
                 }
 
                 return end;
-            case LineAnswer.Lost(string reason):
+            case TcpAnswer<string>.Lost(string reason):
                 return new ConnectionEnd.Lost(reason);
             default:
                 throw new InvalidOperationException("The answer is unknown.");

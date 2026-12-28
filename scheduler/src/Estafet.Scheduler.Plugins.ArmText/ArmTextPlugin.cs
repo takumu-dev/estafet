@@ -1,3 +1,5 @@
+using Estafet.Scheduler.TcpConnections;
+
 namespace Estafet.Scheduler.Plugins.ArmText;
 
 /// <summary>
@@ -21,7 +23,8 @@ public sealed class ArmTextPlugin : IArmPlugin
 #pragma warning disable CA2000 // The scheduler gets the arm, and disposes it.
                     ? new Checked<IArm>.Valid(new TextArm(
                         device.Name,
-                        new LineConnection(address.IdnHost, address.Port, services.RealTime),
+                        new LineConnection(new TcpConnection(
+                            address.IdnHost, address.Port, services.RealTime)),
                         new ConnectionKeeper(services.RealTime),
                         services.Clock,
                         settings.AskInterval))

@@ -958,7 +958,8 @@
       "estafet.scheduler.plugins.armtext": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )"
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.TcpConnections": "[0.0.0, )"
         }
       },
       "estafet.scheduler.plugins.cncopcua": {
@@ -989,11 +990,21 @@
           "Estafet.Scheduler.Plugins": "[0.0.0, )"
         }
       },
+      "estafet.scheduler.plugins.washmodbus": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.TcpConnections": "[0.0.0, )"
+        }
+      },
       "estafet.scheduler.restconnections": {
         "type": "Project",
         "dependencies": {
           "Estafet.Scheduler.Plugins": "[0.0.0, )"
         }
+      },
+      "estafet.scheduler.tcpconnections": {
+        "type": "Project"
       },
       "Google.Protobuf": {
         "type": "CentralTransitive",

@@ -87,5 +87,6 @@ public sealed class BuiltInPluginsTests
                     _interface.Name,
                     "Estafet.Scheduler.GrpcConnections",
                     "Estafet.Scheduler.RestConnections",
+                    "Estafet.Scheduler.TcpConnections",
                 ])));
 }

@@ -63,11 +63,11 @@ of a test counts.
   the program selects the adapter.
 - **Device plugins.** The adapters of the scheduler for the devices are plugins,
   and each one is a separate project. A plugin uses only the interface project
-  `Estafet.Scheduler.Plugins`, and for gRPC or REST also the common rules for
-  connections in `Estafet.Scheduler.GrpcConnections` or
-  `Estafet.Scheduler.RestConnections`. The core uses no plugin. Only
-  the plugin reads the address and the settings of its device. A plugin does not
-  know if the device is real or simulated.
+  `Estafet.Scheduler.Plugins`, and for gRPC, REST or plain TCP also the common
+  rules for connections in `Estafet.Scheduler.GrpcConnections`,
+  `Estafet.Scheduler.RestConnections` or `Estafet.Scheduler.TcpConnections`. The
+  core uses no plugin. Only the plugin reads the address and the settings of its
+  device. A plugin does not know if the device is real or simulated.
 - **Simulated or real.** The scheduler gets its clock from a setting, and only the
   start program knows the list of clocks. The core and the plugins contain no code
   and no word about a simulation, and `scripts/check-repository.sh` checks this.

@@ -9,6 +9,7 @@
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.ArmText/Estafet.Scheduler.Plugins.ArmText.csproj" />
     <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
+    <Compile Include="../Shared/TcpTestServer.cs" />
     <None
       Include="../../../api/arm-text/examples/*.txt"
       LinkBase="arm-text"

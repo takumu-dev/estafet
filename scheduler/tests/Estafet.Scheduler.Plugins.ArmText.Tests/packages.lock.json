@@ -122,7 +122,8 @@
       "estafet.scheduler.plugins.armtext": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )"
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.TcpConnections": "[0.0.0, )"
         }
       },
       "estafet.scheduler.plugins.testing": {
@@ -133,6 +134,9 @@
           "xunit.v3.assert": "[4.0.4, )",
           "xunit.v3.extensibility.core": "[4.0.4, )"
         }
+      },
+      "estafet.scheduler.tcpconnections": {
+        "type": "Project"
       },
       "Microsoft.Extensions.TimeProvider.Testing": {
         "type": "CentralTransitive",
