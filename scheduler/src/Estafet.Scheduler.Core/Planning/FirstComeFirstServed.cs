@@ -100,7 +100,7 @@ internal sealed class FirstComeFirstServed
                 // One more thing started, so the part that waits for the longest time is next again.
             }
         }
-        while (GoToNextEvent());
+        while (GoToNextEvent() || _parts.Any(LeaveWithoutVehicle));
         return _parts.All(part => part.IsAtEnd)
             ? new Schedule([.. _parts.Select(part => part.ToScheduledPart())])
             : null;
@@ -153,6 +153,17 @@ internal sealed class FirstComeFirstServed
 
         return part.CanWait && IsNecessaryForOthers(part) && PutAway(part);
     }
+
+    /// <summary>Puts a part into a waiting place, although it needs a vehicle next. This is necessary only
+    /// when nothing else can continue, because all vehicles wait for parts that need its machine.
+    /// </summary>
+    private bool LeaveWithoutVehicle(PartProgress part) =>
+        part.Next is TripStop
+        && part.Vehicle is null
+        && IsFree(part.Movement.Device)
+        && part.CanWait
+        && IsNecessaryForOthers(part)
+        && PutAway(part);
 
     private bool IsFree(string name) => _freeAt.GetValueOrDefault(name) <= _now;
 

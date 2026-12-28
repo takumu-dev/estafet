@@ -59,19 +59,24 @@ internal sealed class EarlierPlan
     private ScheduledPart? Keep(PartRoute route, PartPhase phase)
     {
         CarryStep[] carries = [.. _steps[route.Part.Name].OfType<CarryStep>()];
+        return phase is PartPhase.Rejected
+            ? KeepRejected(route, carries)
+            : KeepInProcess(route, carries);
+    }
+
+    private ScheduledPart? KeepInProcess(PartRoute route, CarryStep[] carries)
+    {
         List<MovementTimes> movements = [];
         int next = 0;
         for (int index = 0; index < route.Movements.Count; index++)
         {
-            next = phase is PartPhase.Rejected ? FindCarry(carries, next, route, index) : next;
             if (next >= carries.Length || carries[next].Device != route.Movements[index].Device)
             {
                 return null;
             }
 
             CarryStep leave = carries[next++];
-            bool waits = phase is not PartPhase.Rejected
-                && next < carries.Length
+            bool waits = next < carries.Length
                 && carries[next].Device == leave.Device
                 && carries[next].From is string place
                 && place == leave.To
@@ -79,20 +84,39 @@ internal sealed class EarlierPlan
             movements.Add(new MovementTimes(leave.Start, waits ? carries[next++].Start : leave.Start));
         }
 
-        return next < carries.Length && phase is not PartPhase.Rejected
+        return next < carries.Length
             ? null
             : new ScheduledPart(movements, SelectedFor(route, carries));
     }
 
-    /// <summary>A rejected part does not go to its machines. Returns the number of the movement that takes
-    /// it to the next vehicle, or out of the place where it is.</summary>
-    private static int FindCarry(CarryStep[] carries, int first, PartRoute route, int movement)
+    /// <summary>A rejected part does not go to its machines. It leaves its place when the earlier plan
+    /// takes it out of there, and waits until the earlier plan brings it to the next vehicle.</summary>
+    private ScheduledPart? KeepRejected(PartRoute route, CarryStep[] carries)
     {
-        bool fromVehicle = route.Stops[movement] is TripStop;
-        bool toVehicle = route.Stops[movement + 1] is TripStop;
-        int found = Array.FindIndex(carries, first, carry =>
-            carry.From is null == fromVehicle && (!toVehicle || carry.To is null));
-        return found < 0 ? carries.Length : found;
+        List<MovementTimes> movements = [];
+        int next = 0;
+        for (int index = 0; index < route.Movements.Count; index++)
+        {
+            Movement movement = route.Movements[index];
+            bool fromVehicle = route.Stops[index] is TripStop;
+            bool toVehicle = route.Stops[index + 1] is TripStop;
+            int leave = Array.FindIndex(carries, next, carry => carry.From is null == fromVehicle);
+            int bring = leave < 0
+                ? leave
+                : Array.FindIndex(carries, leave, carry => !toVehicle || carry.To is null);
+            if (bring < 0
+                || carries[leave].Device != movement.Device
+                || carries[bring].Device != movement.Device)
+            {
+                return null;
+            }
+
+            movements.Add(new MovementTimes(
+                carries[movement.CanWait ? leave : bring].Start, carries[bring].Start));
+            next = bring + 1;
+        }
+
+        return new ScheduledPart(movements, SelectedFor(route, carries));
     }
 
     private string[] SelectedFor(PartRoute route, CarryStep[] carries)
