@@ -122,8 +122,8 @@ The new plan starts from the old one. First, the planner puts the change into th
 Then the solver improves it. Each process that moves has a small cost, so that the plan
 changes only when this makes the run shorter. The steps that started stay as they are.
 
-The new plan is ready in less than 2 seconds. If it is not, the old plan continues. When a
-late step has no new end time, the planner expects its end one minute later, again and
+The new plan is ready in less than 2 seconds. If it is not, the old plan continues. With
+`--fast`, the run waits for the plan, so a slow computer gets the same plan. When a late step has no new end time, the planner expects its end one minute later, again and
 again until the step ends. If a rejected part finds no free reject place, the active
 orders end, and the run ends with an error.
 
