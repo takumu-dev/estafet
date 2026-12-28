@@ -21,6 +21,7 @@ public sealed class ExecutorTests : IAsyncDisposable
     private readonly DeviceSet _devices;
     private readonly Executor _executor;
     private readonly WatchedClock _runningClock;
+    private readonly FakePlanKeeper _keeper = new();
 
     public ExecutorTests()
     {
@@ -165,34 +166,88 @@ public sealed class ExecutorTests : IAsyncDisposable
         Assert.Equal(2, _recorder.Events.OfType<StepEnded>().Count());
     }
 
+    /// <summary>A rejected part has steps, but none of them starts before a new plan.</summary>
     [Fact]
-    public async Task A_device_of_each_kind_can_reject_a_part_and_this_ends_the_run_with_the_reason()
+    public async Task Steps_that_the_keeper_stops_do_not_start_and_end_the_run_without_a_new_plan()
     {
-        PlannedStep[] steps =
-        [
-            Move(1, "B1", "rack", "machine"),
+        _machine.End = new OrderReport(OrderState.Done, Result: PartResult.Rejected);
+
+        (_, RunOutcome outcome) = await ExecuteAsync(
             Process(1, "B1"),
-            Storage(1, "B1", StorageTask.Store, "in", "cell"),
-            Transport(1, "B1", TransportTask.BringVehicle),
-        ];
-        OrderReport rejected = new(OrderState.Done, Result: PartResult.Rejected);
-        _arm.End = _machine.End = _robot.End = _fleet.End = rejected;
+            new ProcessStep(2, "B2", "other", default, default, 1),
+            new ProcessStep(3, "B1", "other", default, default, 1));
 
-        foreach (PlannedStep step in steps)
-        {
-            (_, RunOutcome outcome) = await ExecuteAsync(
-                step,
-                step is TransportStep
-                    ? Move(2, "B1", "machine", null)
-                    : new ProcessStep(2, "B1", "other", default, default, 1));
+        Assert.Equal(
+            new RunOutcome.Failed(null, "No step can start, but the run is not complete."), outcome);
+        Assert.Equal([new ProcessOrder(2, "B2", 1)], _otherMachine.Orders);
+    }
 
-            Assert.Equal(
-                new RunOutcome.Failed(
-                    step.Device, "The part B1 is rejected, so the run cannot complete it."),
-                outcome);
-            Assert.DoesNotContain(
-                _recorder.Events.OfType<StepStarted>(), started => started.Step.Number == 2);
-        }
+    [Fact]
+    public async Task A_new_plan_replaces_only_the_steps_that_did_not_start()
+    {
+        _machine.HoldOrders();
+        _arm.HoldOrders();
+
+        Task<RunEnded> execution = ExecuteAsync(
+            Process(1, "B1"),
+            Move(2, "B2", "rack", "place"),
+            Move(3, "B1", "machine", "rack"),
+            Move(4, "B3", "rack", "place"));
+        await WaitForOrdersAsync(_machine, _arm);
+        // The next report changes the plan.
+        _keeper.Next = () => new PlanChange.Changed(
+            new Plan(2, "", default, [Move(5, "B3", "rack", "other"), Move(6, "B1", "machine", "bay")]),
+            _keeper.Active);
+        _arm.Permit();
+        await WaitForEndsAsync(1);
+        _machine.Permit();
+
+        Assert.IsType<RunOutcome.Done>((await execution).Outcome);
+        Assert.Equal(["B2", "B3", "B1"], _arm.Orders.Cast<MoveOrder>().Select(order => order.Part));
+        Assert.Equal(["place", "other", "bay"], _arm.Orders.Cast<MoveOrder>().Select(order => order.To));
+    }
+
+    /// <summary>The arm would take the part out of the machine during the process.</summary>
+    [Fact]
+    public async Task A_step_of_a_new_plan_waits_for_the_active_steps_of_the_old_plan()
+    {
+        _machine.HoldOrders();
+        _arm.HoldOrders();
+
+        Task<RunEnded> execution = ExecuteAsync(
+            Process(1, "B1"), Move(2, "B2", "rack", "place"), Move(3, "B1", "machine", "rack"));
+        await WaitForOrdersAsync(_machine, _arm);
+        _keeper.Next = () => new PlanChange.Changed(
+            new Plan(2, "", default, [Move(4, "B1", "machine", "bay")]), _keeper.Active);
+        _arm.Permit();
+        await WaitForEndsAsync(1);
+        await Task.Delay(50, Cancellation);
+        _ = Assert.Single(_arm.Orders);
+        _machine.Permit();
+
+        Assert.IsType<RunOutcome.Done>((await execution).Outcome);
+        Assert.Equal(new MoveOrder(3, "B1", "machine", "bay"), _arm.Orders[^1]);
+    }
+
+    [Fact]
+    public async Task A_change_without_a_possible_plan_ends_the_run_after_the_active_orders()
+    {
+        _machine.HoldOrders();
+        _arm.HoldOrders();
+
+        Task<RunEnded> execution = ExecuteAsync(
+            Process(1, "B1"), Move(2, "B2", "rack", "place"), Move(3, "B1", "machine", "rack"));
+        await WaitForOrdersAsync(_machine, _arm);
+        _keeper.Next = () => new PlanChange.NotPossible("There is no free place.");
+        _arm.Permit();
+        await WaitForEndsAsync(1);
+        Assert.False(execution.IsCompleted);
+        _machine.Permit();
+
+        Assert.Equal(
+            new RunOutcome.Failed(null, "There is no free place."), (await execution).Outcome);
+        _ = Assert.Single(_arm.Orders);
+        Assert.Equal(2, _recorder.Events.OfType<StepEnded>().Count());
     }
 
     [Fact]
@@ -297,7 +352,7 @@ public sealed class ExecutorTests : IAsyncDisposable
 
         Directory.Delete(folder, recursive: true);
         Executor executor = new(
-            _devices, _runningClock, numbers, new RunEventPublisher([_recorder]));
+            _devices, _runningClock, numbers, new RunEventPublisher([_recorder]), _keeper);
 
         (_, RunOutcome outcome) = await executor.ExecuteAsync(
             PlanOf(Move(1, "B1", "rack", "machine"), Process(2, "B1")), Cancellation, Cancellation);
@@ -571,7 +626,8 @@ public sealed class ExecutorTests : IAsyncDisposable
         devices,
         clock,
         Example.OrderNumbers(),
-        new RunEventPublisher([_recorder]));
+        new RunEventPublisher([_recorder]),
+        _keeper);
 
     private static Plan PlanOf(params PlannedStep[] steps) => new(1, "First plan", default, steps);
 

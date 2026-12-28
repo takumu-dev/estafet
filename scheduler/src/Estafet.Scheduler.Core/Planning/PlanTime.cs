@@ -9,8 +9,21 @@ internal static class PlanTime
     /// <summary>Returns the next full tenth of a second, so that a step is never too short.</summary>
     public static TimeSpan RoundUp(TimeSpan time) => FromUnits((time.Ticks + _unit - 1) / _unit);
 
-    /// <summary>Returns the last full tenth of a second, so that a limit is never too long.</summary>
-    public static TimeSpan RoundDown(TimeSpan time) => FromUnits(time.Ticks / _unit);
+    /// <summary>Returns the last full tenth of a second, so that a limit is never too long. A time in the
+    /// past becomes earlier.</summary>
+    public static TimeSpan RoundDown(TimeSpan time) =>
+        FromUnits((long)Math.Floor((decimal)time.Ticks / _unit));
+
+    public static TimeSpan Latest(params ReadOnlySpan<TimeSpan> times)
+    {
+        TimeSpan latest = times[0];
+        foreach (TimeSpan time in times)
+        {
+            latest = time > latest ? time : latest;
+        }
+
+        return latest;
+    }
 
     public static long ToUnits(TimeSpan time) => time.Ticks / _unit;
 

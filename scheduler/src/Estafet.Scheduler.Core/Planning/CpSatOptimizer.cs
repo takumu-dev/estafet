@@ -20,6 +20,11 @@ internal sealed record SearchLimits(
     /// unit of the second one is approximately two.</summary>
     public static SearchLimits ForFirstPlan(int seed) =>
         new(seed, ProofWork: 1, ImprovementWork: 5, TimeSpan.FromSeconds(16));
+
+    /// <summary>The limits for a new plan during a run. No new step starts during the search, so it must
+    /// be ready in less than two seconds.</summary>
+    public static SearchLimits ForNewPlan(int seed) =>
+        new(seed, ProofWork: 0.1, ImprovementWork: 0.3, TimeSpan.FromSeconds(1.6));
 }
 
 /// <summary>
@@ -36,18 +41,22 @@ internal sealed partial class CpSatOptimizer(
 
     private const string _proofSettings = "num_workers: 1 linearization_level: 0";
 
-    public Checked<Schedule> Improve(PlanningProblem problem, Schedule start)
+    public Checked<SearchResult> Improve(
+        PlanningProblem problem, Schedule start, Stability? stability = null)
     {
         long begin = time.GetTimestamp();
         bool stoppedByTime = false;
-        ScheduleModel model = new(problem, start);
+        ScheduleModel model = new(problem, start, stability);
         (CpSolverStatus status, Schedule best) = model.HasAllSequences
             ? Solve(model, start, _proofSettings, limits.ProofWork)
             : (CpSolverStatus.Unknown, start);
         if (status is CpSolverStatus.Feasible or CpSolverStatus.Unknown)
         {
             (status, best) = Solve(
-                new ScheduleModel(problem, best), best, _improvementSettings, limits.ImprovementWork);
+                new ScheduleModel(problem, best, stability),
+                best,
+                _improvementSettings,
+                limits.ImprovementWork);
         }
 
         if (stoppedByTime)
@@ -57,8 +66,8 @@ internal sealed partial class CpSatOptimizer(
 
         // The start is a correct schedule, so these results are an error in the model.
         return status is CpSolverStatus.Infeasible or CpSolverStatus.ModelInvalid
-            ? new Checked<Schedule>.NotValid($"The solver ended with the result {status}.")
-            : new Checked<Schedule>.Valid(best);
+            ? new Checked<SearchResult>.NotValid($"The solver ended with the result {status}.")
+            : new Checked<SearchResult>.Valid(new SearchResult(best, stoppedByTime));
 
         (CpSolverStatus Status, Schedule Schedule) Solve(
             ScheduleModel model, Schedule first, string settings, double work)

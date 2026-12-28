@@ -101,6 +101,9 @@ internal enum PlaceType
 
     /// <summary>A place where an arm and a storage robot pass a part to each other.</summary>
     Transfer,
+
+    /// <summary>A place for one rejected part. The part stays there until the end of the run.</summary>
+    Reject,
 }
 
 /// <summary>A process program of a machine type.</summary>
@@ -115,12 +118,20 @@ internal sealed record ProcessProgram(string MachineType, int Number, TimeSpan D
 internal sealed record TimeLimit(string After, string Before, TimeSpan Planned, TimeSpan Maximum);
 
 /// <summary>A part, and its way through the factory.</summary>
+/// <param name="Name">The name of the part.</param>
+/// <param name="Type">The type of the part.</param>
+/// <param name="Start">The place where the part is at the start of the run.</param>
+/// <param name="Steps">Its processes.</param>
+/// <param name="EndType">The type of the place where the part must go after them.</param>
+/// <param name="Arrival">When the part arrives, as a time since the start of the first plan. Before this
+/// time, the scheduler does nothing with it. Without a value, the part is in the first plan.</param>
 internal sealed record Part(
     string Name,
     string Type,
     string Start,
     IReadOnlyList<RouteStep> Steps,
-    PlaceType EndType);
+    PlaceType EndType,
+    TimeSpan? Arrival = null);
 
 /// <summary>One process of a part.</summary>
 internal sealed record RouteStep(string MachineType, int Program);

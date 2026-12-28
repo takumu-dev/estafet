@@ -36,12 +36,17 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
           late_processes INTEGER NOT NULL,
           rejected_parts INTEGER NOT NULL,
           -- What the simple rule would do, first come and first served. It is only for the comparison.
-          rule_total_seconds REAL NOT NULL,
-          rule_late_processes INTEGER NOT NULL,
-          rule_rejected_parts INTEGER NOT NULL,
+          -- Only the first plan has it.
+          rule_total_seconds REAL,
+          rule_late_processes INTEGER,
+          rule_rejected_parts INTEGER,
           -- What was wrong in another plan that the planner made and did not use.
-          planner_error TEXT
+          planner_error TEXT,
+          -- 1 if the computer was too slow for the full search. The same run can then get a different
+          -- plan the next time.
+          stopped_by_time INTEGER NOT NULL
         ) STRICT;
+        -- The steps of a plan that did not start before it. Each number is unique in the run.
         CREATE TABLE planned_step (
           plan INTEGER NOT NULL REFERENCES plan (number),
           number INTEGER NOT NULL,
@@ -115,7 +120,9 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
         """;
 
     private readonly SqliteConnection _connection;
-    private int _plan;
+
+    /// <summary>The plan of each step. An order of an earlier plan can end after a new plan.</summary>
+    private readonly Dictionary<int, int> _plans = [];
 
     /// <summary>Makes a new file with the name of the run.</summary>
     /// <param name="folder">The folder for the file.</param>
@@ -167,7 +174,7 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
                     VALUES ($number, $plan, $step, $time)
                     """,
                     ("$number", order),
-                    ("$plan", _plan),
+                    ("$plan", _plans[step.Number]),
                     ("$step", step.Number),
                     ("$time", time));
                 break;
@@ -183,7 +190,7 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
                     ("$time", time),
                     ("$state", Name(report.State)),
                     ("$number", order),
-                    ("$plan", _plan),
+                    ("$plan", _plans[step.Number]),
                     ("$step", step.Number));
                 break;
             case RunEnded(TimeSpan time, RunOutcome outcome):
@@ -238,17 +245,18 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
 
     private void SavePlan(PlanMade planMade)
     {
-        (_, Plan plan, PlanQuality quality, PlanQuality rule, string? error) = planMade;
-        _plan = plan.Number;
+        (_, Plan plan, PlanQuality quality, PlanQuality? rule, string? error, bool stoppedByTime) =
+            planMade;
         using SqliteTransaction transaction = _connection.BeginTransaction();
         Write(
             """
             INSERT INTO plan
               (number, reason, made_at, total_seconds, late_processes, rejected_parts,
-              rule_total_seconds, rule_late_processes, rule_rejected_parts, planner_error)
+              rule_total_seconds, rule_late_processes, rule_rejected_parts, planner_error,
+              stopped_by_time)
             VALUES
               ($number, $reason, $time, $total, $late, $rejected, $rule_total, $rule_late,
-              $rule_rejected, $error)
+              $rule_rejected, $error, $stopped_by_time)
             """,
             ("$number", plan.Number),
             ("$reason", plan.Reason),
@@ -256,12 +264,14 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
             ("$total", quality.TotalTime),
             ("$late", quality.Late),
             ("$rejected", quality.Rejected),
-            ("$rule_total", rule.TotalTime),
-            ("$rule_late", rule.Late),
-            ("$rule_rejected", rule.Rejected),
-            ("$error", error));
+            ("$rule_total", rule?.TotalTime),
+            ("$rule_late", rule?.Late),
+            ("$rule_rejected", rule?.Rejected),
+            ("$error", error),
+            ("$stopped_by_time", stoppedByTime ? 1 : 0));
         foreach (PlannedStep step in plan.Steps)
         {
+            _plans.Add(step.Number, plan.Number);
             var carry = step as CarryStep;
             var transport = step as TransportStep;
             Write(
@@ -301,7 +311,7 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
               $result, $expected, $vehicle, $place)
             """,
             ("$order", order),
-            ("$plan", _plan),
+            ("$plan", _plans[step.Number]),
             ("$step", step.Number),
             ("$time", time),
             ("$state", Name(report.State)),

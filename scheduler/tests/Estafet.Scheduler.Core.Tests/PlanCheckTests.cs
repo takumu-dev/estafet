@@ -292,10 +292,10 @@ public sealed class PlanCheckTests
         Assert.IsType<PlanningResult.Found>(new Planner(new NoOptimizer()).MakePlan(run)).Best.Steps;
 
     private static PlanQuality QualityOf(RunFile run, IReadOnlyList<PlannedStep> steps) =>
-        Assert.IsType<Checked<PlanQuality>.Valid>(PlanCheck.Check(run, run.Parts, steps)).Value;
+        Assert.IsType<Checked<PlanQuality>.Valid>(PlanCheck.Check(run, FactoryState.AtStart(run), steps)).Value;
 
     private static string ProblemOf(RunFile run, IReadOnlyList<PlannedStep> steps) =>
-        Assert.IsType<Checked<PlanQuality>.NotValid>(PlanCheck.Check(run, run.Parts, steps)).Reason;
+        Assert.IsType<Checked<PlanQuality>.NotValid>(PlanCheck.Check(run, FactoryState.AtStart(run), steps)).Reason;
 
     /// <summary>Changes some steps in the plan for two areas.</summary>
     private static void AssertProblem(

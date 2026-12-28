@@ -17,6 +17,8 @@ internal sealed class TestClock : IRunningClock
 
     public bool DevicesUseIt => true;
 
+    public bool StandsStillForWork { get; set; } = true;
+
     /// <summary>The number of works that a clock with stops waits for.</summary>
     public int Holds => _clock.Holds;
 

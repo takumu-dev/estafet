@@ -92,6 +92,8 @@ internal sealed class RunEventFeed : IRunObserver, IRunEventReader
             DeviceReady => new(RunEventKind.DeviceReady, time),
             PlanMade => new(RunEventKind.NewPlan, time),
             RunStarted => new(RunEventKind.RunStarted, time),
+            PartArrived => new(RunEventKind.PartArrived, time),
+            PartRejected => new(RunEventKind.PartRejected, time),
             StepStarted started => new(RunEventKind.StepStarted, time, started.Step.Number),
             OrderReported { Report: { IsFinal: false, Vehicle: not null } } reported =>
                 new(RunEventKind.StepChanged, time, reported.Step.Number),

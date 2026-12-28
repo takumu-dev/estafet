@@ -17,17 +17,17 @@ internal sealed partial class RunLogger(ILogger<RunLogger> logger) : IRunObserve
             case DeviceSilent(_, string device, string address):
                 LogDeviceSilent(device, address);
                 break;
-            case PlanMade(_, Plan plan, PlanQuality quality, PlanQuality rule, var error):
-                if (error is not null)
-                {
-                    LogPlannerError(error);
-                }
-
-                LogPlan(plan.Number, plan.Steps.Count);
-                LogQuality(
-                    "The plan", quality.TotalTime.TotalSeconds, quality.Late, quality.Rejected);
-                LogQuality(
-                    "The simple rule", rule.TotalTime.TotalSeconds, rule.Late, rule.Rejected);
+            case PlanMade planMade:
+                LogPlanMade(planMade);
+                break;
+            case PlanMissed(_, string reason):
+                LogPlanMissed(reason);
+                break;
+            case PartArrived(_, string part):
+                LogPartArrived(part);
+                break;
+            case PartRejected(_, string part, string reason):
+                LogPartRejected(part, reason);
                 break;
             case StepStarted(_, int order, PlannedStep step):
                 LogStepStarted(step.Part, order, step.Number, step.Device);
@@ -52,6 +52,28 @@ internal sealed partial class RunLogger(ILogger<RunLogger> logger) : IRunObserve
         }
     }
 
+    private void LogPlanMade(PlanMade planMade)
+    {
+        (_, Plan plan, PlanQuality quality, PlanQuality? rule, string? error, bool stoppedByTime) =
+            planMade;
+        if (error is not null)
+        {
+            LogPlannerError(error);
+        }
+
+        LogPlan(plan.Number, plan.Steps.Count, plan.Reason);
+        LogQuality("The plan", quality.TotalTime.TotalSeconds, quality.Late, quality.Rejected);
+        if (rule is not null)
+        {
+            LogQuality("The simple rule", rule.TotalTime.TotalSeconds, rule.Late, rule.Rejected);
+        }
+
+        if (stoppedByTime)
+        {
+            LogStoppedByTime(plan.Number);
+        }
+    }
+
     [LoggerMessage(LogLevel.Information, "The device {Device} is ready.")]
     private partial void LogDeviceReady(string device);
 
@@ -60,8 +82,23 @@ internal sealed partial class RunLogger(ILogger<RunLogger> logger) : IRunObserve
         "The device {Device} does not answer yet. Its address in the factory file is {Address}.")]
     private partial void LogDeviceSilent(string device, string address);
 
-    [LoggerMessage(LogLevel.Information, "Plan {Plan} has {Count} steps.")]
-    private partial void LogPlan(int plan, int count);
+    [LoggerMessage(LogLevel.Information, "Plan {Plan} has {Count} steps. The reason: {Reason}")]
+    private partial void LogPlan(int plan, int count, string reason);
+
+    [LoggerMessage(
+        LogLevel.Warning,
+        "The time stopped the search for plan {Plan}, because the computer is slow. The same run can get "
+        + "a different plan the next time.")]
+    private partial void LogStoppedByTime(int plan);
+
+    [LoggerMessage(LogLevel.Warning, "There is no new plan, so the old one continues: {Reason}")]
+    private partial void LogPlanMissed(string reason);
+
+    [LoggerMessage(LogLevel.Information, "The part {Part} arrived.")]
+    private partial void LogPartArrived(string part);
+
+    [LoggerMessage(LogLevel.Warning, "The part {Part} goes to the reject place: {Reason}")]
+    private partial void LogPartRejected(string part, string reason);
 
     [LoggerMessage(
         LogLevel.Information,

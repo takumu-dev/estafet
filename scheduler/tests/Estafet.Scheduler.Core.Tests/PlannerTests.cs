@@ -344,7 +344,7 @@ public sealed class PlannerTests
         for (int number = 0; number < 500; number++)
         {
             RunFile run = factories.Next(maxParts: 12);
-            if (RouteFinder.Find(run, run.Parts)
+            if (RouteFinder.Find(run, FactoryState.AtStart(run))
                 is not Checked<PlanningProblem>.Valid(PlanningProblem problem))
             {
                 continue;
@@ -358,7 +358,7 @@ public sealed class PlannerTests
                     is Schedule schedule)
                 {
                     _ = Assert.IsType<Checked<PlanQuality>.Valid>(
-                        PlanCheck.Check(run, run.Parts, StepWriter.Write(problem, schedule)));
+                        PlanCheck.Check(run, FactoryState.AtStart(run), StepWriter.Write(problem, schedule)));
                 }
             }
         }

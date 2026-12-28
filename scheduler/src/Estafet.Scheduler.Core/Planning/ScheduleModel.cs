@@ -17,6 +17,10 @@ internal sealed class ScheduleModel
     /// <summary>How many places a transport can move in the sequence of the first schedule.</summary>
     private const int _nearTransports = 20;
 
+    /// <summary>The third goal counts in thousandths of a time unit, so that the cost of a movement can be
+    /// small.</summary>
+    private const long _timeWeight = 1000;
+
     private readonly PlanningProblem _problem;
     private readonly PartVariables[] _parts;
     private readonly VehicleModel _vehicles;
@@ -30,7 +34,10 @@ internal sealed class ScheduleModel
     /// <summary>What uses each device and each place for one part.</summary>
     private readonly Dictionary<string, List<IntervalVar>> _uses = [];
 
-    public ScheduleModel(PlanningProblem problem, Schedule start)
+    /// <param name="problem">The ways of the parts.</param>
+    /// <param name="start">The first schedule.</param>
+    /// <param name="stability">The cost of each change of an earlier plan, or null without one.</param>
+    public ScheduleModel(PlanningProblem problem, Schedule start, Stability? stability = null)
     {
         _problem = problem;
         long end = problem.Routes.Zip(start.Parts).Max(part => EndOf(part.First, part.Second));
@@ -43,6 +50,12 @@ internal sealed class ScheduleModel
         [
             .. problem.Routes.Zip(start.Parts, (route, times) => new PartVariables(this, route, times)),
         ];
+        foreach ((string name, TimeSpan time) in problem.State.FreeAt)
+        {
+            var size = LinearExpr.Constant(PlanTime.ToUnits(time));
+            Use(name, Model.NewIntervalVar(LinearExpr.Constant(0), size, size, ""));
+        }
+
         foreach (List<IntervalVar> uses in _uses.Values)
         {
             _ = Model.AddNoOverlap(uses);
@@ -52,7 +65,7 @@ internal sealed class ScheduleModel
         AddEndPlaces();
         AddSequenceOfEqualParts();
         _vehicles = new VehicleModel(this, start);
-        AddGoal(isInTime);
+        AddGoal(isInTime, stability);
     }
 
     public CpModel Model { get; } = new();
@@ -68,15 +81,15 @@ internal sealed class ScheduleModel
         return new Schedule([.. _parts.Select((part, index) => part.Read(solver, vehicles, index))]);
     }
 
-    private static long EndOf(PartRoute route, ScheduledPart times) => route.Movements.Count == 0
-        ? 0
-        : PlanTime.ToUnits(route.ArrivalAt(route.Movements.Count, times));
+    private static long EndOf(PartRoute route, ScheduledPart times) =>
+        PlanTime.ToUnits(route.ArrivalAt(route.Movements.Count, times));
 
     /// <summary>The shortest wait after a process.</summary>
     private static long WaitFor(PartRoute route, ScheduledPart times, RouteLimit limit) =>
-        PlanTime.ToUnits(route.ArrivalAt(limit.To, times) - (limit.CanStartLater
-            ? times.Movements[limit.From].Leave
-            : route.ArrivalAt(limit.From, times) + limit.ProcessTime));
+        PlanTime.ToUnits(route.ArrivalAt(limit.To, times) - (limit.ProcessEnd
+            ?? (limit.CanStartLater
+                ? times.Movements[limit.From].Leave
+                : route.ArrivalAt(limit.From, times) + limit.ProcessTime)));
 
     private IntVar NewTime(long value) => Known(Model.NewIntVar(0, _horizon, ""), value);
 
@@ -159,7 +172,8 @@ internal sealed class ScheduleModel
         IEnumerable<PartVariables[]> groups = _parts
             .Where(part => part.Route.Movements.Count > 0)
             .GroupBy(part => (
-                StartPlaces: _problem.EndGroupOf(((StartStop)part.Route.Stops[0]).Place),
+                part.Route.Start,
+                StartPlaces: StartOf(part.Route),
                 Stops: string.Join(' ', part.Route.Stops.Skip(1).Select(KindOf)),
                 Movements: string.Join(' ', part.Route.Movements),
                 Limits: string.Join(' ', part.Route.Limits)))
@@ -179,6 +193,12 @@ internal sealed class ScheduleModel
         ? $"{process.Duration} {string.Join(' ', process.Machines.Select(machine => machine.Name))}"
         : $"{stop}";
 
+    /// <summary>Returns the name of the group of end places that the part leaves. A part that is not at
+    /// such a place has its own name, because no other part has the same start.</summary>
+    private string StartOf(PartRoute route) => route.Stops[0] is StartStop start
+        ? $"{_problem.EndGroupOf(start.Place)} {start.Place.Type} {start.Place.Area}"
+        : route.Part.Name;
+
     private void AddLimit(IntervalVar[] uses, int limit)
     {
         if (uses.Length > limit)
@@ -188,8 +208,9 @@ internal sealed class ScheduleModel
     }
 
     /// <summary>First the fewest rejected parts, then the fewest late processes, then the shortest total
-    /// time. A step in one goal is larger than the full range of the goals after it.</summary>
-    private void AddGoal(bool isInTime)
+    /// time with the cost of the changes. A step in one goal is larger than the full range of the goals
+    /// after it.</summary>
+    private void AddGoal(bool isInTime, Stability? stability)
     {
         IntVar total = Known(
             Model.NewIntVar(PlanTime.ToUnits(ShortestTime.For(_problem)), _horizon, ""),
@@ -230,10 +251,39 @@ internal sealed class ScheduleModel
             }
         }
 
-        long lateWeight = _horizon + 1;
+        (IntVar Change, long Largest)[] changes =
+            stability is null ? [] : [.. ChangesOf(stability.Earlier)];
+        long changeWeight = (long)((stability?.Cost ?? 0) * _timeWeight);
+        long lateWeight = (_horizon * _timeWeight)
+            + (changes.Sum(change => change.Largest) * changeWeight) + 1;
         long rejectedWeight = lateWeight * (late.Count + 1);
         Model.Minimize(
-            (LinearExpr.Sum(rejected) * rejectedWeight) + (LinearExpr.Sum(late) * lateWeight) + total);
+            (LinearExpr.Sum(rejected) * rejectedWeight)
+            + (LinearExpr.Sum(late) * lateWeight)
+            + (total * _timeWeight)
+            + (LinearExpr.Sum(changes.Select(change => change.Change)) * changeWeight));
+    }
+
+    /// <summary>Returns how much earlier or later each machine gets its part than in the earlier plan.
+    /// The movements between the machines follow these times, so they need no cost.</summary>
+    private IEnumerable<(IntVar Change, long Largest)> ChangesOf(
+        IReadOnlyList<ScheduledPart?> earlier)
+    {
+        foreach ((PartVariables part, ScheduledPart? times) in _parts.Zip(earlier))
+        {
+            foreach (int stop in times is null ? [] : part.Route.ProcessStops)
+            {
+                Moment arrival = part.ArriveEnd(stop - 1);
+                long before = PlanTime.ToUnits(part.Route.ArrivalAt(stop, times!));
+                // The earlier plan can be longer than the first schedule of this model.
+                long largest = Math.Max(_horizon, before);
+                IntVar change = Known(
+                    Model.NewIntVar(0, largest, ""), Math.Abs(ValueOf(arrival) - before));
+                _ = Model.Add(change >= arrival.ToExpression() - before);
+                _ = Model.Add(change >= before - arrival.ToExpression());
+                yield return (change, largest);
+            }
+        }
     }
 
     private static long Maximum(RouteLimit limit) => PlanTime.ToUnits(limit.Limit.Maximum);
@@ -273,6 +323,17 @@ internal sealed class ScheduleModel
                 AddMovement(index, times.Movements[index]);
             }
 
+            if (route.Movements.Count == 0)
+            {
+                return;
+            }
+
+            _ = owner.Model.Add(_leave[0] >= PlanTime.ToUnits(route.FirstLeave));
+            if (route.Start.Holder.Length > 0)
+            {
+                owner.Use(route.Start.Holder, owner.Between(new Moment(null, 0), LeaveEnd(0)));
+            }
+
             for (int index = 1; index < route.Movements.Count; index++)
             {
                 _ = owner.Model.Add(_leave[index]
@@ -285,7 +346,7 @@ internal sealed class ScheduleModel
         public PartRoute Route { get; }
 
         public Moment End => Route.Movements.Count == 0
-            ? new Moment(null, 0)
+            ? new Moment(null, PlanTime.ToUnits(Route.Start.ReadyAt))
             : ArriveEnd(Route.Movements.Count - 1);
 
         public Moment Leave(int movement) => new(_leave[movement], 0);
@@ -314,6 +375,7 @@ internal sealed class ScheduleModel
                 [
                     .. Route.Stops.Select((stop, index) => stop switch
                     {
+                        _ when index == 0 => Route.Start.Holder,
                         ProcessStop process => MachineAt(solver, process, index).Name,
                         TripStop => vehicles[(part, index)],
                         _ => "",
@@ -322,9 +384,14 @@ internal sealed class ScheduleModel
 
         /// <summary>The process before a limit can end when the part leaves the machine, if it can start
         /// later.</summary>
-        private Moment ProcessEnd(RouteLimit limit) => limit.CanStartLater
-            ? Leave(limit.From)
-            : ArriveEnd(limit.From - 1).After(PlanTime.ToUnits(limit.ProcessTime));
+        private Moment ProcessEnd(RouteLimit limit) => limit switch
+        {
+            { ProcessEnd: TimeSpan end } => new Moment(null, PlanTime.ToUnits(end)),
+            { CanStartLater: true } => Leave(limit.From),
+            { From: 0 } => new Moment(
+                null, PlanTime.ToUnits(Route.Start.ReadyAt + limit.ProcessTime)),
+            _ => ArriveEnd(limit.From - 1).After(PlanTime.ToUnits(limit.ProcessTime)),
+        };
 
         private Machine MachineAt(CpSolver solver, ProcessStop process, int stop) =>
             _machines.TryGetValue(stop, out BoolVar[]? choices)
@@ -352,6 +419,11 @@ internal sealed class ScheduleModel
             _arrive[index] = _owner.NewTime(PlanTime.ToUnits(times.Arrive));
             BoolVar waits = _owner.NewChoice(times.Waits);
             _waits[index] = waits;
+            if (movement.MustWait)
+            {
+                _ = _owner.Model.Add(waits == 1);
+            }
+
             _owner.Model.Add(_arrive[index] == _leave[index]).OnlyEnforceIf(waits.Not());
             _owner.Model.Add(_arrive[index] >= _leave[index] + duration).OnlyEnforceIf(waits);
             _owner.Use(
@@ -420,10 +492,11 @@ internal sealed class ScheduleModel
             MultipleCircuitConstraint tours = _owner.Model.AddMultipleCircuit();
             for (int next = 0; next < _trips.Length; next++)
             {
-                AddFirst(tours, next, before[next]);
+                VehicleState? called = CalledFor(next);
+                AddFirst(tours, next, before[next], called);
                 BoolVar isLast = _owner.NewChoice(!before.Contains(next));
                 _ = tours.AddArc(next + 1, 0, isLast);
-                for (int first = 0; first < _trips.Length; first++)
+                for (int first = 0; first < _trips.Length && called is null; first++)
                 {
                     if (before[next] == first || CanFollow(first, next))
                     {
@@ -465,10 +538,19 @@ internal sealed class ScheduleModel
             return vehicles;
         }
 
-        /// <summary>Returns all transports, in the sequence of the first schedule.</summary>
+        /// <summary>Returns the vehicle that comes for a transport already.</summary>
+        private VehicleState? CalledFor(int trip) =>
+            _owner._parts[_trips[trip].Part].Route is PartRoute route
+            && route.Stops[_trips[trip].Stop] == route.NextTrip
+            && Array.FindIndex(_trips, other => other.Part == _trips[trip].Part) == trip
+                ? _owner._problem.CalledFor(route.Part.Name)
+                : null;
+
+        /// <summary>Returns all transports that did not start, in the sequence of the first schedule.
+        /// </summary>
         private static IEnumerable<Trip> TripsOf(ScheduleModel owner, Schedule start) =>
             from entry in owner._parts.Select((part, index) => (part, index))
-            from stop in Enumerable.Range(0, entry.part.Route.Stops.Count)
+            from stop in Enumerable.Range(1, entry.part.Route.Stops.Count - 1)
             where entry.part.Route.Stops[stop] is TripStop
             let load = entry.part.Arrive(stop - 1)
             orderby owner.ValueOf(load), entry.index
@@ -480,30 +562,44 @@ internal sealed class ScheduleModel
                 entry.part.LeaveEnd(stop),
                 start.Parts[entry.index].Selected[stop]);
 
-        /// <summary>A vehicle that starts in the correct area is there at the start of the plan.</summary>
-        private void AddFirst(MultipleCircuitConstraint tours, int trip, int before)
+        /// <summary>A vehicle can do its first transport when it is free. When it comes for a part
+        /// already, this is its first transport.</summary>
+        private void AddFirst(
+            MultipleCircuitConstraint tours, int trip, int before, VehicleState? called)
         {
-            IReadOnlyList<Vehicle> vehicles = _owner._problem.Vehicles;
+            IReadOnlyList<VehicleState> vehicles = _owner._problem.Vehicles;
             BoolVar isFirst = _owner.NewChoice(before < 0);
             _ = tours.AddArc(0, trip + 1, isFirst);
             List<ILiteral> choices = [isFirst.Not()];
             for (int vehicle = 0; vehicle < vehicles.Count; vehicle++)
             {
-                string area = _owner._problem.AreaOf(vehicles[vehicle]);
-                if (_owner._problem.EmptyTrip(area, _trips[trip].Way.StartArea) is null)
+                VehicleState state = vehicles[vehicle];
+                // One that comes for this part is already on its way to the start.
+                string area = called is null ? state.NextArea : state.Area;
+                bool isPossible = called is null
+                    ? state.Work is not { Task: VehicleTask.Load }
+                        && _owner._problem.EmptyTrip(area, _trips[trip].Way.StartArea) is not null
+                    : called == state;
+                if (!isPossible)
                 {
                     continue;
                 }
 
                 BoolVar choice = _owner.NewChoice(
-                    before < 0 && _trips[trip].Vehicle == vehicles[vehicle].Name);
+                    before < 0 && _trips[trip].Vehicle == state.Name);
                 _first[(vehicle, trip)] = choice;
                 choices.Add(choice);
-                Comes(trip, new Moment(null, 0), area, choice);
+                Comes(trip, FreeMomentOf(state), area, choice);
             }
 
             _ = _owner.Model.AddExactlyOne(choices);
         }
+
+        /// <summary>A vehicle with a part is free when an arm took this part away.</summary>
+        private Moment FreeMomentOf(VehicleState vehicle) =>
+            vehicle.Work is { Task: VehicleTask.Drive or VehicleTask.Unload } work
+                ? _owner._parts.Single(part => part.Route.Part.Name == work.Part).LeaveEnd(0)
+                : new Moment(null, PlanTime.ToUnits(vehicle.FreeAt));
 
         /// <summary>Two transports of a part have a fixed sequence.</summary>
         private bool CanFollow(int first, int next) => first != next
@@ -520,14 +616,33 @@ internal sealed class ScheduleModel
                 _owner._problem.EmptyTrip(area, _trips[trip].Way.StartArea) ?? TimeSpan.Zero);
             _owner.Model.Add(_trips[trip].Load.ToExpression() >= free.After(empty).ToExpression())
                 .OnlyEnforceIf(when);
-            Trip? samePart = _trips.LastOrDefault(
-                other => other.Part == _trips[trip].Part && other.Stop < _trips[trip].Stop);
-            if (samePart is not null && empty > 0)
+            if (empty > 0 && EndBefore(_trips[trip]) is Moment end)
             {
-                _owner.Model.Add(
-                    _trips[trip].Load.ToExpression() >= samePart.End.After(empty).ToExpression())
+                _owner.Model.Add(_trips[trip].Load.ToExpression() >= end.After(empty).ToExpression())
                     .OnlyEnforceIf(when);
             }
+        }
+
+        /// <summary>Returns the end of the transport of the same part before this one, or null when this
+        /// is its first one.</summary>
+        private Moment? EndBefore(Trip trip)
+        {
+            Trip? samePart = _trips.LastOrDefault(
+                other => other.Part == trip.Part && other.Stop < trip.Stop);
+            PartVariables part = _owner._parts[trip.Part];
+            if (samePart is not null)
+            {
+                return samePart.End;
+            }
+
+            // The plan can also start while the part is on a vehicle, or while a vehicle that the part
+            // does not need any more comes for it.
+            VehicleState? leaves = _owner._problem.Vehicles.FirstOrDefault(
+                vehicle => vehicle.Work is { Task: VehicleTask.Leave } work
+                    && work.Part == part.Route.Part.Name);
+            return part.Route.Stops[0] is TripStop
+                ? part.LeaveEnd(0)
+                : leaves is null ? null : new Moment(null, PlanTime.ToUnits(leaves.FreeAt));
         }
 
         /// <summary>One transport of a part.</summary>

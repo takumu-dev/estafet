@@ -44,9 +44,11 @@ internal static class SchedulerApp
             .AddSingleton(numbers);
         AddLogs(builder, run);
         _ = services
-            .AddSingleton(SearchLimits.ForFirstPlan(run.Seed))
-            .AddSingleton<IScheduleOptimizer, CpSatOptimizer>()
-            .AddSingleton<Planner>();
+            .AddSingleton(provider => new Planner(
+                OptimizerWith(provider, SearchLimits.ForFirstPlan(run.Seed))))
+            .AddSingleton(provider => new PlanUpdater(
+                OptimizerWith(provider, SearchLimits.ForNewPlan(run.Seed)),
+                PlanUpdater.StandardCost));
 
         _ = services
             .AddSingleton<RunView>()
@@ -100,6 +102,11 @@ internal static class SchedulerApp
             .AddQueryType<Query>()
             .AddSubscriptionType<Subscription>()
             .AddMaxExecutionDepthRule(_maxDepth);
+
+    private static CpSatOptimizer OptimizerWith(IServiceProvider provider, SearchLimits limits) => new(
+        limits,
+        provider.GetRequiredService<TimeProvider>(),
+        provider.GetRequiredService<ILogger<CpSatOptimizer>>());
 
     private static void AddLogs(WebApplicationBuilder builder, RunFile run)
     {

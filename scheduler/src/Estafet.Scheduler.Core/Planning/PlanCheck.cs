@@ -5,12 +5,13 @@ namespace Estafet.Scheduler.Planning;
 
 /// <summary>
 /// Checks that a plan obeys all rules of the factory, and measures how good it is. It looks only at the
-/// steps and uses no code of the planner, so that it can find the errors of the planner.
+/// steps and the state before them, and uses no code of the planner, so that it can find the errors of
+/// the planner.
 /// </summary>
 internal sealed class PlanCheck
 {
     private readonly RunFile _run;
-    private readonly IReadOnlyList<Part> _parts;
+    private readonly FactoryState _state;
     private readonly IReadOnlyList<PlannedStep> _steps;
     private readonly Dictionary<string, Place> _places;
 
@@ -23,34 +24,40 @@ internal sealed class PlanCheck
     private int _rejected;
     private int _late;
 
-    private PlanCheck(RunFile run, IReadOnlyList<Part> parts, IReadOnlyList<PlannedStep> steps)
+    private PlanCheck(RunFile run, FactoryState state, IReadOnlyList<PlannedStep> steps)
     {
         _run = run;
-        _parts = parts;
+        _state = state;
         _steps = steps;
         _places = run.Places.ToDictionary(place => place.Name);
+        // A movement that started before the plan still uses these devices and places.
+        _uses.AddRange(state.FreeAt.Select(
+            entry => new Use(entry.Key, "of an earlier step", TimeSpan.Zero, entry.Value)));
     }
 
     /// <summary>Returns how good the plan is, or the first problem.</summary>
     /// <param name="run">The factory and the scenario.</param>
-    /// <param name="parts">The parts that must be in the plan.</param>
+    /// <param name="state">Where all parts and vehicles are before the first step.</param>
     /// <param name="steps">The steps, in the sequence of their start.</param>
     public static Checked<PlanQuality> Check(
-        RunFile run, IReadOnlyList<Part> parts, IReadOnlyList<PlannedStep> steps)
+        RunFile run, FactoryState state, IReadOnlyList<PlannedStep> steps)
     {
-        PlanCheck check = new(run, parts, steps);
+        PlanCheck check = new(run, state, steps);
         // The check stops at the first problem, so each rule can rely on the rules before it.
         return check.Problems().FirstOrDefault() is string problem
             ? new Checked<PlanQuality>.NotValid(problem)
             : new Checked<PlanQuality>.Valid(new PlanQuality(
                 check._rejected,
                 check._late,
-                steps.Select(step => step.End).DefaultIfEmpty().Max()));
+                steps.Select(step => step.End)
+                    .Concat(state.Parts.Select(part => part.ReadyAt))
+                    .Append(TimeSpan.Zero)
+                    .Max()));
     }
 
     /// <summary>Each check runs only when the checks before it found no problem.</summary>
     private IEnumerable<string> Problems() => SequenceProblems()
-        .Concat(_parts.SelectMany(PartProblems))
+        .Concat(_state.Parts.SelectMany(PartProblems))
         .Concat(VehicleProblems())
         .Concat(UseProblems())
         .Concat(AreaProblems());
@@ -60,7 +67,7 @@ internal sealed class PlanCheck
         for (int index = 0; index < _steps.Count; index++)
         {
             PlannedStep step = _steps[index];
-            if (step.Number != index + 1)
+            if (step.Number != _steps[0].Number + index)
             {
                 yield return $"The step {step.Number} has a wrong number.";
             }
@@ -70,7 +77,7 @@ internal sealed class PlanCheck
                 yield return $"The step {step.Number} starts before the step {step.Number - 1}.";
             }
 
-            if (_parts.All(part => part.Name != step.Part))
+            if (_state.Parts.All(state => state.Part.Name != step.Part))
             {
                 yield return $"The step {step.Number} is for the unknown part {step.Part}.";
             }
@@ -84,18 +91,24 @@ internal sealed class PlanCheck
     }
 
     /// <summary>Follows a part from place to place.</summary>
-    private IEnumerable<string> PartProblems(Part part)
+    private IEnumerable<string> PartProblems(PartState state)
     {
+        Part part = state.Part;
         // An empty place is the vehicle.
-        string? place = part.Start;
-        string area = _places[part.Start].Area;
+        string? place = state.Place;
+        string area = place is null ? AreaOnVehicle(part) : _places[place].Area;
         TimeSpan since = TimeSpan.Zero;
-        TimeSpan freeAt = TimeSpan.Zero;
+        TimeSpan freeAt = state.ReadyAt;
         TimeSpan? inAreaSince = NeedsWaitingPlace(place) ? TimeSpan.Zero : null;
         List<Process> processes = [];
         foreach (PlannedStep step in _steps.Where(step => step.Part == part.Name
             && step is not TransportStep { Task: not TransportTask.Drive }))
         {
+            if (state.Phase is PartPhase.NotArrived)
+            {
+                yield return $"The part {part.Name} did not arrive yet.";
+            }
+
             if (step.Start < freeAt)
             {
                 yield return $"The part {part.Name} does two steps at the same time.";
@@ -139,29 +152,45 @@ internal sealed class PlanCheck
             }
         }
 
-        if (place is null || _places[place].Type != part.EndType)
+        if (state.Phase is not PartPhase.NotArrived
+            && (place is null || _places[place].Type != state.EndType))
         {
             yield return $"The part {part.Name} is not at its end.";
             yield break;
         }
 
-        _uses.Add(new Use(place, part.Name, since, TimeSpan.MaxValue));
+        _uses.Add(new Use(place!, part.Name, since, TimeSpan.MaxValue));
         if (inAreaSince is TimeSpan last)
         {
             _stays.Add(new Use(area, part.Name, last, TimeSpan.MaxValue));
         }
 
-        if (!part.Steps.Select(step => (step.MachineType, step.Program)).SequenceEqual(
+        if (state.Phase is PartPhase.NotArrived)
+        {
+            yield break;
+        }
+
+        if (!state.RemainingSteps.Select(step => (step.MachineType, step.Program)).SequenceEqual(
             processes.Select(process => (process.MachineType, process.Step.Program))))
         {
             yield return $"The part {part.Name} does not have the processes of its route.";
         }
 
-        foreach (string problem in LimitProblems(processes))
+        foreach (string problem in LimitProblems(state.LastProcess, processes))
         {
             yield return problem;
         }
     }
+
+    /// <summary>Returns the area of a part that a vehicle has.</summary>
+    private string AreaOnVehicle(Part part) =>
+        _state.Vehicles.Select(vehicle => vehicle.Work).FirstOrDefault(
+            work => work?.Part == part.Name && work.Task is not VehicleTask.Leave) switch
+        {
+            { Task: VehicleTask.Unload } work => work.EndArea,
+            VehicleWork work => work.StartArea,
+            null => "",
+        };
 
     /// <summary>A part in a machine keeps its waiting place.</summary>
     private bool NeedsWaitingPlace(string? place) =>
@@ -267,9 +296,21 @@ internal sealed class PlanCheck
         _run.Machines.SingleOrDefault(machine => machine.Name == step.Device);
 
     /// <summary>Counts the waits that are too long.</summary>
-    private IEnumerable<string> LimitProblems(IReadOnlyList<Process> processes)
+    private IEnumerable<string> LimitProblems(DoneProcess? done, IReadOnlyList<Process> processes)
     {
         bool isRejected = false;
+        if (done is not null && processes.Count > 0 && processes[0].Step.Device != done.Machine)
+        {
+            string type = _run.Machines.Single(machine => machine.Name == done.Machine).Type;
+            if (_run.TimeLimits.FirstOrDefault(limit => limit.After == type
+                && limit.Before == processes[0].MachineType) is TimeLimit active)
+            {
+                TimeSpan wait = processes[0].Step.Start - done.End;
+                _late += wait > active.Planned ? 1 : 0;
+                isRejected = wait > active.Maximum;
+            }
+        }
+
         foreach (((ProcessStep first, string after), (ProcessStep next, string before))
             in processes.Zip(processes.Skip(1)))
         {
@@ -298,19 +339,30 @@ internal sealed class PlanCheck
     /// <summary>Follows each vehicle from transport to transport.</summary>
     private IEnumerable<string> VehicleProblems()
     {
-        foreach (IGrouping<string, TransportStep> group in
-            _steps.OfType<TransportStep>().GroupBy(step => step.Vehicle))
+        ILookup<string, TransportStep> all =
+            _steps.OfType<TransportStep>().ToLookup(step => step.Vehicle);
+        foreach (string unknown in all.Select(group => group.Key)
+            .Except(_state.Vehicles.Select(vehicle => vehicle.Name)))
         {
-            if (_run.Fleet?.Vehicles.SingleOrDefault(entry => entry.Name == group.Key)
-                is not Vehicle vehicle)
+            yield return $"The vehicle {unknown} is unknown.";
+            yield break;
+        }
+
+        foreach (VehicleState vehicle in _state.Vehicles)
+        {
+            TransportStep[] first = [.. FirstTasks(vehicle, all[vehicle.Name])];
+            foreach (string problem in FirstTransportProblems(vehicle, first))
             {
-                yield return $"The vehicle {group.Key} is unknown.";
+                yield return problem;
                 yield break;
             }
 
-            string area = _places[vehicle.Start].Area;
-            TimeSpan freeAt = TimeSpan.Zero;
-            foreach (TransportStep[] tasks in group.Chunk(3))
+            string area = first.Any(step => step.Task is TransportTask.Drive)
+                || vehicle.Work is { Task: VehicleTask.Unload }
+                ? first[0].EndArea
+                : vehicle.Area;
+            TimeSpan freeAt = first.Select(step => step.End).LastOrDefault(vehicle.FreeAt);
+            foreach (TransportStep[] tasks in all[vehicle.Name].Skip(first.Length).Chunk(3))
             {
                 if (!tasks.Select(step => step.Task).SequenceEqual(Enum.GetValues<TransportTask>())
                     || tasks.DistinctBy(step => (step.Part, step.StartArea, step.EndArea)).Count() > 1
@@ -328,6 +380,82 @@ internal sealed class PlanCheck
                 freeAt = tasks[2].End;
                 area = tasks[2].EndArea;
             }
+        }
+    }
+
+    /// <summary>Returns the tasks that end the transport which started before the plan.</summary>
+    private static IEnumerable<TransportStep> FirstTasks(
+        VehicleState vehicle, IEnumerable<TransportStep> steps)
+    {
+        if (vehicle.Work is null)
+        {
+            yield break;
+        }
+
+        foreach (TransportStep step in steps)
+        {
+            yield return step;
+            if (step.Task is TransportTask.ReleaseVehicle)
+            {
+                yield break;
+            }
+        }
+    }
+
+    /// <summary>Checks the end of a transport that started before the plan. A vehicle that came for a
+    /// part can also leave without it.</summary>
+    private IEnumerable<string> FirstTransportProblems(VehicleState vehicle, TransportStep[] tasks)
+    {
+        if (vehicle.Work is not VehicleWork work)
+        {
+            yield break;
+        }
+
+        bool mustDrive = work.Task is VehicleTask.Drive
+            || (work.Task is VehicleTask.Load && tasks.Length > 1);
+        TransportTask[] expected = mustDrive
+            ? [TransportTask.Drive, TransportTask.ReleaseVehicle]
+            : [TransportTask.ReleaseVehicle];
+        if (!tasks.Select(step => step.Task).SequenceEqual(expected)
+            || tasks.Any(step => (step.Part, step.StartArea, step.EndArea)
+                != (work.Part, work.StartArea, work.EndArea)))
+        {
+            yield return $"The vehicle {vehicle.Name} does not end its transport of {work.Part}.";
+            yield break;
+        }
+
+        (TransportStep? drive, TransportStep release) = (mustDrive ? tasks[0] : null, tasks[^1]);
+        if (drive is not null && drive.End - drive.Start != TripTime(work.StartArea, work.EndArea))
+        {
+            yield return WrongDuration(drive);
+        }
+
+        if (release.End != release.Start)
+        {
+            yield return WrongDuration(release);
+        }
+
+        // Each arm movement at the vehicle has its earliest and its latest time.
+        MoveStep[] moves =
+        [
+            .. _steps.OfType<MoveStep>().Where(step => step.Part == work.Part
+                && step.Number < release.Number
+                && (step.From is null || step.To is null)),
+        ];
+        bool isLoaded = work.Task is VehicleTask.Load && drive is not null;
+        bool isUnloaded = isLoaded || work.Task is VehicleTask.Drive or VehicleTask.Unload;
+        MoveStep? load = isLoaded ? moves.FirstOrDefault() : null;
+        MoveStep? unload = isUnloaded ? moves.LastOrDefault() : null;
+        if (moves.Length != (isLoaded ? 1 : 0) + (isUnloaded ? 1 : 0)
+            || release.Start < vehicle.FreeAt
+            || (load is not null && (load.To is not null
+                || load.Start < vehicle.FreeAt || load.End > drive!.Start
+                || load.Number > drive.Number))
+            || (unload is not null && (unload.From is not null
+                || unload.Start < (drive?.End ?? vehicle.FreeAt) || unload.End > release.Start
+                || unload.Number < (drive?.Number ?? 0))))
+        {
+            yield return $"The arms do not load and unload the vehicle {vehicle.Name} correctly.";
         }
     }
 

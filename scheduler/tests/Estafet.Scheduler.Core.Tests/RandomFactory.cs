@@ -27,6 +27,7 @@ internal sealed class RandomFactory(int seed)
             .. Places(areas[^1], "bay", PlaceType.Bay, _random.Next(0, 6)),
             .. machines.Select(machine => Example.Place(machine.Name, machine.Area, PlaceType.Machine)),
             .. robots.SelectMany(PlacesOf),
+            .. Places(areas[0], "reject", PlaceType.Reject, 6),
         ];
         return example with
         {

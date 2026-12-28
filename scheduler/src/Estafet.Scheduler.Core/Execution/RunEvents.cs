@@ -16,12 +16,30 @@ internal sealed record DeviceSilent(TimeSpan Time, string Device, string Address
 /// <param name="Time">The time.</param>
 /// <param name="Plan">The plan.</param>
 /// <param name="Quality">How good the plan is.</param>
-/// <param name="SimpleRule">How good the plan of the simple rule is. No device does it.</param>
+/// <param name="SimpleRule">How good the plan of the simple rule is, or null for a new plan during the run.
+/// No device does it.</param>
 /// <param name="Error">What was wrong in another plan that the planner made and does not use, or null
 /// without an error.</param>
+/// <param name="StoppedByTime">The computer was too slow for the full search, so the same run can get a
+/// different plan the next time.</param>
 internal sealed record PlanMade(
-    TimeSpan Time, Plan Plan, PlanQuality Quality, PlanQuality SimpleRule, string? Error = null)
+    TimeSpan Time,
+    Plan Plan,
+    PlanQuality Quality,
+    PlanQuality? SimpleRule,
+    string? Error = null,
+    bool StoppedByTime = false)
     : RunEvent(Time);
+
+/// <summary>A part arrived during the run.</summary>
+internal sealed record PartArrived(TimeSpan Time, string Part) : RunEvent(Time);
+
+/// <summary>A part is not good, so it goes to the reject place.</summary>
+internal sealed record PartRejected(TimeSpan Time, string Part, string Reason) : RunEvent(Time);
+
+/// <summary>The planner did not have a new plan in time, or it found none. The old plan continues.
+/// </summary>
+internal sealed record PlanMissed(TimeSpan Time, string Reason) : RunEvent(Time);
 
 /// <summary>All devices are ready, and the first plan exists.</summary>
 internal sealed record RunStarted(TimeSpan Time) : RunEvent(Time);

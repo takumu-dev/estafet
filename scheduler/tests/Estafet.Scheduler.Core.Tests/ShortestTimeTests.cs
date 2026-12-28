@@ -18,5 +18,5 @@ public sealed class ShortestTimeTests
         Assert.Equal(TimeSpan.FromSeconds(3 * 54), ShortestTimeOf(Example.Run(parts: 3, places: 3)));
 
     private static TimeSpan ShortestTimeOf(RunFile run) => ShortestTime.For(
-        Assert.IsType<Checked<PlanningProblem>.Valid>(RouteFinder.Find(run, run.Parts)).Value);
+        Assert.IsType<Checked<PlanningProblem>.Valid>(RouteFinder.Find(run, FactoryState.AtStart(run))).Value);
 }

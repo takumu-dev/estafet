@@ -30,7 +30,7 @@ public sealed class CpSatOptimizerTests
 
         // The wash machine works without a pause. This time is also the result of a calculation by hand.
         Assert.Equal(new PlanQuality(0, 0, TimeSpan.FromSeconds(3810.5)), plan.Best.Quality);
-        Assert.True(plan.Best.Quality.IsBetterThan(plan.SimpleRule.Quality));
+        Assert.True(plan.Best.Quality.IsBetterThan(plan.SimpleRule!.Quality));
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public sealed class CpSatOptimizerTests
         PlanningResult.Found plan = PlanInTime(WithTwoTimesTheParts(TwelveParts()));
 
         Assert.Equal((0, 0), (plan.Best.Quality.Rejected, plan.Best.Quality.Late));
-        Assert.True(plan.Best.Quality.TotalTime < 0.9 * plan.SimpleRule.Quality.TotalTime);
+        Assert.True(plan.Best.Quality.TotalTime < 0.9 * plan.SimpleRule!.Quality.TotalTime);
     }
 
     /// <summary>With less work for the proof, the search with many threads makes the plan.</summary>
@@ -79,9 +79,9 @@ public sealed class CpSatOptimizerTests
 
         FakeLogger<CpSatOptimizer> logger = new();
 
-        Checked<Schedule> result = new CpSatOptimizer(_realLimits, time, logger).Improve(problem, start);
+        Checked<SearchResult> result = new CpSatOptimizer(_realLimits, time, logger).Improve(problem, start);
 
-        Assert.Same(start, Assert.IsType<Checked<Schedule>.Valid>(result).Value);
+        Assert.Same(start, Assert.IsType<Checked<SearchResult>.Valid>(result).Value.Schedule);
         Assert.Contains("because the computer is slow", Assert.Single(logger.Messages), Ordinal);
     }
 
@@ -376,11 +376,11 @@ public sealed class CpSatOptimizerTests
         PlanningProblem problem,
         Schedule start,
         SearchLimits? limits = null,
-        TimeProvider? time = null) => Assert.IsType<Checked<Schedule>.Valid>(
-            Optimizer(limits ?? _limits, time ?? TimeProvider.System).Improve(problem, start)).Value;
+        TimeProvider? time = null) => Assert.IsType<Checked<SearchResult>.Valid>(
+            Optimizer(limits ?? _limits, time ?? TimeProvider.System).Improve(problem, start)).Value.Schedule;
 
     private static PlanningProblem ProblemOf(RunFile run) =>
-        Assert.IsType<Checked<PlanningProblem>.Valid>(RouteFinder.Find(run, run.Parts)).Value;
+        Assert.IsType<Checked<PlanningProblem>.Valid>(RouteFinder.Find(run, FactoryState.AtStart(run))).Value;
 
     private static Schedule FollowRule(PlanningProblem problem, int partsInProcess)
     {
@@ -394,5 +394,5 @@ public sealed class CpSatOptimizerTests
 
     private static PlanQuality QualityOf(PlanningProblem problem, Schedule schedule) =>
         Assert.IsType<Checked<PlanQuality>.Valid>(PlanCheck.Check(
-            problem.Run, problem.Run.Parts, StepWriter.Write(problem, schedule))).Value;
+            problem.Run, problem.State, StepWriter.Write(problem, schedule))).Value;
 }
