@@ -112,5 +112,10 @@ MACHINE_MOVEMENTS: Mapping[str, tuple[MovingPart, ...]] = MappingProxyType(
             Slide("carriage", (0, 1, 0), speed=0.04, stops=(0.05, -0.05)),
             Slide("probe", (0, 0, 1), speed=0.9, stops=(-0.55,)),
         ),
+        # The head goes down, and the arm with the nozzles turns above the part.
+        "wash": (
+            Slide("lift", (0, 0, 1), speed=0.9, stops=(-0.55,)),
+            Turn("spray_arm", (0, 0, 1), speed=_FULL_TURN),
+        ),
     }
 )

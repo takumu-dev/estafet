@@ -1102,7 +1102,8 @@
           "Estafet.Scheduler.Plugins.CncOpcUa": "[0.0.0, )",
           "Estafet.Scheduler.Plugins.Fleet": "[0.0.0, )",
           "Estafet.Scheduler.Plugins.Inspection": "[0.0.0, )",
-          "Estafet.Scheduler.Plugins.StorageSoap": "[0.0.0, )"
+          "Estafet.Scheduler.Plugins.StorageSoap": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.WashModbus": "[0.0.0, )"
         }
       },
       "estafet.scheduler.clocks.simulated": {
@@ -1150,7 +1151,8 @@
       "estafet.scheduler.plugins.armtext": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )"
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.TcpConnections": "[0.0.0, )"
         }
       },
       "estafet.scheduler.plugins.cncopcua": {
@@ -1190,11 +1192,21 @@
           "xunit.v3.extensibility.core": "[4.0.4, )"
         }
       },
+      "estafet.scheduler.plugins.washmodbus": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.TcpConnections": "[0.0.0, )"
+        }
+      },
       "estafet.scheduler.restconnections": {
         "type": "Project",
         "dependencies": {
           "Estafet.Scheduler.Plugins": "[0.0.0, )"
         }
+      },
+      "estafet.scheduler.tcpconnections": {
+        "type": "Project"
       },
       "Google.Protobuf": {
         "type": "CentralTransitive",

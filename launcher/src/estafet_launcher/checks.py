@@ -26,7 +26,7 @@ _RESERVED_NAMES = {
 # The start command builds these programs. Each one simulates the devices for one plugin of the
 # scheduler, and has the name of this plugin.
 _SIMULATED_ARMS = {"arm-grpc", "arm-ros2", "arm-text"}
-_SIMULATED_MACHINES = {"cnc-opcua", "inspection"}
+_SIMULATED_MACHINES = {"cnc-opcua", "inspection", "wash-modbus"}
 _SIMULATED_STORAGE_ROBOTS = {"storage-soap"}
 _SIMULATED_FLEET_MANAGERS = {"fleet"}
 

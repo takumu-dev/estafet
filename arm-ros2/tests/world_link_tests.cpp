@@ -1,9 +1,9 @@
 #include "world_link.hpp"
 
-#include "failure.hpp"
 #include "kinematics.hpp"
 #include "mover.hpp"
-#include "server.hpp"
+#include <estafet/failure.hpp>
+#include <estafet/testing/server.hpp>
 #include <estafet/world.grpc.pb.h>
 #include <estafet/world.pb.h>
 

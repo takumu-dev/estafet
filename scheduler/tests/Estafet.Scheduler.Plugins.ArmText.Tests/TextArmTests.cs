@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Estafet.Scheduler.Plugins.Testing;
+using Estafet.Scheduler.TcpConnections;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Plugins.ArmText.Tests;
@@ -18,13 +19,15 @@ public sealed class TextArmTests : IAsyncDisposable
     private readonly FakeTimeProvider _realTime = new();
     private readonly List<OrderReport> _reports = [];
     private readonly LineServer _server;
+    private readonly TcpConnection _tcp;
     private readonly LineConnection _lines;
     private readonly TextArm _arm;
 
     public TextArmTests()
     {
         _server = new LineServer(_ => _answers.TryDequeue(out string? answer) ? answer : null);
-        _lines = new LineConnection("127.0.0.1", _server.Port, _realTime);
+        _tcp = new TcpConnection("127.0.0.1", _server.Port, _realTime);
+        _lines = new LineConnection(_tcp);
         _arm = new TextArm(
             "arm-3", _lines, new ConnectionKeeper(TimeProvider.System), _clock, _askInterval);
     }
@@ -33,6 +36,7 @@ public sealed class TextArmTests : IAsyncDisposable
     {
         await _arm.DisposeAsync();
         _lines.Dispose();
+        _tcp.Dispose();
         await _server.DisposeAsync();
     }
 

@@ -1,10 +1,10 @@
 #include "mover.hpp"
 
-#include "failure.hpp"
 #include "fakes.hpp"
 #include "kinematics.hpp"
 #include "orders.hpp"
-#include "run_clock.hpp"
+#include <estafet/failure.hpp>
+#include <estafet/run_clock.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>

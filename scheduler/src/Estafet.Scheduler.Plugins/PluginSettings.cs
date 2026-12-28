@@ -32,6 +32,25 @@ public static class PluginSettings
             return new Checked<T>.NotValid($"The settings are not correct: {error.Message}");
         }
     }
+
+    /// <summary>
+    /// Reads the settings of a plugin that asks its device again and again. The time between two
+    /// questions must be above 0.
+    /// </summary>
+    /// <typeparam name="T">A record with one property for each setting.</typeparam>
+    /// <param name="settings">The settings in the factory file.</param>
+    public static Checked<T> ReadWithAskInterval<T>(JsonElement settings)
+        where T : IAskSettings =>
+        Read<T>(settings).AndThen<T>(value => value.AskInterval > TimeSpan.Zero
+            ? new Checked<T>.Valid(value)
+            : new Checked<T>.NotValid("The setting ask_interval is not above 0."));
+}
+
+/// <summary>The settings of a plugin for a device that sends no events.</summary>
+public interface IAskSettings
+{
+    /// <summary>The plugin asks for the state after this time.</summary>
+    TimeSpan AskInterval { get; }
 }
 
 /// <summary>The settings of a plugin that has none. Each setting in the factory file is an error.

@@ -74,7 +74,7 @@ else
 fi
 
 for program in launcher "$world" arm-grpc arm-ros2 arm-text cnc-opcua inspection storage-soap fleet \
-  vehicle vehicle-broker scheduler; do
+  vehicle vehicle-broker wash-modbus scheduler; do
   echo "Building $program ..."
   docker build --quiet --target "$program" --tag "estafet-$program:local" . >/dev/null
 done

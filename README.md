@@ -6,8 +6,8 @@ each robot has its own API, and the scheduler controls the factory only through
 these APIs.
 
 The project is at its start, and there is no release yet. Until now, the factory
-has three areas: one with an inspection machine, one with a CNC machine, and the bay,
-where parts come into the factory and leave it. Each area has an arm, and two vehicles
+has three areas: one with an inspection machine, one with a CNC machine and a wash machine,
+and the bay, where parts come into the factory and leave it. Each area has an arm, and two vehicles
 take the parts from one area to another. A robot puts parts into a high storage rack
 beside the inspection machine and takes them out. The scheduler does the parts one after
 the other.
@@ -36,8 +36,8 @@ starts and ends. Ctrl+C stops the run. An active movement of an arm ends first.
 The options `--window` and `--fast` are not possible together, and also not
 `--window` and `--stop-at-end`.
 
-In the 3D window, a machine moves its tool or its measuring head while it works, and its
-signal light shows its state:
+In the 3D window, a machine moves its tool, its measuring head or its spray arm while it
+works, and its signal light shows its state:
 
 | Light  | Meaning                                                              |
 | ------ | -------------------------------------------------------------------- |
@@ -45,12 +45,15 @@ signal light shows its state:
 | Yellow | The machine waits for an order                                       |
 | Red    | The last order failed, or the program of the machine does not answer |
 
+In the scenario `washing`, arm 1 takes two parts from the CNC to the wash, and a third part
+only to the wash.
+
 A part can also start and end in the storage rack. The scenario `storage` shows this:
 the robot of the rack and the arm pass each part through two transfer places, one for
 each direction.
 
 The bay has 15 places on three racks around its arm. In the scenario `bay`, two parts
-come into the factory there. One of them goes to both machines and leaves the factory at
+come into the factory there. One of them goes to the CNC and the inspection and leaves the factory at
 the bay again, and the other one ends in the storage rack.
 
 The file in `factories/` has the position of each object. If you change a
@@ -62,7 +65,13 @@ models are not real. The start command checks the file, and explains each error 
 sentence.
 
 Each run has a folder in `runs/`, with a SQLite file of its plan and its orders,
-and with all data that is necessary to do the run again.
+and with all data that is necessary to do the run again. The view `process` in this file
+has the start, the end and the state of each process, and the time since the last process of the
+same part. For example, this is the time between the cut and the wash:
+
+```sh
+sqlite3 -header -column runs/<name>/*.sqlite "SELECT * FROM process"
+```
 
 ## Fast runs
 
@@ -101,6 +110,7 @@ flowchart LR
   scheduler -- gRPC --> arm2[Arm 2]
   scheduler -- Text over TCP --> arm3[Arm 3]
   scheduler -- OPC UA --> cnc[CNC machine]
+  scheduler -- Modbus TCP --> wash[Wash machine]
   scheduler -- REST --> inspection[Inspection machine]
   scheduler -- REST with events --> fleet[Fleet manager]
   scheduler -- SOAP --> storage[Storage robot]
@@ -110,6 +120,7 @@ flowchart LR
   arm2 -- world link --> world
   arm3 -- world link --> world
   cnc -- world link --> world
+  wash -- world link --> world
   inspection -- world link --> world
   storage -- world link --> world
   vehicles -- world link --> world
@@ -166,6 +177,7 @@ change of the planner or of the other plugins.
 | `scripts/`      | The checks                                                                                                     |
 | `storage-soap/` | The program of a storage robot with a SOAP 1.1 API, in TypeScript                                              |
 | `vehicle/`      | The program of a vehicle with the VDA 5050 interface, in Python                                                |
+| `wash-modbus/`  | The program of a wash machine with Modbus TCP, in C++                                                          |
 | `web/`          | The web page, in TypeScript with React                                                                         |
 | `world/`        | The world program: it gives the clock and the world link, with Gazebo or with a simple calculation             |
 

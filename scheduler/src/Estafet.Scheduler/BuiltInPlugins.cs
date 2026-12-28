@@ -6,6 +6,7 @@ using Estafet.Scheduler.Plugins.CncOpcUa;
 using Estafet.Scheduler.Plugins.Fleet;
 using Estafet.Scheduler.Plugins.Inspection;
 using Estafet.Scheduler.Plugins.StorageSoap;
+using Estafet.Scheduler.Plugins.WashModbus;
 
 namespace Estafet.Scheduler;
 
@@ -22,5 +23,6 @@ internal static class BuiltInPlugins
         new FleetPlugin(),
         new InspectionPlugin(),
         new StorageSoapPlugin(),
+        new WashModbusPlugin(),
     ];
 }

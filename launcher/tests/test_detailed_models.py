@@ -12,7 +12,7 @@ from typing import Any
 from xml.etree import ElementTree as ET
 
 import pytest
-from estafet_common.machine_movements import MACHINE_MOVEMENTS
+from estafet_common.machine_movements import MACHINE_MOVEMENTS, Slide
 from estafet_launcher.__main__ import main
 
 ROOT = Path(__file__).parents[2]
@@ -162,6 +162,11 @@ def _links(models: dict[str, ET.Element]) -> dict[tuple[str, str], ET.Element]:
             ("inspection-1", "inspection-1-moving-parts"),
             "okulavo-s2",
             {"body", "light", "carriage", "probe"},
+        ),
+        (
+            ("wash-1", "wash-1-moving-parts"),
+            "spulvana-w2",
+            {"body", "light", "lift", "spray_arm"},
         ),
         (("arm-1",), "brontavel-b6", ARM_PARTS),
         (("arm-2",), "ostrimek-t6", ARM_PARTS),
@@ -320,6 +325,22 @@ def test_detailed_moving_parts_do_not_go_lower_than_the_simple_ones(root: Path) 
 
     for name, height in lowest(_models(root)).items():
         assert detailed[name] > height - 0.001
+
+
+def test_the_beam_of_the_wash_holds_the_head_also_when_it_is_down(root: Path) -> None:
+    [lift, _] = MACHINE_MOVEMENTS["wash"]
+    assert isinstance(lift, Slide)
+    detailed = _models(root)
+    shutil.rmtree(root / "models")
+    simple = _models(root)
+
+    [beam] = (s for s in simple["wash-1"].iter("visual") if s.attrib["name"] == "beam_visual")
+    middle, thickness = (
+        float((beam.findtext(path) or "").split()[2]) for path in ("pose", "geometry/box/size")
+    )
+    for models in (detailed, simple):
+        head = _links(models)["wash-1-moving-parts", "lift"]
+        assert _limits(head)[2][1] + min(lift.stops) > middle + thickness / 2 + 0.05
 
 
 def _blocks(project: Path) -> Iterator[bytes]:

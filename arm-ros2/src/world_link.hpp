@@ -2,7 +2,9 @@
 
 #include "mover.hpp"
 #include "planned_mover.hpp"
+#include <estafet/failure.hpp>
 #include <estafet/world.grpc.pb.h>
+#include <estafet/world_request.hpp>
 
 #include <grpcpp/channel.h>
 
@@ -14,15 +16,12 @@
 /// The connections to the world program. See api/world/world.proto.
 namespace estafet::arm {
 
-/// The longest time for an answer of the world program, in real time. A movement gets more time,
-/// because the 3D world can be slower than real time.
-inline constexpr std::chrono::duration<double> answer_limit{10.0};
-
-/// The hardware of one arm, behind the world link.
+/// The hardware of one arm, behind the world link. A movement gets more time for its answer than
+/// `limit`, because the 3D world can be slower than real time.
 class GrpcWorldLink final : public WorldLink {
   public:
     GrpcWorldLink(const std::shared_ptr<grpc::Channel>& channel, std::string arm,
-                  std::chrono::duration<double> limit = answer_limit);
+                  std::chrono::duration<double> limit = world_answer_limit);
 
     [[nodiscard]] Result<Joints> move_joints(const Joints& target, double seconds,
                                              const std::stop_token& stop) override;
@@ -40,7 +39,7 @@ class GrpcWorldLink final : public WorldLink {
 class GrpcPlacesLink final : public PlacesLink {
   public:
     explicit GrpcPlacesLink(const std::shared_ptr<grpc::Channel>& channel,
-                            std::chrono::duration<double> limit = answer_limit);
+                            std::chrono::duration<double> limit = world_answer_limit);
 
     [[nodiscard]] Result<std::string> part_in(const std::string& place,
                                               const std::stop_token& stop) override;

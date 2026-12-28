@@ -31,6 +31,8 @@ _PURPLE = "0.52 0.34 0.62"
 _GLASS = "0.35 0.75 0.95"
 _WHITE = "0.86 0.88 0.90"
 _TEAL = "0.10 0.45 0.50"
+_STEEL = "0.70 0.73 0.76"
+_MAGENTA = "0.70 0.10 0.38"
 # The signal light has this color until the world program sets the first one.
 _LIGHT_IS_OFF = "0.45 0.45 0.45"
 
@@ -205,6 +207,55 @@ def _cnc_tool(height: float) -> Shapes:
     )
 
 
+def _wash(width: float, depth: float, height: float) -> Shapes:
+    """Return a grid above a basin, two water tanks behind it, and a beam that carries the head."""
+    grid = together(
+        visual(f"slot_{index}", box((0.36, 0.012, 0.004)), DARK, f"0 {y:g} {height:g} 0 0 0")
+        for index, y in enumerate((-0.12, -0.09, 0.09, 0.12))
+    )
+    tanks = together(
+        solid(f"{side}_tank", cylinder(0.10, 0.80), _STEEL, f"{x:g} 0.285 {height + 0.40:g} 0 0 0")
+        for side, x in (("left", -0.16), ("right", 0.16))
+    )
+    return (
+        _table(width, depth, height, _STEEL)
+        + visual("mark", box((0.09, 0.16, 0.002)), GRAY, f"0 0 {height:g} 0 0 0")
+        + grid
+        + tanks
+        + solid("column", box((0.10, 0.10, 1.00)), GRAY, f"0 0.33 {height + 0.50:g} 0 0 0")
+        + solid("beam", box((0.14, 0.45, 0.09)), _MAGENTA, f"0 0.155 {height + 0.93:g} 0 0 0")
+    )
+
+
+def _wash_lift(height: float) -> Shapes:
+    """Return a pipe with two guide rods, and the motor of the spray arm at their end.
+
+    They are so long that the beam also holds them when the head is down.
+    """
+    rods = together(
+        visual(f"{side}_rod", cylinder(0.0065, 0.77), _STEEL, f"{x:g} 0 {height + 1.225:g} 0 0 0")
+        for side, x in (("left", -0.036), ("right", 0.036))
+    )
+    return (
+        visual("pipe", cylinder(0.015, 0.87), _STEEL, f"0 0 {height + 1.225:g} 0 0 0")
+        + rods
+        + visual("motor", cylinder(0.05, 0.07), _MAGENTA, f"0 0 {height + 0.81:g} 0 0 0")
+    )
+
+
+def _wash_spray_arm(height: float) -> Shapes:
+    """Return a bar with nozzles. One end has a different color, so that people see how it turns."""
+    nozzles = together(
+        visual(f"nozzle_{index}", cylinder(0.008, 0.03), DARK, f"{x:g} 0 {height + 0.725:g} 0 0 0")
+        for index, x in enumerate((-0.15, -0.09, -0.03, 0.03, 0.09, 0.15))
+    )
+    return (
+        visual("bar", box((0.34, 0.03, 0.025)), _STEEL, f"0 0 {height + 0.7525:g} 0 0 0")
+        + visual("end", box((0.03, 0.034, 0.029)), _MAGENTA, f"0.157 0 {height + 0.7525:g} 0 0 0")
+        + nozzles
+    )
+
+
 # The machine type in the factory file selects the model.
 MACHINE_MODELS: Mapping[str, MachineModel] = MappingProxyType(
     {
@@ -221,6 +272,13 @@ MACHINE_MODELS: Mapping[str, MachineModel] = MappingProxyType(
             shapes=_inspection,
             moving_shapes={"carriage": _inspection_carriage, "probe": _inspection_probe},
             light=(0, 0.28, 0.90),
+        ),
+        "wash": MachineModel(
+            width=0.56,
+            depth=0.6,
+            shapes=_wash,
+            moving_shapes={"lift": _wash_lift, "spray_arm": _wash_spray_arm},
+            light=(0, 0.33, 1.00),
         ),
     }
 )

@@ -66,6 +66,15 @@ def _remove_storage(root: Path) -> None:
     path.write_text(yaml.safe_dump(factory), encoding="utf-8")
 
 
+def _remove_wash(root: Path) -> None:
+    """Make a factory without the wash, so that its floor is free for a test."""
+    path = root / "factories/standard.yaml"
+    factory = yaml.safe_load(path.read_text(encoding="utf-8"))
+    machines = factory["areas"]["machining"]["machines"]
+    machines[:] = [machine for machine in machines if machine["name"] != "wash-1"]
+    path.write_text(yaml.safe_dump(factory), encoding="utf-8")
+
+
 def _run(root: Path) -> RunFile:
     run = read_run_file(root / "run/run.json")
     assert isinstance(run, RunFile)
@@ -83,7 +92,7 @@ def _pose(model: ET.Element) -> list[float]:
 
 
 @pytest.mark.parametrize(
-    "scenario", ["bay", "machining", "one-part", "storage", "three-shapes", "two-areas"]
+    "scenario", ["bay", "machining", "one-part", "storage", "three-shapes", "two-areas", "washing"]
 )
 def test_the_run_file_obeys_its_schema(root: Path, scenario: str) -> None:
     assert _launch(root, scenario) == 0
@@ -131,6 +140,7 @@ def test_each_device_has_the_simulated_program_of_its_plugin(root: Path) -> None
     assert images["cnc-1"] == "estafet-cnc-opcua"
     assert images["inspection-1"] == "estafet-inspection"
     assert images["storage-robot-1"] == "estafet-storage-soap"
+    assert images["wash-1"] == "estafet-wash-modbus"
     assert images["fleet-1"] == "estafet-fleet"
     assert images["vehicle-1"] == images["vehicle-2"] == "estafet-vehicle"
 
@@ -186,10 +196,11 @@ def test_the_type_of_a_machine_selects_its_model(root: Path) -> None:
     models = _models(root)
     shapes = {
         name: {shape.attrib["name"] for shape in models[f"{name}-moving-parts"].iter("visual")}
-        for name in ("cnc-1", "inspection-1")
+        for name in ("cnc-1", "inspection-1", "wash-1")
     }
-    assert "spindle_visual" in shapes["cnc-1"] - shapes["inspection-1"]
-    assert "camera_visual" in shapes["inspection-1"] - shapes["cnc-1"]
+    assert "spindle_visual" in shapes["cnc-1"] - shapes["inspection-1"] - shapes["wash-1"]
+    assert "camera_visual" in shapes["inspection-1"] - shapes["cnc-1"] - shapes["wash-1"]
+    assert "nozzle_0_visual" in shapes["wash-1"] - shapes["cnc-1"] - shapes["inspection-1"]
 
 
 def test_each_machine_has_a_signal_light_with_the_name_that_the_world_program_uses(
@@ -347,7 +358,7 @@ def test_only_the_device_programs_and_the_world_are_on_the_network_of_the_world_
 
     services = _compose(root)["services"]
     on_link = {name for name, service in services.items() if "link" in service.get("networks", [])}
-    devices = {"arm-1", "arm-2", "arm-3", "cnc-1", "inspection-1", "storage-robot-1"}
+    devices = {"arm-1", "arm-2", "arm-3", "cnc-1", "inspection-1", "storage-robot-1", "wash-1"}
     vehicles = {"vehicle-1", "vehicle-2"}
     assert on_link == {"world", *devices, *vehicles}
     assert services["scheduler"]["networks"] == ["devices"]
@@ -394,7 +405,7 @@ def test_the_scheduler_stops_before_the_devices_and_the_devices_before_the_world
     assert _launch(root) == 0
 
     services = _compose(root)["services"]
-    devices = {"arm-1", "arm-2", "arm-3", "cnc-1", "inspection-1", "storage-robot-1"}
+    devices = {"arm-1", "arm-2", "arm-3", "cnc-1", "inspection-1", "storage-robot-1", "wash-1"}
     vehicles = {"vehicle-1", "vehicle-2"}
     after = {name: service.get("depends_on", {}).keys() for name, service in services.items()}
     assert after["scheduler"] == {"world", "vehicle-broker", "fleet-1", *devices, *vehicles}
@@ -442,7 +453,7 @@ def test_a_different_factory_can_replace_the_one_in_the_scenario(root: Path) -> 
         ("factories/standard.yaml", ("name: arm-2", "name: world"), "world is reserved"),
         ("scenarios/one-part.yaml", ("B: 1", "B: 7"), "not enough waiting places"),
         ("scenarios/one-part.yaml", ("inspection/1", "inspection/2"), "program inspection/2"),
-        ("scenarios/one-part.yaml", ("inspection/1", "washing/1"), "has no washing machine"),
+        ("scenarios/one-part.yaml", ("inspection/1", "oven/1"), "has no oven machine"),
         ("scenarios/one-part.yaml", ("parts: { B: 1 }", "parts: { D: 1 }"), "D has no route"),
         ("factories/standard.yaml", ("name: arm-2", 'name: "arm-2\\n"'), "not possible in a text"),
         (
@@ -565,6 +576,7 @@ def test_an_arm_must_reach_only_the_places_of_its_area(
 ) -> None:
     # The arm of the other area stands beside this place.
     _change(root / "factories/standard.yaml", "position: [4.7, 0.0]", "position: [0.7, 4.0]")
+    _remove_wash(root)
 
     assert _launch(root) == 1
 
@@ -572,8 +584,8 @@ def test_an_arm_must_reach_only_the_places_of_its_area(
 
 
 def test_one_machine_that_accepts_the_part_is_sufficient(root: Path) -> None:
-    second = """        turn: 270
-      - name: inspection-2
+    first = "        position: [4.7, 0.0]\n        turn: 270\n"
+    second = """      - name: inspection-2
         type: inspection
         vendor: Okulavo
         model: S2
@@ -582,9 +594,8 @@ def test_one_machine_that_accepts_the_part_is_sufficient(root: Path) -> None:
         address: http://inspection-2:8080
         position: [3.3, 0.0]
         turn: 90
-    places:
 """
-    _change(root / "factories/standard.yaml", "        turn: 270\n    places:\n", second)
+    _change(root / "factories/standard.yaml", first, first + second)
     _remove_storage(root)
 
     assert _launch(root) == 0
@@ -737,7 +748,7 @@ def test_a_fast_run_has_the_same_data_and_no_3d_world(root: Path) -> None:
     assert not (root / "run/world.sdf").exists()
     services = _compose(root)["services"]
     movers = {"arm-1", "arm-2", "arm-3", "storage-robot-1", "vehicle-1", "vehicle-2"}
-    devices = {"cnc-1", "inspection-1", "fleet-1", *movers}
+    devices = {"cnc-1", "inspection-1", "wash-1", "fleet-1", *movers}
     assert services.keys() == {"world", *devices, "vehicle-broker", "scheduler"}
     assert services["world"]["image"].startswith("estafet-world-fast:")
     assert "devices" not in services["world"]
@@ -756,14 +767,14 @@ def test_a_missing_scenario_stops_the_start_with_the_reason(
 def test_a_machine_type_that_the_factory_does_not_have_stops_the_start(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _change(root / "factories/standard.yaml", "type: inspection", "type: washing")
+    _change(root / "factories/standard.yaml", "type: inspection", "type: oven")
 
     assert _launch(root) == 1
 
     assert capsys.readouterr().err.splitlines() == [
         (
-            "inspection-1: The 3D world has no model for the machine type washing, only for cnc, "
-            "inspection."
+            "inspection-1: The 3D world has no model for the machine type oven, only for cnc, "
+            "inspection, wash."
         ),
         "The factory has no inspection machine for the part type B.",
     ]

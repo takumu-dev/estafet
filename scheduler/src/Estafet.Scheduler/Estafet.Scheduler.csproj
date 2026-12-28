@@ -10,6 +10,7 @@
     <ProjectReference Include="../Estafet.Scheduler.Plugins.Fleet/Estafet.Scheduler.Plugins.Fleet.csproj" />
     <ProjectReference Include="../Estafet.Scheduler.Plugins.Inspection/Estafet.Scheduler.Plugins.Inspection.csproj" />
     <ProjectReference Include="../Estafet.Scheduler.Plugins.StorageSoap/Estafet.Scheduler.Plugins.StorageSoap.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.Plugins.WashModbus/Estafet.Scheduler.Plugins.WashModbus.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Estafet.Scheduler.Tests" />
