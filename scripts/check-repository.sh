@@ -32,7 +32,8 @@ found=0
 git grep --untracked -n -i -E 'simulat|gazebo|world|\b3d\b' -- \
   'scheduler/src/Estafet.Scheduler.Core/*.cs*' 'scheduler/src/Estafet.Scheduler.Plugins*.cs*' \
   'scheduler/src/Estafet.Scheduler.GrpcConnections/*.cs*' \
-  'scheduler/src/Estafet.Scheduler.RestConnections/*.cs*' >&2 || found=$?
+  'scheduler/src/Estafet.Scheduler.RestConnections/*.cs*' \
+  'scheduler/src/Estafet.Scheduler.TcpConnections/*.cs*' >&2 || found=$?
 case "$found" in
   0) fail "The core and the plugins of the scheduler must not know the simulation (see the lines above)" ;;
   1) ;; # There is no such line.

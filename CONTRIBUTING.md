@@ -53,12 +53,13 @@ plugins for [gRPC](scheduler/src/Estafet.Scheduler.Plugins.ArmGrpc),
 [OPC UA](scheduler/src/Estafet.Scheduler.Plugins.CncOpcUa),
 [REST](scheduler/src/Estafet.Scheduler.Plugins.Inspection),
 [REST with events](scheduler/src/Estafet.Scheduler.Plugins.Fleet),
-[SOAP](scheduler/src/Estafet.Scheduler.Plugins.StorageSoap) and
+[SOAP](scheduler/src/Estafet.Scheduler.Plugins.StorageSoap),
+[Modbus TCP](scheduler/src/Estafet.Scheduler.Plugins.WashModbus) and
 [text over TCP](scheduler/src/Estafet.Scheduler.Plugins.ArmText).
 
-1. Make a project that uses only `Estafet.Scheduler.Plugins`, and for a gRPC or REST
-   API also `Estafet.Scheduler.GrpcConnections` or
-   `Estafet.Scheduler.RestConnections`. Its public class
+1. Make a project that uses only `Estafet.Scheduler.Plugins`, and for an API with gRPC,
+   REST or plain TCP also `Estafet.Scheduler.GrpcConnections`,
+   `Estafet.Scheduler.RestConnections` or `Estafet.Scheduler.TcpConnections`. Its public class
    implements `IArmPlugin`, `IMachinePlugin`, `IStorageRobotPlugin` or
    `IFleetManagerPlugin`. The class has the name of the plugin, and the list of the
    products (vendor and model) that it supports.
@@ -82,7 +83,7 @@ has its own clock, so the scheduler then uses the time when it got the report.
 
 ### Add a new type of machine
 
-A new type of machine, for example a washing machine, also needs a model for the 3D
+A new type of machine, for example an oven, also needs a model for the 3D
 world. The type in the factory file selects the model. For the scheduler, the type is
 only a name.
 
@@ -104,8 +105,9 @@ only a name.
    order, `WORKS` during an order, and `ERROR` after a failed order. Keep the call open.
    Send the state at each change, every 2 seconds, and after a lost connection. An order
    does not wait for this call. Good examples are the `...StateDisplay` classes in
-   [`cnc-opcua/`](cnc-opcua/src/estafet_cnc_opcua/world_link.py) and
-   [`inspection/`](inspection/src/world-link.ts).
+   [`cnc-opcua/`](cnc-opcua/src/estafet_cnc_opcua/world_link.py),
+   [`inspection/`](inspection/src/world-link.ts) and
+   [`wash-modbus/`](wash-modbus/src/world_link.cpp).
 
 The world program does the remaining work: it moves the parts while the machine works,
 brings them back to the start, and sets the color of the signal light. The tests in

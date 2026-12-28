@@ -22,17 +22,17 @@ The tests of the wash and of its plugin use these files.
 The scheduler writes the holding registers, and reads the input registers. All
 addresses start at 0. A number with 32 bits has its high word first.
 
-| Holding register | Meaning                                                  |
-| ---------------- | -------------------------------------------------------- |
-| 0 and 1          | The number of the order                                  |
-| 2                | The number of the wash program                           |
-| 3                | The command: 1 = start. The wash sets it back to 0.      |
+| Holding register | Meaning                                             |
+| ---------------- | --------------------------------------------------- |
+| 0 and 1          | The number of the order                             |
+| 2                | The number of the wash program                      |
+| 3                | The command: 1 = start. The wash sets it back to 0. |
 
-| Input register | Meaning                                                                           |
-| -------------- | --------------------------------------------------------------------------------- |
-| 0              | The state: 0 = ready, 1 = running, 2 = done, 3 = failed                           |
-| 1              | The remaining time of the active order in seconds, or 0                           |
-| 2 and 3        | The number of the active or the last order. It is 0 before the first order.       |
+| Input register | Meaning                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------- |
+| 0              | The state: 0 = ready, 1 = running, 2 = done, 3 = failed                                         |
+| 1              | The remaining time of the active order in seconds, or 0                                         |
+| 2 and 3        | The number of the active or the last order. It is 0 before the first order.                     |
 | 4              | Why the wash refused the last start: 0 = it did not, 1 = busy, 2 = no part, 3 = unknown program |
 
 ## Orders
@@ -73,11 +73,11 @@ The wash has only one unit, so it does not look at the unit number, and gives it
 answer. A request that is not possible changes nothing and gets one of these exception
 codes:
 
-| Code | Name                 | Meaning                                                                          |
-| ---- | -------------------- | -------------------------------------------------------------------------------- |
-| 1    | Illegal function     | The wash does not have this function.                                            |
-| 2    | Illegal data address | One of the registers is not in the table.                                        |
-| 3    | Illegal data value   | The request, the command or the order number is not valid.                       |
+| Code | Name                 | Meaning                                                                            |
+| ---- | -------------------- | ---------------------------------------------------------------------------------- |
+| 1    | Illegal function     | The wash does not have this function.                                              |
+| 2    | Illegal data address | One of the registers is not in the table.                                          |
+| 3    | Illegal data value   | The request, the command or the order number is not valid.                         |
 | 6    | Server device busy   | The wash cannot decide about the order now, for example because its program stops. |
 
 After the code 6, the scheduler can send the same start again later. All other codes are
