@@ -839,7 +839,7 @@ def test_the_speed_changes_only_the_3d_world(root: Path) -> None:
     assert other == services
 
 
-@pytest.mark.parametrize("speed", ["0", "-1", "nan", "inf", "fast"])
+@pytest.mark.parametrize("speed", ["0.9", "2.1", "-1", "nan", "inf", "fast"])
 def test_a_wrong_speed_stops_the_start_with_the_reason(
     root: Path, capsys: pytest.CaptureFixture[str], speed: str
 ) -> None:

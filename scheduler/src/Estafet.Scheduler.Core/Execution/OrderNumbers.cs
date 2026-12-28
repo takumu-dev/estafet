@@ -24,6 +24,7 @@ internal sealed class OrderNumbers
     private static readonly DateTimeOffset _zero = new(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
     private readonly Lock _lock = new();
     private readonly string _file;
+    private readonly TimeProvider _realTime;
 
     /// <summary>The device APIs permit only positive numbers of 32 bits, which is sufficient until the
     /// year 2068.</summary>
@@ -32,10 +33,11 @@ internal sealed class OrderNumbers
     /// <summary>No run after this one uses the numbers up to this one.</summary>
     private int _reserved;
 
-    private OrderNumbers(int last, string file)
+    private OrderNumbers(int last, string file, TimeProvider realTime)
     {
         _last = _reserved = last;
         _file = file;
+        _realTime = realTime;
     }
 
     /// <summary>Reads the file with the largest number of the runs before.</summary>
@@ -44,7 +46,7 @@ internal sealed class OrderNumbers
     public static Checked<OrderNumbers> Open(string file, TimeProvider realTime)
     {
         int seconds = (int)Math.Max(0, (realTime.GetUtcNow() - _zero).TotalSeconds);
-        OrderNumbers numbers = new(seconds, file);
+        OrderNumbers numbers = new(seconds, file, realTime);
         // A file that is not correct stops the start, and not the run.
         return numbers.Reserve() is string reason
             ? new Checked<OrderNumbers>.NotValid(reason)
@@ -67,51 +69,71 @@ internal sealed class OrderNumbers
     /// </summary>
     private string? Reserve()
     {
+        if (_file.Length == 0)
+        {
+            return Take(_reserved, save: _ => { });
+        }
+
         try
         {
-            using FileStream? hold = _file.Length > 0 ? LockFile() : null;
-            int first = Math.Max(_reserved, ReadFile());
-            if (first > int.MaxValue - _block)
-            {
-                return ReasonOf("There are no more numbers.");
-            }
-
-            if (hold is not null)
-            {
-                WriteFile(first + _block);
-            }
-
-            // Without a different run, the numbers continue after the last one.
-            _last = first;
-            _reserved = first + _block;
-            return null;
+            using FileStream? hold = LockFile(out string problem);
+            return hold is null
+                ? ReasonOf(problem)
+                : Take(Math.Max(_reserved, ReadFile()), WriteFile);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
-            or FormatException or OverflowException or TimeoutException)
+            or FormatException or OverflowException)
         {
             return ReasonOf(error.Message);
         }
     }
 
-    /// <summary>Waits until no other run uses the file. The lock ends with the stream, also after a
-    /// sudden stop of the program.</summary>
-    private FileStream LockFile()
+    /// <summary>Takes the block after this number. Without a different run, this is the last number.
+    /// </summary>
+    private string? Take(int last, Action<int> save)
     {
-        FileStream? stream = null;
-        _ = SpinWait.SpinUntil(() => (stream = TryLockFile()) is not null, _lockLimit);
-        return stream ?? throw new TimeoutException("a different run uses it for too long.");
+        if (last > int.MaxValue - _block)
+        {
+            return ReasonOf("There are no more numbers.");
+        }
+
+        save(last + _block);
+        _last = last;
+        _reserved = last + _block;
+        return null;
     }
 
-    private FileStream? TryLockFile()
+    /// <summary>Waits until no other run uses the file. The lock ends with the stream, also after a
+    /// sudden stop of the program. Returns null when the wait is too long.</summary>
+    private FileStream? LockFile(out string problem)
+    {
+        long start = _realTime.GetTimestamp();
+        SpinWait pause = default;
+        while (true)
+        {
+            FileStream? hold = TryLockFile(out problem);
+            if (hold is not null || _realTime.GetElapsedTime(start) >= _lockLimit)
+            {
+                return hold;
+            }
+
+            pause.SpinOnce();
+        }
+    }
+
+    private FileStream? TryLockFile(out string problem)
     {
         try
         {
+            problem = "";
             // The file with the number is not the lock, because each change replaces it.
             return new FileStream(
                 _file + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
         catch (IOException error) when (error is not DirectoryNotFoundException)
         {
+            // Other problems, for example a full disk, have the same type as a lock.
+            problem = $"A different run uses it for too long, or it has a problem. {error.Message}";
             return null;
         }
     }

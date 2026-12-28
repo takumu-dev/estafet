@@ -45,15 +45,22 @@ public sealed class OrderNumbersTests : IDisposable
     }
 
     [Fact]
-    public void A_file_that_a_different_run_never_releases_gives_the_reason()
+    public async Task A_file_that_a_different_run_never_releases_gives_the_reason()
     {
+        FakeTimeProvider realTime = new();
         using FileStream other = new(
             FilePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
+        Task<Checked<OrderNumbers>> opening = Task.Run(() => OrderNumbers.Open(FilePath, realTime));
+        while (!opening.IsCompleted)
+        {
+            realTime.Advance(TimeSpan.FromSeconds(1));
+            await Task.Yield();
+        }
+
         Assert.Contains(
-            "a different run",
-            Assert.IsType<Checked<OrderNumbers>.NotValid>(
-                OrderNumbers.Open(FilePath, new FakeTimeProvider())).Reason,
+            "A different run",
+            Assert.IsType<Checked<OrderNumbers>.NotValid>(await opening).Reason,
             StringComparison.Ordinal);
     }
 

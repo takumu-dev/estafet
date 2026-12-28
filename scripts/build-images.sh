@@ -5,10 +5,11 @@ cd "$(dirname "$0")/.."
 export TAG="$1" WORLD="$2"
 
 # A person sees the progress. Without a person, only the messages of a failed build are interesting.
-[ ! -t 2 ] || exec docker buildx bake programs
+# A builder that the user selected does not always give its images to Docker.
+[ ! -t 2 ] || exec docker buildx bake --load programs
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-docker buildx bake --progress plain programs >"$log" 2>&1 || {
+docker buildx bake --load --progress plain programs >"$log" 2>&1 || {
   cat "$log" >&2
   exit 1
 }

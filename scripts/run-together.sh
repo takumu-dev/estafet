@@ -19,8 +19,9 @@ exec 3<>"$work/ended"
 groups=
 
 stop() {
-  trap '' INT TERM HUP
-  echo "Stopping all commands ..." >&2
+  trap '' INT TERM HUP PIPE
+  # The terminal can be away already, and the commands must stop also then.
+  echo "Stopping all commands ..." >&2 || true
   for group in $groups; do
     # At its very start, a command does not have its own group yet.
     kill -s TERM -- "-$group" 2>/dev/null || kill -s TERM "$group" 2>/dev/null || true

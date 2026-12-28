@@ -114,7 +114,8 @@ move in the same way, and the times of the run stay the same, apart from small
 differences. The log shows the setting and the speed that the run reached.
 
 If the computer is too slow for the setting, the 3D world is slower, and the log says so.
-The run then only needs more time. On a laptop with 12 processor cores, a speed of 2 is good.
+The run then only needs more time. The largest setting is 2. At this speed, tests showed that
+the arms hold all parts.
 
 ## Fast runs
 

@@ -13,8 +13,10 @@ from estafet_launcher.window_layout import window_layout
 from estafet_launcher.world_model import world_model
 
 _LARGEST_SEED = 2**31 - 1
-# With more speed, the programs of the robots can be too late for the 3D world.
-_LARGEST_SPEED = 5.0
+# With less speed than in the real factory, the programs stop waiting for the slow movements. With
+# more than the largest speed, nobody tested if the arms hold all parts.
+_SMALLEST_SPEED = 1.0
+_LARGEST_SPEED = 2.0
 
 
 def _show(problems: FileProblems) -> int:
@@ -35,8 +37,8 @@ def _seed(text: str) -> int:
 def _speed(text: str) -> float:
     """Read the speed of the 3D world."""
     speed = float(text)
-    if not 0 < speed <= _LARGEST_SPEED:
-        message = f"{text} is not more than 0 and not more than {_LARGEST_SPEED:g}"
+    if not _SMALLEST_SPEED <= speed <= _LARGEST_SPEED:
+        message = f"{text} is not between {_SMALLEST_SPEED:g} and {_LARGEST_SPEED:g}"
         raise argparse.ArgumentTypeError(message)
     return speed
 

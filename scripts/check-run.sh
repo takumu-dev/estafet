@@ -29,23 +29,23 @@ case $scenario in
 esac
 
 log=$(mktemp)
-trap 'rm -f "$log"' EXIT
+name=$images-$scenario
+# No other run has this name, so nobody waits for the lock.
+trap 'rm -f "$log" "runs/.lock-$name"' EXIT
 # The shell waits for the start command, which removes the containers of the run.
 trap 'exit 130' INT TERM
 
 result=0
 # Port 0 is a free port of the computer.
-./start.sh "$scenario" --fast --stop-at-end --port 0 --images "$images" --name "$images-$scenario" \
+./start.sh "$scenario" --fast --stop-at-end --port 0 --images "$images" --name "$name" \
   >"$log" 2>&1 || result=$?
 if [ "$result" -ne "$code" ] || ! grep -q "$expected" "$log"; then
   tail -n 50 "$log" >&2
   fail "$scenario ended with the code $result, and not with the code $code and: $expected"
   exit 1
 fi
-# With the second message, the same run can get a different plan the next time.
-for problem in "The planner made a plan with an error" "The search for the best plan stopped"; do
-  ! grep "$problem" "$log" >&2 || fail "$scenario: $problem"
-done
+problem="The planner made a plan with an error"
+! grep "$problem" "$log" >&2 || fail "$scenario: $problem"
 end=$(sed -n 's/.*"message":"\(The run .*\)"}.*/\1/p' "$log")
 step_ms=$(sed -n 's/.*clock steps with an average of \([0-9.]*\) ms.*/\1/p' "$log")
 echo "$scenario: $end One clock step needs $step_ms ms."

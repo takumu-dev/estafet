@@ -40,19 +40,19 @@ without ROS 2.
 ## Which runs a change needs
 
 Each change needs `scripts/check-all.sh`. This does all scenarios as fast runs, also the
-one with 12 parts. Some changes also need runs in 3D:
+one with 12 parts. A change of a program or of the factory also needs runs in 3D:
 
-| Change                                                          | Also necessary                                                               |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| A device, a movement, the 3D world or a position in the factory | The short scenarios with this device, for example `./start.sh bay --speed 2` |
-| The grip of an arm                                              | The test with 20 picks, see [below](#work-on-one-program)                    |
-| A release                                                       | `./start.sh full-run` in 3D, at the speed of the real factory                |
+| Change                   | Also necessary                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| A program or the factory | The short scenarios that use the change, for example `./start.sh bay --speed 2` |
+| The grip of an arm       | The test with 20 picks, see [below](#work-on-one-program)                       |
+| A release                | `./start.sh full-run` in 3D, at the speed of the real factory                   |
 
 Do not do the scenario `full-run` in 3D for other changes. Only a change that has its
 effect in a long run needs it, for example one for many transports at the same time.
 
-With `--speed 2`, a run in 3D needs half of the time, and its results are the same. Do no
-other work on the computer during such a run. The log shows the speed that it reached.
+With `--speed 2`, a run in 3D needs half of the time. Its results are the same, apart from
+small differences of the times. Do no other work on the computer during such a run. The log shows the speed that it reached.
 
 ## Work on one program
 
@@ -95,7 +95,7 @@ plugins for [gRPC](scheduler/src/Estafet.Scheduler.Plugins.ArmGrpc),
    fast run then stands still during each question.
 3. Add the plugin to `BuiltInPlugins.cs` in `scheduler/src/Estafet.Scheduler`.
 4. To simulate the device, add a program with the name of the plugin to the
-   `Dockerfile` and to `start.sh`, and its name to `checks.py` in `launcher/`. The
+   `Dockerfile` and to `docker-bake.hcl`, and its name to `checks.py` in `launcher/`. The
    program follows the clock with `Follow` in
    [`api/clock/clock.proto`](api/clock/clock.proto), and confirms each time when
    its work for this time is complete.
