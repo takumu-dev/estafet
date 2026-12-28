@@ -240,6 +240,26 @@ public sealed class PlanKeeperTests : IDisposable
         Assert.True(keeper.NeedsPlan(Seconds(3) + _moment));
     }
 
+    /// <summary>A fast run waits for the plan, so it is always the same, also on a busy computer.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Only_a_run_that_does_not_wait_has_a_short_time_for_the_search(bool runWaits)
+    {
+        WatchedOptimizer optimizer = new();
+        _clock.StandsStillForWork = runWaits;
+        (PlanKeeper keeper, Plan plan) =
+            Start(WithArrival(RunWith(parts: 2), "B2", Seconds(1)), optimizer);
+        keeper.Start(plan.Steps[0], TimeSpan.Zero);
+        _ = keeper.Look(Seconds(1));
+
+        _ = await MakePlanAsync(keeper, Seconds(1) + _moment);
+
+        Assert.Equal(runWaits, optimizer.TimeLeft is null);
+        Assert.True(runWaits || optimizer.TimeLeft < PlanKeeper.TimeForPlan);
+    }
+
     /// <summary>The devices continue during the search, so nobody can wait for a slow one.</summary>
     [Fact]
     public async Task The_old_plan_continues_when_the_search_needs_more_than_2_seconds()

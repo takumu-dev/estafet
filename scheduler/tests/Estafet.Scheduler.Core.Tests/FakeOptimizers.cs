@@ -7,19 +7,19 @@ namespace Estafet.Scheduler.Tests;
 internal sealed class NoOptimizer : IScheduleOptimizer
 {
     public Checked<SearchResult> Improve(
-        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan timeUsed = default) =>
+        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan? timeLeft = null) =>
         new Checked<SearchResult>.Valid(new SearchResult(start));
 }
 
-/// <summary>Writes down how much time the planner used before the search.</summary>
+/// <summary>Writes down how much time it gets for the search.</summary>
 internal sealed class WatchedOptimizer : IScheduleOptimizer
 {
-    public TimeSpan? TimeUsed { get; private set; }
+    public TimeSpan? TimeLeft { get; private set; }
 
     public Checked<SearchResult> Improve(
-        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan timeUsed = default)
+        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan? timeLeft = null)
     {
-        TimeUsed = timeUsed;
+        TimeLeft = timeLeft;
         return new Checked<SearchResult>.Valid(new SearchResult(start));
     }
 }
@@ -28,7 +28,7 @@ internal sealed class WatchedOptimizer : IScheduleOptimizer
 internal sealed class WrongOptimizer : IScheduleOptimizer
 {
     public Checked<SearchResult> Improve(
-        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan timeUsed = default) =>
+        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan? timeLeft = null) =>
         FakeSchedules.Change(start, times => new MovementTimes(TimeSpan.Zero, TimeSpan.Zero));
 }
 
@@ -36,7 +36,7 @@ internal sealed class WrongOptimizer : IScheduleOptimizer
 internal sealed class BrokenOptimizer : IScheduleOptimizer
 {
     public Checked<SearchResult> Improve(
-        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan timeUsed = default) =>
+        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan? timeLeft = null) =>
         new Checked<SearchResult>.NotValid("The search is not possible.");
 }
 
@@ -46,7 +46,7 @@ internal sealed class SlowOptimizer : IScheduleOptimizer
     private static readonly TimeSpan _delay = TimeSpan.FromMinutes(1);
 
     public Checked<SearchResult> Improve(
-        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan timeUsed = default) => FakeSchedules.Change(
+        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan? timeLeft = null) => FakeSchedules.Change(
         start, times => new MovementTimes(times.Leave + _delay, times.Arrive + _delay));
 }
 
@@ -58,7 +58,7 @@ internal sealed class EndlessOptimizer : IScheduleOptimizer, IDisposable
     public ManualResetEventSlim End { get; } = new();
 
     public Checked<SearchResult> Improve(
-        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan timeUsed = default)
+        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan? timeLeft = null)
     {
         _ = Started.Release();
         End.Wait();

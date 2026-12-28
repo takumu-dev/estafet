@@ -16,6 +16,10 @@ internal sealed class PlanKeeper : IPlanKeeper
     /// </summary>
     public static readonly TimeSpan TimeForPlan = TimeSpan.FromSeconds(2);
 
+    /// <summary>The planner gets less time, because the check of the last plan comes after the search.
+    /// </summary>
+    private static readonly TimeSpan _timeForSearch = TimeSpan.FromSeconds(1.6);
+
     /// <summary>How long the run continues without a new part when there was no plan in time.</summary>
     private static readonly TimeSpan _pause = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan _moment = TimeSpan.FromTicks(1);
@@ -168,9 +172,11 @@ internal sealed class PlanKeeper : IPlanKeeper
     private async Task<PlanningResult?> MakePlanAsync(
         FactoryState state, PlannedStep[] remaining, CancellationToken cancellationToken)
     {
+        bool runWaits = _clock.StandsStillForWork;
+        TimeSpan? timeLimit = runWaits ? null : _timeForSearch;
         Task<PlanningResult> search = Task.Run(
-            () => _planner.UpdatePlan(_run, state, remaining, _nextStep), cancellationToken);
-        if (_clock.StandsStillForWork)
+            () => _planner.UpdatePlan(_run, state, remaining, _nextStep, timeLimit), cancellationToken);
+        if (runWaits)
         {
             return await search.WaitAsync(cancellationToken);
         }

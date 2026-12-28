@@ -23,14 +23,22 @@ internal sealed class PlanUpdater(IScheduleOptimizer optimizer, double costOfCha
     /// <param name="remaining">The steps of the earlier plan that did not start, with times relative to
     /// the state.</param>
     /// <param name="firstNumber">The number of the first step of the new plan.</param>
+    /// <param name="timeLimit">The time for the complete plan, or null when the run waits for it.</param>
     public PlanningResult UpdatePlan(
-        RunFile run, FactoryState state, IReadOnlyList<PlannedStep> remaining, int firstNumber)
+        RunFile run,
+        FactoryState state,
+        IReadOnlyList<PlannedStep> remaining,
+        int firstNumber,
+        TimeSpan? timeLimit = null)
     {
         long begin = time.GetTimestamp();
         return RouteFinder.Find(run, state, EndsOf(run, state, remaining)) switch
         {
             Checked<PlanningProblem>.Valid(PlanningProblem problem) => UpdatePlan(
-                problem, PlanForecast.Make(run, problem.State, remaining), firstNumber, begin),
+                problem,
+                PlanForecast.Make(run, problem.State, remaining),
+                firstNumber,
+                () => timeLimit - time.GetElapsedTime(begin)),
             Checked<PlanningProblem>.NotValid(string reason) =>
                 new PlanningResult.NotPossible(reason),
             _ => throw new InvalidOperationException("The result of the check is unknown."),
@@ -38,7 +46,10 @@ internal sealed class PlanUpdater(IScheduleOptimizer optimizer, double costOfCha
     }
 
     private PlanningResult UpdatePlan(
-        PlanningProblem problem, IReadOnlyList<PlannedStep> remaining, int firstNumber, long begin)
+        PlanningProblem problem,
+        IReadOnlyList<PlannedStep> remaining,
+        int firstNumber,
+        Func<TimeSpan?> timeLeft)
     {
         (Schedule earlier, IReadOnlyList<ScheduledPart?> times) = EarlierPlan.Change(problem, remaining);
         PlanMeasure measure = new(problem, new Stability(times, costOfChange), firstNumber);
@@ -57,7 +68,7 @@ internal sealed class PlanUpdater(IScheduleOptimizer optimizer, double costOfCha
         return correct.Length == 0
             ? new PlanningResult.NotPossible(error ?? "The parts block each other.")
             : measure.Improve(
-                PlanMeasure.BestOf(correct), optimizer, null, error, time.GetElapsedTime(begin));
+                PlanMeasure.BestOf(correct), optimizer, null, error, timeLeft());
     }
 
     /// <summary>Returns the places where the earlier plan ends each part.</summary>

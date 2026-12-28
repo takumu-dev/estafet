@@ -47,16 +47,16 @@ internal sealed class PlanMeasure(
     /// <param name="optimizer">Does the search.</param>
     /// <param name="simpleRule">What the simple rule would do, if this is interesting.</param>
     /// <param name="error">What was wrong in an earlier plan, or null without an error.</param>
-    /// <param name="timeUsed">How much of the time for the plan was necessary until now.</param>
+    /// <param name="timeLeft">The time for the search, or null for the standard limit.</param>
     public PlanningResult.Found Improve(
         Candidate start,
         IScheduleOptimizer optimizer,
         MeasuredSteps? simpleRule,
         string? error,
-        TimeSpan timeUsed = default)
+        TimeSpan? timeLeft = null)
     {
         Checked<SearchResult> result =
-            optimizer.Improve(problem, start.Schedule, stability, timeUsed);
+            optimizer.Improve(problem, start.Schedule, stability, timeLeft);
         Checked<Candidate> better = result.AndThen(found => Measure(found.Schedule));
         Candidate best = CorrectOnes([better])
             .FirstOrDefault(plan => plan.Plan.Quality.IsBetterThan(start.Plan.Quality)) ?? start;

@@ -128,16 +128,18 @@ public sealed class PlanUpdaterTests
     /// <summary>The search and all other work must be complete before the devices wait for a plan.
     /// </summary>
     [Fact]
-    public void The_optimizer_knows_the_time_that_the_planner_used_before()
+    public void The_search_gets_only_the_time_that_the_planner_did_not_use()
     {
         FakeTimeProvider time = new() { AutoAdvanceAmount = TimeSpan.FromSeconds(0.4) };
         WatchedOptimizer optimizer = new();
         RunFile run = Example.Run();
 
         _ = new PlanUpdater(optimizer, PlanUpdater.StandardCost, time)
-            .UpdatePlan(run, FactoryState.AtStart(run), [], firstNumber: 1);
+            .UpdatePlan(
+                run, FactoryState.AtStart(run), [], firstNumber: 1, timeLimit: TimeSpan.FromSeconds(1.6));
 
-        Assert.True(optimizer.TimeUsed >= TimeSpan.FromSeconds(0.4), $"{optimizer.TimeUsed}");
+        Assert.InRange(
+            Assert.NotNull(optimizer.TimeLeft), TimeSpan.FromSeconds(0.1), TimeSpan.FromSeconds(1.2));
     }
 
     private static PlanUpdater UpdaterWith(IScheduleOptimizer optimizer) =>

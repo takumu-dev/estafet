@@ -96,7 +96,7 @@ public sealed class CpSatOptimizerTests
     }
 
     [Fact]
-    public void The_search_does_not_use_the_time_that_the_planner_already_used()
+    public void The_search_obeys_a_shorter_time_limit_of_the_planner()
     {
         PlanningProblem problem = ProblemOf(TwelveParts());
         Schedule start = FollowRule(problem, partsInProcess: 1);
@@ -104,7 +104,7 @@ public sealed class CpSatOptimizerTests
 
         SearchResult result = Assert.IsType<Checked<SearchResult>.Valid>(
             Optimizer(limits, TimeProvider.System)
-                .Improve(problem, start, timeUsed: limits.TimeLimit)).Value;
+                .Improve(problem, start, timeLeft: TimeSpan.Zero)).Value;
 
         Assert.Equal(new SearchResult(start, StoppedByTime: true), result);
     }

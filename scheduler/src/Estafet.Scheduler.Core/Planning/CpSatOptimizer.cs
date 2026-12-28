@@ -15,17 +15,20 @@ namespace Estafet.Scheduler.Planning;
 internal sealed record SearchLimits(
     int Seed, double ProofWork, double ImprovementWork, TimeSpan TimeLimit)
 {
+    private static readonly TimeSpan _standardTime = TimeSpan.FromSeconds(16);
+
     /// <summary>The limits for the first plan of a run. The user waits less than 20 seconds for it. On a
     /// computer with eight cores, one unit of the first search is approximately four seconds, and one
     /// unit of the second one is approximately two.</summary>
     public static SearchLimits ForFirstPlan(int seed) =>
-        new(seed, ProofWork: 1, ImprovementWork: 5, TimeSpan.FromSeconds(16));
+        new(seed, ProofWork: 1, ImprovementWork: 5, _standardTime);
 
-    /// <summary>The limits for a new plan during a run. No new step starts during the search, so it must
-    /// be ready in less than two seconds. The earlier plan is a good start: tests showed that ten times
-    /// more work makes only one of ten plans better.</summary>
+    /// <summary>The limits for a new plan during a run. No new step starts during the search, so it does
+    /// much less work. When the run does not wait for the plan, it gives the search a shorter time. The
+    /// earlier plan is a good start: tests showed that ten times more work makes only one of ten plans
+    /// better.</summary>
     public static SearchLimits ForNewPlan(int seed) =>
-        new(seed, ProofWork: 0.05, ImprovementWork: 0.1, TimeSpan.FromSeconds(1.6))
+        new(seed, ProofWork: 0.05, ImprovementWork: 0.1, _standardTime)
         {
             HasSmallSteps = true,
         };
@@ -54,9 +57,10 @@ internal sealed partial class CpSatOptimizer(
     private const string _proofSettings = "num_workers: 1 linearization_level: 0";
 
     public Checked<SearchResult> Improve(
-        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan timeUsed = default)
+        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan? timeLeft = null)
     {
         long begin = time.GetTimestamp();
+        TimeSpan timeLimit = timeLeft ?? limits.TimeLimit;
         bool stoppedByTime = false;
         ScheduleModel model = new(problem, start, stability);
         (CpSolverStatus status, Schedule best) = model.HasAllSequences
@@ -73,7 +77,7 @@ internal sealed partial class CpSatOptimizer(
 
         if (stoppedByTime)
         {
-            LogTimeLimit(limits.TimeLimit.TotalSeconds);
+            LogTimeLimit(timeLimit.TotalSeconds);
         }
 
         // The start is a correct schedule, so these results are an error in the model.
@@ -84,7 +88,7 @@ internal sealed partial class CpSatOptimizer(
         (CpSolverStatus Status, Schedule Schedule) Solve(
             ScheduleModel model, Schedule first, string settings, double work)
         {
-            TimeSpan left = limits.TimeLimit - timeUsed - time.GetElapsedTime(begin);
+            TimeSpan left = timeLimit - time.GetElapsedTime(begin);
             if (left <= TimeSpan.Zero)
             {
                 stoppedByTime = true;
