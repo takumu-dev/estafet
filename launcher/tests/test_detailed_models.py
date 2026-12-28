@@ -163,6 +163,11 @@ def _links(models: dict[str, ET.Element]) -> dict[tuple[str, str], ET.Element]:
             "okulavo-s2",
             {"body", "light", "carriage", "probe"},
         ),
+        (
+            ("wash-1", "wash-1-moving-parts"),
+            "spulvana-w2",
+            {"body", "light", "lift", "spray_arm"},
+        ),
         (("arm-1",), "brontavel-b6", ARM_PARTS),
         (("arm-2",), "ostrimek-t6", ARM_PARTS),
         (("arm-3",), "grumholt-300", ARM_PARTS),
