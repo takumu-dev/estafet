@@ -1,0 +1,110 @@
+using Estafet.Scheduler.Execution;
+using Estafet.Scheduler.History;
+using Estafet.Scheduler.Planning;
+using Estafet.Scheduler.Plugins;
+using Microsoft.Data.Sqlite;
+
+namespace Estafet.Scheduler.Tests;
+
+/// <summary>The tests of the scheduler program also read the tables. These are the tests of the view
+/// for people.</summary>
+public sealed class SqliteRunHistoryTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("estafet-").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Fact]
+    public void The_file_shows_the_time_between_two_processes_of_a_part()
+    {
+        ProcessStep first = Process(1, "A1", "cnc-1", 1);
+        ProcessStep other = Process(2, "B1", "cnc-1", 2);
+        ProcessStep second = Process(3, "A1", "wash-1", 3);
+
+        List<string> rows = Save(
+            [first, other, second],
+            [
+                // This machine gives its own times, and they are better than those of the reports.
+                .. Order(1, first, sentAt: 10, runningAt: 12, endedAt: 43, acceptedAt: 11, deviceEnd: 42),
+                .. Order(2, other, sentAt: 44, runningAt: 45, endedAt: 60),
+                .. Order(3, second, sentAt: 99, runningAt: 100, endedAt: 160),
+            ]);
+
+        Assert.Equal(
+            [
+                "A1 cnc-1 1 11 42 - -",
+                "B1 cnc-1 2 45 60 - -",
+                "A1 wash-1 3 100 160 cnc-1 58",
+            ],
+            rows);
+    }
+
+    [Fact]
+    public void A_process_that_did_not_end_has_no_end()
+    {
+        ProcessStep step = Process(1, "A1", "cnc-1", 1);
+
+        List<string> rows = Save([step], [new StepStarted(Seconds(10), 1, step)]);
+
+        Assert.Equal(["A1 cnc-1 1 10 - - -"], rows);
+    }
+
+    private static TimeSpan Seconds(double seconds) => TimeSpan.FromSeconds(seconds);
+
+    private static ProcessStep Process(int number, string part, string machine, int program) =>
+        new(number, part, machine, Seconds(0), Seconds(1), program);
+
+    private static RunEvent[] Order(
+        int number,
+        ProcessStep step,
+        double sentAt,
+        double runningAt,
+        double endedAt,
+        double? acceptedAt = null,
+        double? deviceEnd = null)
+    {
+        TimeSpan? accepted = acceptedAt is double time ? Seconds(time) : null;
+        OrderReport done = new(
+            OrderState.Done, accepted, deviceEnd is double end ? Seconds(end) : null);
+        return
+        [
+            new StepStarted(Seconds(sentAt), number, step),
+            new OrderReported(
+                Seconds(runningAt), number, step, new OrderReport(OrderState.Running, accepted)),
+            new OrderReported(Seconds(endedAt), number, step, done),
+            new StepEnded(Seconds(endedAt), number, step, done),
+        ];
+    }
+
+    /// <summary>Saves the events, and returns the rows of the view in the order of their start.</summary>
+    private List<string> Save(PlannedStep[] steps, RunEvent[] events)
+    {
+        using (SqliteRunHistory history = new(_folder, Example.Run(), "simulated"))
+        {
+            history.Observe(new PlanMade(Seconds(0), new Plan(1, "start", Seconds(0), steps)));
+            foreach (RunEvent runEvent in events)
+            {
+                history.Observe(runEvent);
+            }
+        }
+
+        using SqliteConnection connection = new(
+            $"Data Source={Path.Combine(_folder, "run-7.sqlite")};Mode=ReadOnly;Pooling=False");
+        connection.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT part, device, program, started_at, ended_at, previous_device,
+              seconds_since_previous
+            FROM process ORDER BY started_at
+            """;
+        using SqliteDataReader reader = command.ExecuteReader();
+        List<string> rows = [];
+        while (reader.Read())
+        {
+            rows.Add(string.Join(' ', Enumerable.Range(0, reader.FieldCount).Select(
+                column => reader.IsDBNull(column) ? "-" : reader.GetValue(column))));
+        }
+
+        return rows;
+    }
+}
