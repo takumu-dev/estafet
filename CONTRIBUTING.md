@@ -8,7 +8,7 @@ large change, open an issue first, so that we can agree on the design.
 - .NET SDK 10
 - [uv](https://docs.astral.sh/uv/). It installs Python 3.14.
 - Node.js 24 and [pnpm](https://pnpm.io)
-- Docker with Docker Compose, to start the factory, for the fast runs and for the
+- Docker with Docker Compose and Buildx, to start the factory, for the fast runs and for the
   C++ code. The compiler, ROS 2 and the C++ libraries are in an image.
 
 ## Checks
@@ -18,6 +18,12 @@ Run all checks before you open a pull request:
 ```sh
 scripts/check-all.sh
 ```
+
+Two checks run at the same time, and the output of a check comes when it ends. If a
+check fails, the others continue, and the last lines have the name of each check that
+failed. Ctrl+C stops all of them. The first time, all checks need approximately 7
+minutes on a laptop, and later less than 5 minutes: the C++ check keeps finished
+builds in `~/.cache/estafet`. You can delete this folder at any time.
 
 There is also one script for each language, for example
 `scripts/check-python.sh`. The automatic checks run the same scripts for each
@@ -30,6 +36,23 @@ step needs more than 15 ms on average.
 The tests of the ROS 2 plugin need the libraries of ROS 2. `scripts/check-csharp.sh`
 runs them in the image of the scheduler, and `dotnet test` skips them on a computer
 without ROS 2.
+
+## Which runs a change needs
+
+Each change needs `scripts/check-all.sh`. This does all scenarios as fast runs, also the
+one with 12 parts. Some changes also need runs in 3D:
+
+| Change                                                          | Also necessary                                                               |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| A device, a movement, the 3D world or a position in the factory | The short scenarios with this device, for example `./start.sh bay --speed 2` |
+| The grip of an arm                                              | The test with 20 picks, see [below](#work-on-one-program)                    |
+| A release                                                       | `./start.sh full-run` in 3D, at the speed of the real factory                |
+
+Do not do the scenario `full-run` in 3D for other changes. Only a change that has its
+effect in a long run needs it, for example one for many transports at the same time.
+
+With `--speed 2`, a run in 3D needs half of the time, and its results are the same. Do no
+other work on the computer during such a run. The log shows the speed that it reached.
 
 ## Work on one program
 

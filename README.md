@@ -14,7 +14,7 @@ and more than one device works at the same time.
 
 ## Start
 
-You need Linux, a graphics processor and Docker with Docker Compose. The images
+You need Linux, a graphics processor and Docker with Docker Compose and Buildx. The images
 need about 10 GB, and the first start takes some minutes.
 
 ```sh
@@ -29,12 +29,13 @@ starts and ends. Ctrl+C stops the run. An active movement of an arm ends first.
 | `./start.sh two-areas`      | Uses a different file from `scenarios/` |
 | `./start.sh --window`       | Also opens the 3D window of Gazebo      |
 | `./start.sh --fast`         | Does the run without 3D, in seconds     |
+| `./start.sh --speed 2`      | Does the run in 3D two times as fast    |
 | `./start.sh --stop-at-end`  | Stops when the run ends                 |
 | `./start.sh --factory NAME` | Uses a different file from `factories/` |
 | `./start.sh --help`         | Shows all options                       |
 
-The options `--window` and `--fast` are not possible together, and also not
-`--window` and `--stop-at-end`.
+The option `--fast` is not possible together with `--window` or `--speed`, and
+`--window` is not possible together with `--stop-at-end`.
 
 In the 3D window, a machine moves its tool, its measuring head or its spray arm while it
 works, and its signal light shows its state:
@@ -105,11 +106,20 @@ each run has this comparison:
 sqlite3 -line runs/<name>/*.sqlite "SELECT * FROM plan"
 ```
 
+## Speed of the 3D world
+
+A run in 3D needs approximately as long as in a real factory. With `--speed 2`, the clock
+of the 3D world goes two times as fast, and all programs wait on this clock. The parts
+move in the same way, and the times of the run stay the same, apart from small
+differences. The log shows the setting and the speed that the run reached.
+
+If the computer is too slow for the setting, the 3D world is slower, and the log says so.
+The run then only needs more time. On a laptop with 12 processor cores, a speed of 2 is good.
+
 ## Fast runs
 
-A run in 3D needs approximately as long as in a real factory. With `--fast`, the
-same programs do the same scenario without Gazebo and without a graphics
-processor. A run of 65 minutes then needs some seconds.
+With `--fast`, the same programs do the same scenario without Gazebo and without a
+graphics processor. A run of 65 minutes then needs some seconds.
 
 The world program then only knows which part is in which place, and each movement
 of an arm, a storage robot or a vehicle takes the planned time from the factory file. The clock moves in steps
