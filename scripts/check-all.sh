@@ -3,22 +3,17 @@
 # the check ends.
 set -eu
 cd "$(dirname "$0")/.."
-# The shell waits for the active checks, which stop at the same signal.
-trap 'exit 130' INT TERM
 
-status=0
-# The fast runs and the tests have limits for their time. Thus they are not at the same time as the C++
-# compiler, which uses all processors.
-scripts/run-together.sh 5 \
+# More work at the same time does not make this faster: with all processors active, a laptop makes each
+# of them much slower, and the tests and the fast runs then miss their time limits. Thus only two checks
+# are active together, and the C++ compiler does not use all processors.
+export JOBS=4
+scripts/run-together.sh 2 \
   scripts/check-repository.sh \
   scripts/check-commits.sh \
   scripts/check-typescript.sh \
+  scripts/check-python.sh \
   scripts/check-runs.sh \
-  scripts/check-python.sh || status=1
-scripts/run-together.sh 2 scripts/check-csharp.sh scripts/check-cpp.sh || status=1
-
-[ "$status" -eq 0 ] || {
-  echo "A check failed. The lines that start with \"Failed\" have its name." >&2
-  exit 1
-}
+  scripts/check-cpp.sh \
+  scripts/check-csharp.sh
 echo "All checks passed."

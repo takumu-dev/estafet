@@ -1,6 +1,7 @@
 #!/bin/sh
 # Checks the format of the C++ code, builds and tests it with and without the sanitizers, and runs
 # clang-tidy. The compiler, ROS 2 and the libraries are in a Docker image, so this needs only Docker.
+#   JOBS=4 scripts/check-cpp.sh    has 4 compilers at the same time, and not one for each processor
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -16,12 +17,11 @@ git ls-files -z --cached --others --exclude-standard '*.cpp' '*.hpp' >"$work/fil
 git ls-files -z --cached --others --exclude-standard '*.cpp' >"$work/sources"
 
 # The folder has the same path in the container, so that messages show the correct files. Tests of
-# ROS 2 programs stay inside the container. The build uses all processors for a long time, so the
-# programs of the other checks get their time first.
-docker run --rm --init --cpu-shares 128 \
+# ROS 2 programs stay inside the container.
+docker run --rm --init \
   --user "$(id -u):$(id -g)" \
   --volume "$PWD:$PWD" --workdir "$PWD" \
-  --env HOME="$PWD/$work/home" \
+  --env HOME="$PWD/$work/home" --env JOBS="${JOBS:-$(nproc)}" \
   --volume "$cache:/ccache" --env CCACHE_DIR=/ccache --env CMAKE_CXX_COMPILER_LAUNCHER=ccache \
   --env CCACHE_BASEDIR="$PWD" --env CCACHE_NOHASHDIR=1 --env CCACHE_MAXSIZE=2G \
   --env UV_PROJECT_ENVIRONMENT="$PWD/$work/venv" \
@@ -35,13 +35,12 @@ docker run --rm --init --cpu-shares 128 \
     scripts/build-arm-interfaces.sh "$0/interfaces"
     export LD_LIBRARY_PATH="$PWD/$0/interfaces/lib:$LD_LIBRARY_PATH"
     # The two builds have different ROS 2 domains, so their tests do not get the messages of the other
-    # one. More compilers at the same time need too much memory.
-    processors=$(nproc)
-    CMAKE_BUILD_PARALLEL_LEVEL=$(((processors + 1) / 2)) scripts/run-together.sh 2 \
+    # one. Each build has half of the compilers.
+    CMAKE_BUILD_PARALLEL_LEVEL=$(((JOBS + 1) / 2)) scripts/run-together.sh 2 \
       "ROS_DOMAIN_ID=1 cmake --workflow --preset sanitize" \
       "ROS_DOMAIN_ID=2 cmake --workflow --preset release"
 
     ccache --show-stats
     sed -z "s|^|uv run --no-sync clang-tidy --quiet -p build/sanitize |" "$0/sources" |
-      xargs -0 -r scripts/run-together.sh "$processors"
+      xargs -0 -r scripts/run-together.sh "$JOBS"
   ' "$work"
