@@ -7,7 +7,10 @@ cd "$(dirname "$0")/.."
 docker build --target cpp-tools --tag estafet-cpp-tools .
 
 work=build/cpp
-mkdir -p "$work/home"
+# Here ccache keeps the results of the compiler, also for a different copy of the repository. It uses a
+# result again only when the compiler, its options and all files that it reads are the same.
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/estafet/ccache
+mkdir -p "$work/home" "$cache"
 # Also new files that are not in git yet. The container cannot always see the git folder.
 git ls-files -z --cached --others --exclude-standard '*.cpp' '*.hpp' >"$work/files"
 git ls-files -z --cached --others --exclude-standard '*.cpp' >"$work/sources"
@@ -19,6 +22,8 @@ docker run --rm --init --cpu-shares 128 \
   --user "$(id -u):$(id -g)" \
   --volume "$PWD:$PWD" --workdir "$PWD" \
   --env HOME="$PWD/$work/home" \
+  --volume "$cache:/ccache" --env CCACHE_DIR=/ccache --env CMAKE_CXX_COMPILER_LAUNCHER=ccache \
+  --env CCACHE_BASEDIR="$PWD" --env CCACHE_NOHASHDIR=1 --env CCACHE_MAXSIZE=2G \
   --env UV_PROJECT_ENVIRONMENT="$PWD/$work/venv" \
   --env UV_PYTHON=/usr/bin/python3 --env UV_PYTHON_DOWNLOADS=never \
   --env ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST \
@@ -36,6 +41,7 @@ docker run --rm --init --cpu-shares 128 \
       "ROS_DOMAIN_ID=1 cmake --workflow --preset sanitize" \
       "ROS_DOMAIN_ID=2 cmake --workflow --preset release"
 
+    ccache --show-stats
     sed -z "s|^|uv run --no-sync clang-tidy --quiet -p build/sanitize |" "$0/sources" |
       xargs -0 -r scripts/run-together.sh "$processors"
   ' "$work"
