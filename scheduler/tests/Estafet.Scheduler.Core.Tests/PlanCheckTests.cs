@@ -57,6 +57,53 @@ public sealed class PlanCheckTests
         "The step 5 has a wrong duration.", 5, step => step with { End = step.End - Seconds(1) });
 
     [Fact]
+    public void An_arm_movement_that_is_too_short_is_not_correct() => AssertProblem(
+        "The step 9 has a wrong duration.", 9, step => step with { End = step.End - Seconds(1) });
+
+    [Fact]
+    public void The_release_of_a_vehicle_needs_no_time() => AssertProblem(
+        "The step 7 has a wrong duration.",
+        step => step is TransportStep { Task: TransportTask.ReleaseVehicle },
+        step => step with { End = step.End + Seconds(1) });
+
+    [Fact]
+    public void The_part_must_be_on_the_vehicle() => AssertProblem(
+        "The part B1 is not on the vehicle of the step 5.",
+        step => step is TransportStep,
+        step => ((TransportStep)step) with { StartArea = "inspection" });
+
+    [Fact]
+    public void The_part_must_be_in_the_machine() => AssertProblem(
+        "The part B1 is not in the machine of the step 3.", 3, step => step with
+        {
+            Device = "inspection-1",
+        });
+
+    /// <summary>The second transport of the part starts with a different vehicle before the first one
+    /// ends.</summary>
+    [Fact]
+    public void A_part_has_one_transport_at_a_time()
+    {
+        Part part = _twoAreas.Parts[0];
+        RunFile run = _twoAreas with
+        {
+            Parts = [part with { Steps = [.. part.Steps, part.Steps[0]] }],
+        };
+        PlannedStep[] steps = [.. PlanFor(run)];
+        // The other vehicle is in the area in which the second transport starts.
+        TransportStep[] second = [.. steps.OfType<TransportStep>().TakeLast(3)];
+        foreach (TransportStep step in second)
+        {
+            steps[step.Number - 1] = step with { Vehicle = "vehicle-2" };
+        }
+
+        steps[second[0].Number - 1] = steps[second[0].Number - 1].Later(-Seconds(1));
+
+        Assert.Equal(
+            "The part B1 has two transports at the same time.", ProblemOf(run, InSequence(steps)));
+    }
+
+    [Fact]
     public void A_part_does_one_step_at_a_time() => AssertProblem(
         "The part B1 does two steps at the same time.",
         9,
@@ -160,6 +207,24 @@ public sealed class PlanCheckTests
         step => step with { Start = Seconds(50), End = Seconds(50) },
         sortAgain: true);
 
+    /// <summary>The two steps start together, and the executor starts them in the sequence of the plan.
+    /// </summary>
+    [Fact]
+    public void An_arm_loads_the_vehicle_only_after_its_call()
+    {
+        PlannedStep[] steps = [.. PlanFor(_twoAreas)];
+        int call = Array.FindIndex(
+            steps, step => step is TransportStep { Task: TransportTask.BringVehicle });
+        int load = Array.FindIndex(steps, step => step is MoveStep { To: null });
+        steps[call] = steps[call] with { Start = steps[load].Start, End = steps[load].Start };
+        (steps[call], steps[load]) = (steps[load], steps[call]);
+        steps = InSequence(steps);
+
+        Assert.Equal(
+            "The arms do not load and unload the vehicle vehicle-1 for the step 5.",
+            ProblemOf(_twoAreas, steps));
+    }
+
     [Fact]
     public void A_device_has_one_part_at_a_time()
     {
@@ -231,6 +296,12 @@ public sealed class PlanCheckTests
 
     private static string ProblemOf(RunFile run, IReadOnlyList<PlannedStep> steps) =>
         Assert.IsType<Checked<PlanQuality>.NotValid>(PlanCheck.Check(run, run.Parts, steps)).Reason;
+
+    /// <summary>Changes some steps in the plan for two areas.</summary>
+    private static void AssertProblem(
+        string problem, Func<PlannedStep, bool> select, Func<PlannedStep, PlannedStep> change) =>
+        Assert.Equal(problem, ProblemOf(
+            _twoAreas, [.. PlanFor(_twoAreas).Select(step => select(step) ? change(step) : step)]));
 
     /// <summary>Changes the step with this number in the plan for two areas, and then all steps.
     /// </summary>

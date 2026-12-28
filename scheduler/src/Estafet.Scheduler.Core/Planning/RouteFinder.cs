@@ -209,8 +209,7 @@ internal static class RouteFinder
             if (area != _area)
             {
                 TimeSpan? trip = run.Fleet is Fleet { Vehicles.Count: > 0 } fleet
-                    ? fleet.PlannedTransports.FirstOrDefault(
-                        trip => trip.StartArea == _area && trip.EndArea == area)?.Duration
+                    ? fleet.TripTime(_area, area)
                     : null;
                 if (trip is not TimeSpan duration)
                 {
@@ -300,6 +299,7 @@ internal static class RouteFinder
         private IEnumerable<RouteLimit> Limits()
         {
             int? before = null;
+            bool isAfterLimit = false;
             for (int index = 0; index < _stops.Count; index++)
             {
                 if (_stops[index] is not ProcessStop process)
@@ -307,15 +307,20 @@ internal static class RouteFinder
                     continue;
                 }
 
-                if (before is int from
-                    && run.TimeLimits.FirstOrDefault(
-                        limit => limit.After == ((ProcessStop)_stops[from]).MachineType
-                            && limit.Before == process.MachineType) is TimeLimit found)
+                TimeLimit? found = null;
+                if (before is int from)
                 {
-                    yield return new RouteLimit(from, index, found);
+                    var last = (ProcessStop)_stops[from];
+                    found = run.TimeLimits.FirstOrDefault(
+                        limit => limit.After == last.MachineType && limit.Before == process.MachineType);
+                    if (found is not null)
+                    {
+                        yield return new RouteLimit(
+                            from, index, found, !isAfterLimit || last.Programs.Count > 1);
+                    }
                 }
 
-                before = index;
+                (before, isAfterLimit) = (index, found is not null);
             }
         }
     }

@@ -17,15 +17,17 @@ internal sealed partial class RunLogger(ILogger<RunLogger> logger) : IRunObserve
             case DeviceSilent(_, string device, string address):
                 LogDeviceSilent(device, address);
                 break;
-            case PlanMade(_, Plan plan, PlanQuality quality, PlanQuality rule):
+            case PlanMade(_, Plan plan, PlanQuality quality, PlanQuality rule, var error):
+                if (error is not null)
+                {
+                    LogPlannerError(error);
+                }
+
                 LogPlan(plan.Number, plan.Steps.Count);
                 LogQuality(
                     "The plan", quality.TotalTime.TotalSeconds, quality.Late, quality.Rejected);
                 LogQuality(
                     "The simple rule", rule.TotalTime.TotalSeconds, rule.Late, rule.Rejected);
-                break;
-            case PlanRefused(_, string reason):
-                LogPlanRefused(reason);
                 break;
             case StepStarted(_, int order, PlannedStep step):
                 LogStepStarted(step.Part, order, step.Number, step.Device);
@@ -67,8 +69,9 @@ internal sealed partial class RunLogger(ILogger<RunLogger> logger) : IRunObserve
     private partial void LogQuality(string name, double seconds, int late, int rejected);
 
     [LoggerMessage(
-        LogLevel.Warning, "The best plan has an error, so the run uses the start plan: {Reason}")]
-    private partial void LogPlanRefused(string reason);
+        LogLevel.Error,
+        "The planner made a plan with an error, and the run uses a different one: {Reason}")]
+    private partial void LogPlannerError(string reason);
 
     [LoggerMessage(
         LogLevel.Information, "Step {Step} of part {Part} started on {Device} with order {Order}.")]

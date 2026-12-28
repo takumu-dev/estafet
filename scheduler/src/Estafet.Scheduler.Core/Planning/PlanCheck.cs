@@ -92,7 +92,7 @@ internal sealed class PlanCheck
         TimeSpan since = TimeSpan.Zero;
         TimeSpan freeAt = TimeSpan.Zero;
         TimeSpan? inAreaSince = NeedsWaitingPlace(place) ? TimeSpan.Zero : null;
-        List<ProcessStep> processes = [];
+        List<Process> processes = [];
         foreach (PlannedStep step in _steps.Where(step => step.Part == part.Name
             && step is not TransportStep { Task: not TransportTask.Drive }))
         {
@@ -131,8 +131,8 @@ internal sealed class PlanCheck
                 case TransportStep drive:
                     area = drive.EndArea;
                     break;
-                case ProcessStep process:
-                    processes.Add(process);
+                case ProcessStep process when MachineOf(process) is Machine machine:
+                    processes.Add(new Process(process, machine.Type));
                     break;
                 default:
                     break;
@@ -152,7 +152,7 @@ internal sealed class PlanCheck
         }
 
         if (!part.Steps.Select(step => (step.MachineType, step.Program)).SequenceEqual(
-            processes.Select(step => (MachineOf(step)!.Type, step.Program))))
+            processes.Select(process => (process.MachineType, process.Step.Program))))
         {
             yield return $"The part {part.Name} does not have the processes of its route.";
         }
@@ -267,15 +267,15 @@ internal sealed class PlanCheck
         _run.Machines.SingleOrDefault(machine => machine.Name == step.Device);
 
     /// <summary>Counts the waits that are too long.</summary>
-    private IEnumerable<string> LimitProblems(IReadOnlyList<ProcessStep> processes)
+    private IEnumerable<string> LimitProblems(IReadOnlyList<Process> processes)
     {
         bool isRejected = false;
-        foreach ((ProcessStep first, ProcessStep next) in processes.Zip(processes.Skip(1)))
+        foreach (((ProcessStep first, string after), (ProcessStep next, string before))
+            in processes.Zip(processes.Skip(1)))
         {
             // Two programs in the same machine have no wait.
             TimeLimit? limit = first.Device == next.Device ? null : _run.TimeLimits.FirstOrDefault(
-                limit => limit.After == MachineOf(first)!.Type
-                    && limit.Before == MachineOf(next)!.Type);
+                limit => limit.After == after && limit.Before == before);
             if (limit is null)
             {
                 continue;
@@ -332,7 +332,7 @@ internal sealed class PlanCheck
     }
 
     /// <summary>An arm loads the vehicle after it came and before it drives, and an arm unloads it after
-    /// that.</summary>
+    /// that. The numbers must also have this sequence, because steps can start at the same time.</summary>
     private IEnumerable<string> TransportProblems(
         string area, TransportStep bring, TransportStep drive, TransportStep release)
     {
@@ -360,7 +360,8 @@ internal sealed class PlanCheck
         ];
         if (moves is not [{ To: null } load, { From: null } unload]
             || load.End > drive.Start
-            || unload.Start < drive.End)
+            || unload.Start < drive.End
+            || !IsInSequence(bring, load, drive, unload, release))
         {
             yield return
                 $"The arms do not load and unload the vehicle {bring.Vehicle} for the step "
@@ -377,7 +378,11 @@ internal sealed class PlanCheck
         }
     }
 
-    /// <summary>Returns the time of a trip, or null when there is no way.</summary>
+    private static bool IsInSequence(params PlannedStep[] steps) =>
+        steps.Zip(steps.Skip(1)).All(pair => pair.First.Number < pair.Second.Number);
+
+    /// <summary>Returns the time of a trip, or null when there is no way. This is not the code that the
+    /// planner uses.</summary>
     private TimeSpan? TripTime(string startArea, string endArea) => startArea == endArea
         ? TimeSpan.Zero
         : _run.Fleet?.PlannedTransports.FirstOrDefault(
@@ -407,6 +412,9 @@ internal sealed class PlanCheck
 
     /// <summary>The time in which something is only for one part.</summary>
     private sealed record Use(string Name, string Part, TimeSpan Start, TimeSpan End);
+
+    /// <summary>A process of a part, and the type of its machine.</summary>
+    private sealed record Process(ProcessStep Step, string MachineType);
 
     /// <summary>What the device of a movement can do.</summary>
     private sealed record Reach(TimeSpan Duration, IReadOnlyList<string> AcceptedTypes);

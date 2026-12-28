@@ -17,17 +17,6 @@ internal static class SchedulerApp
     /// <summary>A request of the web page needs four levels, and a deeper one is an error.</summary>
     private const int _maxDepth = 6;
 
-    /// <summary>In the units of the solver. On a computer with eight cores, one unit is approximately
-    /// four seconds.</summary>
-    private const double _proofWork = 2;
-
-    /// <summary>In the units of the solver. On a computer with eight cores, one unit is approximately two
-    /// seconds, because this search has more threads.</summary>
-    private const double _improvementWork = 6;
-
-    /// <summary>The user does not wait longer for the first plan, also on a slow computer.</summary>
-    private static readonly TimeSpan _plannerTimeLimit = TimeSpan.FromSeconds(16);
-
     /// <summary>Adds all modules for one run.</summary>
     /// <param name="builder">The web server and the settings of the program.</param>
     /// <param name="run">The run.</param>
@@ -55,8 +44,8 @@ internal static class SchedulerApp
             .AddSingleton(numbers);
         AddLogs(builder, run);
         _ = services
-            .AddSingleton<IScheduleOptimizer>(new CpSatOptimizer(
-                new SearchLimits(run.Seed, _proofWork, _improvementWork, _plannerTimeLimit), realTime))
+            .AddSingleton(SearchLimits.ForFirstPlan(run.Seed))
+            .AddSingleton<IScheduleOptimizer, CpSatOptimizer>()
             .AddSingleton<Planner>();
 
         _ = services

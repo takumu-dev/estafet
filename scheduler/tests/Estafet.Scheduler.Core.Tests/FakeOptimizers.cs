@@ -1,17 +1,19 @@
 using Estafet.Scheduler.Planning;
+using Estafet.Scheduler.Plugins;
 
 namespace Estafet.Scheduler.Tests;
 
 /// <summary>Finds nothing better, so a test gets the plan of the simple rule.</summary>
 internal sealed class NoOptimizer : IScheduleOptimizer
 {
-    public Schedule Improve(PlanningProblem problem, Schedule start) => start;
+    public Checked<Schedule> Improve(PlanningProblem problem, Schedule start) =>
+        new Checked<Schedule>.Valid(start);
 }
 
 /// <summary>Has an error: all movements of a part start together.</summary>
 internal sealed class WrongOptimizer : IScheduleOptimizer
 {
-    public Schedule Improve(PlanningProblem problem, Schedule start) =>
+    public Checked<Schedule> Improve(PlanningProblem problem, Schedule start) =>
         FakeSchedules.Change(start, times => new MovementTimes(TimeSpan.Zero, TimeSpan.Zero));
 }
 
@@ -20,7 +22,7 @@ internal sealed class SlowOptimizer : IScheduleOptimizer
 {
     private static readonly TimeSpan _delay = TimeSpan.FromMinutes(1);
 
-    public Schedule Improve(PlanningProblem problem, Schedule start) => FakeSchedules.Change(
+    public Checked<Schedule> Improve(PlanningProblem problem, Schedule start) => FakeSchedules.Change(
         start, times => new MovementTimes(times.Leave + _delay, times.Arrive + _delay));
 }
 
@@ -31,11 +33,11 @@ internal sealed class EndlessOptimizer : IScheduleOptimizer, IDisposable
 
     public ManualResetEventSlim End { get; } = new();
 
-    public Schedule Improve(PlanningProblem problem, Schedule start)
+    public Checked<Schedule> Improve(PlanningProblem problem, Schedule start)
     {
         _ = Started.Release();
         End.Wait();
-        return start;
+        return new Checked<Schedule>.Valid(start);
     }
 
     public void Dispose()
@@ -48,8 +50,11 @@ internal sealed class EndlessOptimizer : IScheduleOptimizer, IDisposable
 /// <summary>Changes the times of a schedule.</summary>
 internal static class FakeSchedules
 {
-    public static Schedule Change(Schedule schedule, Func<MovementTimes, MovementTimes> change) => new(
-    [
-        .. schedule.Parts.Select(part => part with { Movements = [.. part.Movements.Select(change)] }),
-    ]);
+    public static Checked<Schedule> Change(
+        Schedule schedule, Func<MovementTimes, MovementTimes> change) =>
+        new Checked<Schedule>.Valid(new Schedule(
+        [
+            .. schedule.Parts.Select(
+                part => part with { Movements = [.. part.Movements.Select(change)] }),
+        ]));
 }

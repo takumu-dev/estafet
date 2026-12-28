@@ -37,9 +37,8 @@ internal sealed record PlanningProblem(RunFile Run, IReadOnlyList<PartRoute> Rou
     /// have this way.</summary>
     public TimeSpan? EmptyTrip(string startArea, string endArea) => startArea == endArea
         ? TimeSpan.Zero
-        : Run.Fleet?.PlannedTransports.FirstOrDefault(
-            trip => trip.StartArea == startArea && trip.EndArea == endArea) is PlannedTransport found
-            ? PlanTime.RoundUp(found.Duration)
+        : Run.Fleet?.TripTime(startArea, endArea) is TimeSpan time
+            ? PlanTime.RoundUp(time)
             : null;
 
     private static IReadOnlyList<Place> PlacesOf(RunFile run, PlaceGroup group)
@@ -70,7 +69,12 @@ internal sealed record PartRoute(
     IReadOnlyList<Stop> Stops,
     IReadOnlyList<Movement> Movements,
     IReadOnlyList<Stay> Stays,
-    IReadOnlyList<RouteLimit> Limits);
+    IReadOnlyList<RouteLimit> Limits)
+{
+    /// <summary>Returns the time when the part is at a stop: the end of the movement to it.</summary>
+    public TimeSpan ArrivalAt(int stop, ScheduledPart times) =>
+        times.Movements[stop - 1].Arrive + Movements[stop - 1].Duration;
+}
 
 /// <summary>Something that holds a part between two movements.</summary>
 /// <param name="Duration">The shortest time between the two movements.</param>
@@ -129,4 +133,7 @@ internal sealed record Stay(string Area, int? First, int? Last)
 /// <param name="From">The number of the stop where the time starts, at its end.</param>
 /// <param name="To">The number of the stop where the time ends, at its start.</param>
 /// <param name="Limit">The limit.</param>
-internal sealed record RouteLimit(int From, int To, TimeLimit Limit);
+/// <param name="CanStartLater">The last program before the limit can start later than possible, while the
+/// part is in the machine. This is not permitted when it is also the first program after a different
+/// limit, because the part would then wait longer for that one.</param>
+internal sealed record RouteLimit(int From, int To, TimeLimit Limit, bool CanStartLater);

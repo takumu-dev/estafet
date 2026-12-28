@@ -21,6 +21,8 @@ for file in scenarios/*.yaml; do
   code=0
   expected="The run is done at [0-9.]* seconds"
   case $scenario in
+    # The simple rule needs 75 minutes, and the start plan of the solver needs 71.
+    full-run) expected="The run is done at 3[78][0-9][0-9]\.[0-9]* seconds" ;;
     # One step takes 300 seconds more than planned.
     late-part) expected="The run is done at [3-9][0-9][0-9]\.[0-9]* seconds" ;;
     rejected-part)
@@ -35,6 +37,9 @@ for file in scenarios/*.yaml; do
     tail -n 50 "$log" >&2
     fail "$scenario ended with the code $result, and not with the code $code and: $expected"
     continue
+  fi
+  if grep -q "The planner made a plan with an error" "$log"; then
+    fail "$scenario: $(grep "The planner made a plan with an error" "$log")"
   fi
   end=$(sed -n 's/.*"message":"\(The run .*\)"}.*/\1/p' "$log")
   step_ms=$(sed -n 's/.*clock steps with an average of \([0-9.]*\) ms.*/\1/p' "$log")

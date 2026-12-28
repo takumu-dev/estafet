@@ -28,11 +28,22 @@ internal sealed class Planner(IScheduleOptimizer optimizer)
             _ => throw new InvalidOperationException("The result of the check is unknown."),
         };
 
-    private PlanningResult MakePlan(PlanningProblem problem) => SequencesOf(problem)
-        .FirstOrDefault(sequence => FollowRule(sequence, null).Any()) is PlanningProblem possible
-            ? Improve(possible)
-            : new PlanningResult.NotPossible(
-                "The parts block each other, because an area has too few waiting places.");
+    private PlanningResult MakePlan(PlanningProblem problem)
+    {
+        string? error = null;
+        foreach (PlanningProblem sequence in SequencesOf(problem))
+        {
+            Checked<Candidate>[] plans = [.. FollowRule(sequence, null)];
+            error ??= ErrorIn(plans);
+            if (CorrectOnes(plans).FirstOrDefault() is Candidate simpleRule)
+            {
+                return Improve(sequence, simpleRule);
+            }
+        }
+
+        return new PlanningResult.NotPossible(
+            error ?? "The parts block each other, because an area has too few waiting places.");
+    }
 
     /// <summary>Returns the parts in the sequence of the run, and then in different sequences. The rule
     /// prefers the first parts, so another sequence can help when the parts block each other.</summary>
@@ -51,43 +62,44 @@ internal sealed class Planner(IScheduleOptimizer optimizer)
         }
     }
 
-    private PlanningResult Improve(PlanningProblem problem)
+    /// <param name="problem">The ways of the parts.</param>
+    /// <param name="simpleRule">The plan of the plain rule, with no extra care and with the most parts in
+    /// process.</param>
+    private PlanningResult Improve(PlanningProblem problem, Candidate simpleRule)
     {
-        Candidate[] candidates = [.. _extraWaits.SelectMany(extra => FollowRule(problem, extra))];
-        // The first candidates have no extra care, and the first of them has the most parts in process.
-        // This is the plain rule.
-        Candidate simpleRule = candidates[0];
-        Candidate start = candidates.Aggregate(
-            (best, next) => next.Plan.Quality.IsBetterThan(best.Plan.Quality) ? next : best);
-        return Measure(problem, optimizer.Improve(problem, start.Schedule)) switch
-        {
-            Checked<MeasuredSteps>.Valid(MeasuredSteps better)
-                when better.Quality.IsBetterThan(start.Plan.Quality) =>
-                new PlanningResult.Found(better, simpleRule.Plan),
-            Checked<MeasuredSteps>.NotValid(string reason) =>
-                new PlanningResult.Found(start.Plan, simpleRule.Plan, reason),
-            _ => new PlanningResult.Found(start.Plan, simpleRule.Plan),
-        };
+        Checked<Candidate>[] plans = [.. _extraWaits.SelectMany(extra => FollowRule(problem, extra))];
+        Candidate start = CorrectOnes(plans).Aggregate(
+            simpleRule, (best, next) => next.Plan.Quality.IsBetterThan(best.Plan.Quality) ? next : best);
+        Checked<Candidate> better = optimizer.Improve(problem, start.Schedule)
+            .AndThen(schedule => Measure(problem, schedule));
+        Candidate best = CorrectOnes([better])
+            .FirstOrDefault(plan => plan.Plan.Quality.IsBetterThan(start.Plan.Quality)) ?? start;
+        return new PlanningResult.Found(best.Plan, simpleRule.Plan, ErrorIn([.. plans, better]));
     }
 
-    /// <summary>Returns the correct schedules of the simple rule. The one with the most parts in process
-    /// is the first. With fewer parts in process, the parts block each other less frequently.</summary>
-    private static IEnumerable<Candidate> FollowRule(PlanningProblem problem, TimeSpan? extraWait) =>
+    private static IEnumerable<Candidate> CorrectOnes(IEnumerable<Checked<Candidate>> plans) =>
+        plans.OfType<Checked<Candidate>.Valid>().Select(plan => plan.Value);
+
+    private static string? ErrorIn(IEnumerable<Checked<Candidate>> plans) =>
+        plans.OfType<Checked<Candidate>.NotValid>().FirstOrDefault()?.Reason;
+
+    /// <summary>Returns the schedules of the simple rule. The one with the most parts in process is the
+    /// first. With fewer parts in process, the parts block each other less frequently.</summary>
+    private static IEnumerable<Checked<Candidate>> FollowRule(PlanningProblem problem, TimeSpan? extraWait) =>
         from fewer in Enumerable.Range(0, Math.Max(1, problem.Routes.Count))
         let settings = new RuleSettings(problem.Routes.Count - fewer, extraWait)
         let schedule = FirstComeFirstServed.MakeSchedule(problem, settings)
         where schedule is not null
-        let plan = (Measure(problem, schedule) as Checked<MeasuredSteps>.Valid)?.Value
-        where plan is not null
-        select new Candidate(schedule, plan);
+        select Measure(problem, schedule);
 
-    private static Checked<MeasuredSteps> Measure(PlanningProblem problem, Schedule schedule)
+    private static Checked<Candidate> Measure(PlanningProblem problem, Schedule schedule)
     {
         IReadOnlyList<PlannedStep> steps = StepWriter.Write(problem, schedule);
         return PlanCheck
             .Check(problem.Run, [.. problem.Routes.Select(route => route.Part)], steps)
             .AndThen(quality =>
-                new Checked<MeasuredSteps>.Valid(new MeasuredSteps(steps, quality)));
+                new Checked<Candidate>.Valid(
+                    new Candidate(schedule, new MeasuredSteps(steps, quality))));
     }
 
     /// <summary>A schedule that obeys all rules.</summary>

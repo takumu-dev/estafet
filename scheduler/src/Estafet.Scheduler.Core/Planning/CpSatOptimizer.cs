@@ -1,4 +1,5 @@
 using System.Globalization;
+using Estafet.Scheduler.Plugins;
 using Google.OrTools.Sat;
 
 namespace Estafet.Scheduler.Planning;
@@ -7,19 +8,27 @@ namespace Estafet.Scheduler.Planning;
 /// <param name="Seed">The start number of the random choices.</param>
 /// <param name="ProofWork">The limit for the search that can prove that no plan is shorter. The limits of
 /// the work are in the units of the solver, which count its work and not its time. Thus the same data
-/// gives the same plan on each computer.</param>
+/// gives the same plan, if the computer is not too slow.</param>
 /// <param name="ImprovementWork">The limit for the search that makes small changes in a plan.</param>
 /// <param name="TimeLimit">Stops the two searches together on a computer that is too slow for the limits
-/// of the work.</param>
+/// of the work. The plan is then correct, but the next run can get a different one.</param>
 internal sealed record SearchLimits(
-    int Seed, double ProofWork, double ImprovementWork, TimeSpan TimeLimit);
+    int Seed, double ProofWork, double ImprovementWork, TimeSpan TimeLimit)
+{
+    /// <summary>The limits for the first plan of a run. The user waits less than 20 seconds for it. On a
+    /// computer with eight cores, one unit of the first search is approximately four seconds, and one
+    /// unit of the second one is approximately two.</summary>
+    public static SearchLimits ForFirstPlan(int seed) =>
+        new(seed, ProofWork: 1, ImprovementWork: 5, TimeSpan.FromSeconds(16));
+}
 
 /// <summary>
 /// Improves a schedule with the solver CP-SAT. For a small number of parts, a search with one thread
 /// usually finds the shortest plan and proves it. If it does not, or if there are more parts, a search
 /// with many threads improves the first schedule step by step.
 /// </summary>
-internal sealed class CpSatOptimizer(SearchLimits limits, TimeProvider time) : IScheduleOptimizer
+internal sealed partial class CpSatOptimizer(
+    SearchLimits limits, TimeProvider time, ILogger<CpSatOptimizer> logger) : IScheduleOptimizer
 {
     /// <summary>The number of threads changes the plan, so it does not come from the computer.</summary>
     private const string _improvementSettings =
@@ -27,17 +36,27 @@ internal sealed class CpSatOptimizer(SearchLimits limits, TimeProvider time) : I
 
     private const string _proofSettings = "num_workers: 1 linearization_level: 0";
 
-    public Schedule Improve(PlanningProblem problem, Schedule start)
+    public Checked<Schedule> Improve(PlanningProblem problem, Schedule start)
     {
         long begin = time.GetTimestamp();
         ScheduleModel model = new(problem, start);
-        if (model.HasAllSequences
-            && Solve(_proofSettings, limits.ProofWork) is (CpSolverStatus.Optimal, Schedule shortest))
+        (CpSolverStatus status, Schedule best) = model.HasAllSequences
+            ? Solve(_proofSettings, limits.ProofWork)
+            : (CpSolverStatus.Unknown, start);
+        if (status is not CpSolverStatus.Optimal)
         {
-            return shortest;
+            (status, best) = Solve(_improvementSettings, limits.ImprovementWork);
         }
 
-        return Solve(_improvementSettings, limits.ImprovementWork).Schedule;
+        if (time.GetElapsedTime(begin) >= limits.TimeLimit)
+        {
+            LogTimeLimit(limits.TimeLimit.TotalSeconds);
+        }
+
+        // The start is a correct schedule, so these results are an error in the model.
+        return status is CpSolverStatus.Infeasible or CpSolverStatus.ModelInvalid
+            ? new Checked<Schedule>.NotValid($"The solver ended with the result {status}.")
+            : new Checked<Schedule>.Valid(best);
 
         (CpSolverStatus Status, Schedule Schedule) Solve(string settings, double work)
         {
@@ -62,10 +81,16 @@ internal sealed class CpSatOptimizer(SearchLimits limits, TimeProvider time) : I
                     symmetry_level: 0
                     """),
             };
-            CpSolverStatus status = solver.Solve(model.Model);
-            return status is CpSolverStatus.Optimal or CpSolverStatus.Feasible
-                ? (status, model.Read(solver))
-                : (status, start);
+            CpSolverStatus result = solver.Solve(model.Model);
+            return result is CpSolverStatus.Optimal or CpSolverStatus.Feasible
+                ? (result, model.Read(solver))
+                : (result, start);
         }
     }
+
+    [LoggerMessage(
+        LogLevel.Warning,
+        "The search for the best plan stopped after {Seconds:0} seconds, because the computer is slow. "
+        + "The same run can get a different plan the next time.")]
+    private partial void LogTimeLimit(double seconds);
 }

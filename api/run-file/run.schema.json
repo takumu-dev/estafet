@@ -173,7 +173,7 @@
       "description": "How long a part can wait between two processes. The list is empty when the scenario has none.",
       "type": "array",
       "items": {
-        "description": "The time from the end of a process on a machine of the first type to the start of the next process of the same part, if this is on a machine of the second type. The scheduler tries to keep the planned time. After the maximum time, the part is not good any more.",
+        "description": "The limit is for two processes of a part, one directly after the other. The first one is on a machine of the first type, and the second one is on a machine of the second type. The time starts at the end of the first process and ends at the start of the second one. The scheduler tries to keep the planned time. After the maximum time, the part is not good any more.",
         "type": "object",
         "additionalProperties": false,
         "required": ["after", "before", "planned", "maximum"],

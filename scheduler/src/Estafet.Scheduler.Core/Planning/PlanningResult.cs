@@ -6,9 +6,9 @@ internal abstract record PlanningResult
     /// <summary>There is a plan that obeys all rules.</summary>
     /// <param name="Best">The best plan.</param>
     /// <param name="SimpleRule">What the simple rule would do. It is only for the comparison.</param>
-    /// <param name="Problem">Why the planner could not use a better plan, or null without a problem.
-    /// </param>
-    internal sealed record Found(MeasuredSteps Best, MeasuredSteps SimpleRule, string? Problem = null)
+    /// <param name="Error">What was wrong in a plan that the planner made and does not use, or null
+    /// without an error.</param>
+    internal sealed record Found(MeasuredSteps Best, MeasuredSteps SimpleRule, string? Error = null)
         : PlanningResult;
 
     internal sealed record NotPossible(string Reason) : PlanningResult;

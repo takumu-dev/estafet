@@ -10,6 +10,9 @@ internal sealed class StepWriter
     private readonly Schedule _schedule;
     private readonly PlaceKeeper _places;
 
+    private Fleet _fleet => _problem.Run.Fleet
+        ?? throw new InvalidOperationException("The schedule has a trip, but the run has no vehicles.");
+
     /// <summary>The steps without their numbers, with their rank between steps that start together.
     /// </summary>
     private readonly List<(PlannedStep Step, int Rank)> _steps = [];
@@ -111,20 +114,20 @@ internal sealed class StepWriter
 
     /// <summary>
     /// The programs start immediately. When a time limit starts at the end of the last one, this one
-    /// starts later if the part would wait too long after it.
+    /// starts later if the part would wait too long after it, and if the limit permits this.
     /// </summary>
     private void AddProcesses(PartRoute route, ScheduledPart times, int stop, ProcessStop process)
     {
         RouteLimit? limit = route.Limits.FirstOrDefault(limit => limit.From == stop);
-        TimeSpan start = times.Movements[stop - 1].Arrive + route.Movements[stop - 1].Duration;
+        TimeSpan start = route.ArrivalAt(stop, times);
         foreach ((int index, ProcessProgram program) in process.Programs.Index())
         {
             bool startsLimit = limit is not null && index == process.Programs.Count - 1;
-            if (startsLimit && limit is RouteLimit { To: int to })
+            if (startsLimit && limit is { CanStartLater: true })
             {
-                TimeSpan next = times.Movements[to - 1].Arrive + route.Movements[to - 1].Duration;
                 TimeSpan latest = times.Movements[stop].Leave - program.Duration;
-                TimeSpan wanted = next - limit.Limit.Planned - program.Duration;
+                TimeSpan wanted =
+                    route.ArrivalAt(limit.To, times) - limit.Limit.Planned - program.Duration;
                 start = Latest(start, wanted < latest ? wanted : latest);
             }
 
@@ -137,16 +140,14 @@ internal sealed class StepWriter
 
     private void AddTrip(PartRoute route, ScheduledPart times, int stop, TripStop trip)
     {
-        TimeSpan load = times.Movements[stop - 1].Arrive + route.Movements[stop - 1].Duration;
+        TimeSpan load = route.ArrivalAt(stop, times);
         TimeSpan unload = times.Movements[stop].Leave + route.Movements[stop].Duration;
-        PlannedTransport planned = _problem.Run.Fleet!.PlannedTransports.First(
-            way => way.StartArea == trip.StartArea && way.EndArea == trip.EndArea);
         TransportStep drive = new(
             0,
             route.Part.Name,
-            _problem.Run.Fleet.Manager.Name,
+            _fleet.Manager.Name,
             load,
-            load + planned.Duration,
+            load + TripTime(trip.StartArea, trip.EndArea),
             TransportTask.Drive,
             trip.StartArea,
             trip.EndArea,
@@ -183,8 +184,7 @@ internal sealed class StepWriter
             TimeSpan start = Latest(before?.Start ?? TimeSpan.Zero, samePart?.Start ?? TimeSpan.Zero);
             TimeSpan duration = area == release.StartArea
                 ? TimeSpan.Zero
-                : _problem.Run.Fleet!.PlannedTransports.First(
-                    way => way.StartArea == area && way.EndArea == release.StartArea).Duration;
+                : TripTime(area, release.StartArea);
             Add(
                 release with
                 {
@@ -196,13 +196,18 @@ internal sealed class StepWriter
         }
     }
 
+    private TimeSpan TripTime(string startArea, string endArea) =>
+        _fleet.TripTime(startArea, endArea) ?? throw new InvalidOperationException(
+            $"The schedule has a trip from {startArea} to {endArea}, but there is no way.");
+
     /// <summary>Steps with no duration come first, because a different step can wait for them.</summary>
     private void Add(PlannedStep step, int rank = 2) => _steps.Add((step, rank));
 
     private static TimeSpan Latest(TimeSpan one, TimeSpan other) => one > other ? one : other;
 
-    /// <summary>Selects a place for each part that waits or ends. The schedule never has more parts than
-    /// places, so there is always a free one.</summary>
+    /// <summary>Selects a place for each part that waits or ends. A correct schedule never has more parts
+    /// than places, so there is always a free one. In a wrong schedule, two parts get the same place, and
+    /// the check finds this.</summary>
     private sealed class PlaceKeeper
     {
         private readonly PlanningProblem _problem;
@@ -261,11 +266,15 @@ internal sealed class StepWriter
 
         private string Take(IEnumerable<Place> places, TimeSpan start, TimeSpan end)
         {
-            string name = places.First(
-                place => _freeAt.GetValueOrDefault(place.Name) <= start).Name;
+            Place[] choices = [.. places];
+            string name = (Array.Find(choices, place => FreeAt(place) <= start)
+                ?? choices.MinBy(FreeAt)
+                ?? throw new InvalidOperationException("The area has no place for the part.")).Name;
             _freeAt[name] = end;
             return name;
         }
+
+        private TimeSpan FreeAt(Place place) => _freeAt.GetValueOrDefault(place.Name);
 
         private IEnumerable<Place> WaitingPlaces(string area) => _problem.Run.Places.Where(
             place => place.Type is PlaceType.Waiting && place.Area == area);

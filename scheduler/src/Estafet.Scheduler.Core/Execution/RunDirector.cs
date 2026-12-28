@@ -93,13 +93,8 @@ internal sealed class RunDirector(
             case PlanningResult.Found found:
                 Plan plan = new(
                     1, "First plan", now, [.. found.Best.Steps.Select(step => step.Later(now))]);
-                if (found.Problem is string problem)
-                {
-                    events.Publish(new PlanRefused(now, problem));
-                }
-
-                events.Publish(
-                    new PlanMade(now, plan, found.Best.Quality, found.SimpleRule.Quality));
+                events.Publish(new PlanMade(
+                    now, plan, found.Best.Quality, found.SimpleRule.Quality, found.Error));
                 events.Publish(new RunStarted(now));
                 Executor executor = new(devices, clock, numbers, events);
                 Task<RunEnded> execution = executor.ExecuteAsync(plan, stop, abort);

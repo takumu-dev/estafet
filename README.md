@@ -90,8 +90,12 @@ maximum time is a rejected part in the plan.
 First, a simple rule makes a complete plan: each device takes the part that waited for
 the longest time. Then the solver [CP-SAT](https://developers.google.com/optimization/cp/cp_solver)
 improves the plan. A separate check makes sure that each plan obeys the rules of the
-factory. The first plan is ready in less than 20 seconds, and the same run always gets
-the same plan, if the computer is not too slow for the search.
+factory. The first plan is ready in less than 20 seconds. The same run always gets the same
+plan. Only on a slow computer, the search can stop earlier, and the log then says this.
+
+If two machines of one type are in the same area, the planner selects the best one for each
+part. If they are in different areas, a part goes to the machine in its own area, or to the
+first one in the factory file.
 
 In the scenario `full-run` with 12 parts, the simple rule needs 75.1 minutes and rejects 4
 parts. The plan of the solver needs 63.5 minutes and rejects no part. The SQLite file of

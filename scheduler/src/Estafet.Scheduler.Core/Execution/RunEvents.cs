@@ -17,12 +17,11 @@ internal sealed record DeviceSilent(TimeSpan Time, string Device, string Address
 /// <param name="Plan">The plan.</param>
 /// <param name="Quality">How good the plan is.</param>
 /// <param name="SimpleRule">How good the plan of the simple rule is. No device does it.</param>
+/// <param name="Error">What was wrong in another plan that the planner made and does not use, or null
+/// without an error.</param>
 internal sealed record PlanMade(
-    TimeSpan Time, Plan Plan, PlanQuality Quality, PlanQuality SimpleRule) : RunEvent(Time);
-
-/// <summary>The planner made a plan that breaks a rule of the factory, and does not use it. This is an
-/// error in the planner.</summary>
-internal sealed record PlanRefused(TimeSpan Time, string Reason) : RunEvent(Time);
+    TimeSpan Time, Plan Plan, PlanQuality Quality, PlanQuality SimpleRule, string? Error = null)
+    : RunEvent(Time);
 
 /// <summary>All devices are ready, and the first plan exists.</summary>
 internal sealed record RunStarted(TimeSpan Time) : RunEvent(Time);

@@ -322,7 +322,9 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         RunEnded end = await _recorder.WaitForAsync<RunEnded>();
 
         Assert.IsType<RunOutcome.Done>(end.Outcome);
-        _ = await _recorder.WaitForAsync<PlanRefused>();
+        Assert.Equal(
+            ["The part B1 does two steps at the same time."],
+            ReadRows("SELECT planner_error FROM plan"));
     }
 
     [Fact]

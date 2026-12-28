@@ -390,7 +390,20 @@ public sealed class PlannerTests
             new Planner(new WrongOptimizer()).MakePlan(run));
 
         Assert.Equal(Plan(run).Best.Steps, plan.Best.Steps);
-        Assert.Equal("The part B1 does two steps at the same time.", plan.Problem);
+        Assert.Equal("The part B1 does two steps at the same time.", plan.Error);
+    }
+
+    /// <summary>All parts of this wrong plan come back before a waiting place is free.</summary>
+    [Fact]
+    public void A_wrong_plan_with_too_few_places_is_not_used()
+    {
+        RunFile run = Example.Run(parts: 3, places: 3);
+
+        PlanningResult.Found plan = Assert.IsType<PlanningResult.Found>(
+            new Planner(new WrongOptimizer()).MakePlan(run));
+
+        Assert.Equal(Plan(run).Best.Steps, plan.Best.Steps);
+        Assert.NotNull(plan.Error);
     }
 
     [Fact]
@@ -402,7 +415,7 @@ public sealed class PlannerTests
             new Planner(new SlowOptimizer()).MakePlan(run));
 
         Assert.Equal(Plan(run).Best.Steps, plan.Best.Steps);
-        Assert.Null(plan.Problem);
+        Assert.Null(plan.Error);
     }
 
     /// <summary>The last step of each part is in one area, and the bay is in the other one.</summary>

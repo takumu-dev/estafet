@@ -70,13 +70,13 @@ internal sealed class ScheduleModel
 
     private static long EndOf(PartRoute route, ScheduledPart times) => route.Movements.Count == 0
         ? 0
-        : PlanTime.ToUnits(times.Movements[^1].Arrive + route.Movements[^1].Duration);
+        : PlanTime.ToUnits(route.ArrivalAt(route.Movements.Count, times));
 
-    /// <summary>The shortest wait after a process: the process can end when the part leaves.</summary>
+    /// <summary>The shortest wait after a process.</summary>
     private static long WaitFor(PartRoute route, ScheduledPart times, RouteLimit limit) =>
-        PlanTime.ToUnits(times.Movements[limit.To - 1].Arrive
-            + route.Movements[limit.To - 1].Duration
-            - times.Movements[limit.From].Leave);
+        PlanTime.ToUnits(route.ArrivalAt(limit.To, times) - (limit.CanStartLater
+            ? times.Movements[limit.From].Leave
+            : route.ArrivalAt(limit.From, times) + route.Stops[limit.From].Duration));
 
     private IntVar NewTime(long value) => Known(Model.NewIntVar(0, _horizon, ""), value);
 
@@ -299,10 +299,10 @@ internal sealed class ScheduleModel
         public BoolVar? Waits(int movement) => _waits[movement];
 
         public LinearExpr Wait(RouteLimit limit) =>
-            ArriveEnd(limit.To - 1).ToExpression() - _leave[limit.From];
+            ArriveEnd(limit.To - 1).ToExpression() - ProcessEnd(limit).ToExpression();
 
         public long ValueOfWait(RouteLimit limit) =>
-            _owner.ValueOf(ArriveEnd(limit.To - 1)) - _owner.ValueOf(Leave(limit.From));
+            _owner.ValueOf(ArriveEnd(limit.To - 1)) - _owner.ValueOf(ProcessEnd(limit));
 
         public ScheduledPart Read(
             CpSolver solver, Dictionary<(int Part, int Stop), string> vehicles, int part) => new(
@@ -319,6 +319,12 @@ internal sealed class ScheduleModel
                         _ => "",
                     }),
                 ]);
+
+        /// <summary>The process before a limit can end when the part leaves the machine, if it can start
+        /// later.</summary>
+        private Moment ProcessEnd(RouteLimit limit) => limit.CanStartLater
+            ? Leave(limit.From)
+            : ArriveEnd(limit.From - 1).After(PlanTime.ToUnits(Route.Stops[limit.From].Duration));
 
         private Machine MachineAt(CpSolver solver, ProcessStop process, int stop) =>
             _machines.TryGetValue(stop, out BoolVar[]? choices)

@@ -25,7 +25,7 @@
       }
     },
     "time_limits": {
-      "description": "How long a part can wait between two processes, for example between the cut and the wash. The time goes from the end of a process on a machine of the first type to the start of the next process of the same part, if this is on a machine of the second type.",
+      "description": "How long a part can wait between two processes, for example between the cut and the wash. The first process is on a machine of the first type, and the next one is on a machine of the second type. The time starts at the end of the first process and ends at the start of the next one.",
       "type": "array",
       "items": {
         "type": "object",

@@ -106,8 +106,8 @@ internal enum PlaceType
 /// <summary>A process program of a machine type.</summary>
 internal sealed record ProcessProgram(string MachineType, int Number, TimeSpan Duration);
 
-/// <summary>The time from the end of a process to the start of the next process of the same part, when
-/// the first one is on a machine of one type and the second one on a machine of the other type.</summary>
+/// <summary>How long a part can wait between two processes, one directly after the other. The time starts
+/// at the end of the first process. It ends at the start of the second one.</summary>
 /// <param name="After">The type of the first machine.</param>
 /// <param name="Before">The type of the second machine.</param>
 /// <param name="Planned">The planner keeps this time when it is possible.</param>
@@ -129,7 +129,13 @@ internal sealed record RouteStep(string MachineType, int Program);
 internal sealed record Fleet(
     FleetManager Manager,
     IReadOnlyList<Vehicle> Vehicles,
-    IReadOnlyList<PlannedTransport> PlannedTransports);
+    IReadOnlyList<PlannedTransport> PlannedTransports)
+{
+    /// <summary>Returns the planned time from one area to a different one, or null when there is no way.
+    /// </summary>
+    public TimeSpan? TripTime(string startArea, string endArea) => PlannedTransports.FirstOrDefault(
+        trip => trip.StartArea == startArea && trip.EndArea == endArea)?.Duration;
+}
 
 /// <summary>The device that selects the vehicles.</summary>
 internal sealed record FleetManager(

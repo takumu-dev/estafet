@@ -2,6 +2,8 @@ using System.Diagnostics;
 using Estafet.Scheduler.Planning;
 using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Runs;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Tests;
 
@@ -12,8 +14,13 @@ public sealed class CpSatOptimizerTests
     /// <summary>The user waits for the first plan, so it must be ready before this time.</summary>
     private static readonly TimeSpan _speedLimit = TimeSpan.FromSeconds(20);
 
-    private static readonly SearchLimits _limits =
-        new(Seed: 1, ProofWork: 2, ImprovementWork: 6, TimeSpan.FromSeconds(16));
+    private static readonly SearchLimits _realLimits = SearchLimits.ForFirstPlan(seed: 1);
+
+    /// <summary>The result of a test does not depend on the speed of the computer.</summary>
+    private static readonly SearchLimits _limits = _realLimits with
+    {
+        TimeLimit = TimeSpan.FromMinutes(10),
+    };
 
     [Fact]
     public void Twelve_parts_get_the_shortest_plan_before_the_speed_limit()
@@ -34,12 +41,26 @@ public sealed class CpSatOptimizerTests
         Assert.True(plan.Best.Quality.TotalTime < 0.9 * plan.SimpleRule.Quality.TotalTime);
     }
 
-    [Fact]
-    public void The_same_run_gives_the_same_plan()
+    /// <summary>With less work for the proof, the search with many threads makes the plan.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0.001)]
+    public void The_same_run_gives_the_same_plan(double proofWork)
     {
         RunFile run = TwelveParts();
+        SearchLimits limits = _limits with { ProofWork = proofWork, ImprovementWork = 1 };
 
-        Assert.Equal(Plan(run).Best.Steps, Plan(run).Best.Steps);
+        Assert.Equal(Plan(run, limits).Best.Steps, Plan(run, limits).Best.Steps);
+    }
+
+    [Fact]
+    public void Without_time_for_the_search_the_start_plan_stays()
+    {
+        PlanningProblem problem = ProblemOf(TwelveParts());
+        Schedule start = FollowRule(problem, partsInProcess: 1);
+        FakeTimeProvider time = new() { AutoAdvanceAmount = _realLimits.TimeLimit };
+
+        Assert.Same(start, Improve(problem, start, _realLimits, time));
     }
 
     /// <summary>The start plan does the parts one after the other, and it needs hours.</summary>
@@ -49,7 +70,7 @@ public sealed class CpSatOptimizerTests
         PlanningProblem problem = ProblemOf(TwelveParts());
         Schedule slow = FollowRule(problem, partsInProcess: 1);
 
-        Schedule better = new CpSatOptimizer(_limits, TimeProvider.System).Improve(problem, slow);
+        Schedule better = Improve(problem, slow);
 
         Assert.True(TimeOf(problem, better) < 0.6 * TimeOf(problem, slow));
     }
@@ -61,8 +82,7 @@ public sealed class CpSatOptimizerTests
         Schedule late = FollowRule(problem, partsInProcess: 11);
         PlanQuality before = QualityOf(problem, late);
 
-        PlanQuality after = QualityOf(
-            problem, new CpSatOptimizer(_limits, TimeProvider.System).Improve(problem, late));
+        PlanQuality after = QualityOf(problem, Improve(problem, late));
 
         Assert.Equal((4, 7), (before.Rejected, before.Late));
         Assert.Equal((0, 0), (after.Rejected, after.Late));
@@ -114,7 +134,7 @@ public sealed class CpSatOptimizerTests
                 .Select(group => group.Count()));
     }
 
-    /// <summary>The first machine is free for the next part, while the part waits for the second one.
+    /// <summary>The CNC machine is free for the next part, while the part waits for the wash machine.
     /// </summary>
     [Fact]
     public void A_part_waits_in_the_rack_between_two_machines()
@@ -123,28 +143,37 @@ public sealed class CpSatOptimizerTests
         Part part = run.Parts[0];
         run = run with
         {
-            Machines = [.. run.Machines, run.Machines[0] with { Name = "scale-1", Type = "scale" }],
-            Places = [.. run.Places, Example.Place("scale-1", "inspection", PlaceType.Machine)],
+            Machines =
+            [
+                run.Machines[0] with { Name = "cnc-1", Type = "cnc" },
+                run.Machines[0] with { Name = "wash-1", Type = "wash" },
+            ],
+            Places =
+            [
+                .. run.Places,
+                Example.Place("cnc-1", "inspection", PlaceType.Machine),
+                Example.Place("wash-1", "inspection", PlaceType.Machine),
+            ],
             Programs =
             [
-                new ProcessProgram("inspection", 1, TimeSpan.FromSeconds(100)),
-                new ProcessProgram("scale", 1, TimeSpan.FromSeconds(300)),
+                new ProcessProgram("cnc", 1, TimeSpan.FromSeconds(100)),
+                new ProcessProgram("wash", 1, TimeSpan.FromSeconds(300)),
             ],
             TimeLimits =
             [
-                new TimeLimit("inspection", "scale", TimeSpan.FromMinutes(8), TimeSpan.FromMinutes(10)),
+                new TimeLimit("cnc", "wash", TimeSpan.FromMinutes(8), TimeSpan.FromMinutes(10)),
             ],
-            // The second part uses the first machine two times, before and after the second machine.
+            // The second part is in the CNC machine two times, before and after the wash.
             Parts =
             [
-                part with { Steps = [new RouteStep("inspection", 1), new RouteStep("scale", 1)] },
+                part with { Steps = [new RouteStep("cnc", 1), new RouteStep("wash", 1)] },
                 run.Parts[1] with
                 {
                     Steps =
                     [
-                        new RouteStep("inspection", 1),
-                        new RouteStep("scale", 1),
-                        new RouteStep("inspection", 1),
+                        new RouteStep("cnc", 1),
+                        new RouteStep("wash", 1),
+                        new RouteStep("cnc", 1),
                     ],
                 },
             ],
@@ -153,10 +182,58 @@ public sealed class CpSatOptimizerTests
         PlanningResult.Found plan = Plan(run);
 
         Assert.Contains(plan.Best.Steps.OfType<MoveStep>(), step =>
-            step.From == "inspection-1" && step.To!.StartsWith("waiting", StringComparison.Ordinal)
+            step.From == "cnc-1" && step.To!.StartsWith("waiting", StringComparison.Ordinal)
             && plan.Best.Steps.OfType<MoveStep>().Any(
-                next => next.Part == step.Part && next.From == step.To && next.To == "scale-1"));
+                next => next.Part == step.Part && next.From == step.To && next.To == "wash-1"));
         Assert.Equal(0, plan.Best.Quality.Late);
+    }
+
+    /// <summary>The last machine is slow, so the parts must wait before the first process. But the last
+    /// part needs the first machine for a long time, so a solver with an error does the others too early.
+    /// </summary>
+    [Fact]
+    public void Two_time_limits_can_come_one_after_the_other()
+    {
+        RunFile run = Example.Run(parts: 4, places: 4);
+        string[] types = ["cnc", "wash", "inspection"];
+        run = run with
+        {
+            Machines =
+                [.. types.Select(type => run.Machines[0] with { Name = $"{type}-1", Type = type })],
+            Places =
+            [
+                .. run.Places,
+                Example.Place("cnc-1", "inspection", PlaceType.Machine),
+                Example.Place("wash-1", "inspection", PlaceType.Machine),
+            ],
+            Programs =
+            [
+                new ProcessProgram("cnc", 1, TimeSpan.FromSeconds(100)),
+                new ProcessProgram("cnc", 2, TimeSpan.FromSeconds(900)),
+                new ProcessProgram("wash", 1, TimeSpan.FromSeconds(20)),
+                new ProcessProgram("inspection", 1, TimeSpan.FromSeconds(300)),
+            ],
+            TimeLimits =
+            [
+                new TimeLimit("cnc", "wash", TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(600)),
+                new TimeLimit("wash", "inspection", TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(600)),
+            ],
+            Parts =
+            [
+                .. run.Parts.SkipLast(1).Select(part => part with
+                {
+                    Steps = [.. types.Select(type => new RouteStep(type, 1))],
+                }),
+                run.Parts[^1] with { Steps = [new RouteStep("cnc", 2)] },
+            ],
+        };
+
+        PlanQuality first = Assert.IsType<PlanningResult.Found>(
+            new Planner(new NoOptimizer()).MakePlan(run)).Best.Quality;
+        PlanQuality best = Plan(run).Best.Quality;
+
+        Assert.Equal((0, 0), (first.Late, best.Late));
+        Assert.True(best.IsBetterThan(first), $"{first} {best}");
     }
 
     [Fact]
@@ -240,7 +317,7 @@ public sealed class CpSatOptimizerTests
     private static PlanningResult.Found PlanInTime(RunFile run)
     {
         var watch = Stopwatch.StartNew();
-        PlanningResult.Found plan = Plan(run);
+        PlanningResult.Found plan = Plan(run, _realLimits);
         Assert.InRange(watch.Elapsed, TimeSpan.Zero, _speedLimit);
         return plan;
     }
@@ -248,11 +325,21 @@ public sealed class CpSatOptimizerTests
     private static PlanningResult.Found Plan(RunFile run, SearchLimits? limits = null)
     {
         PlanningResult.Found plan = Assert.IsType<PlanningResult.Found>(
-            new Planner(new CpSatOptimizer(limits ?? _limits, TimeProvider.System)).MakePlan(run));
-        // Without a problem, the plan of the solver obeys all rules.
-        Assert.Null(plan.Problem);
+            new Planner(Optimizer(limits ?? _limits, TimeProvider.System)).MakePlan(run));
+        // Without an error, the plan of the solver obeys all rules.
+        Assert.Null(plan.Error);
         return plan;
     }
+
+    private static CpSatOptimizer Optimizer(SearchLimits limits, TimeProvider time) =>
+        new(limits, time, NullLogger<CpSatOptimizer>.Instance);
+
+    private static Schedule Improve(
+        PlanningProblem problem,
+        Schedule start,
+        SearchLimits? limits = null,
+        TimeProvider? time = null) => Assert.IsType<Checked<Schedule>.Valid>(
+            Optimizer(limits ?? _limits, time ?? TimeProvider.System).Improve(problem, start)).Value;
 
     private static PlanningProblem ProblemOf(RunFile run) =>
         Assert.IsType<Checked<PlanningProblem>.Valid>(RouteFinder.Find(run, run.Parts)).Value;
