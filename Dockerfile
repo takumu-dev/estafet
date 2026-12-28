@@ -91,7 +91,7 @@ ENTRYPOINT ["/usr/local/bin/estafet-world"]
 FROM ros:lyrical-ros-base@sha256:2c189bf7c3778598c7e3146caaad8a5bef6c68a35994656ba1374248e8bab65f AS cpp-tools
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends \
-    libgrpc++-dev libprotobuf-dev ninja-build nlohmann-json3-dev protobuf-compiler-grpc \
+    libasio-dev libgrpc++-dev libprotobuf-dev ninja-build nlohmann-json3-dev protobuf-compiler-grpc \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=uv /uv /usr/local/bin/uv
 
@@ -125,6 +125,24 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=arm-ros2-build /opt/estafet /opt/estafet
 ENTRYPOINT ["/ros_entrypoint.sh", "/opt/estafet/bin/estafet_arm_ros2"]
+
+FROM cpp-tools AS wash-modbus-build
+WORKDIR /source
+COPY VERSION CMakeLists.txt CMakePresets.json ./
+COPY cmake cmake
+COPY api api
+COPY common/cpp common/cpp
+COPY wash-modbus wash-modbus
+RUN cmake --preset release -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/opt/estafet \
+  && cmake --build --preset release --target wash-modbus/install
+
+# The wash has no ROS 2, so it needs only the same Ubuntu version as the build.
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS wash-modbus
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends libgrpc++1.51t64 \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=wash-modbus-build /opt/estafet /opt/estafet
+ENTRYPOINT ["/opt/estafet/bin/estafet_wash_modbus"]
 
 # TypeScript -------------------------------------------------------------------------------------
 

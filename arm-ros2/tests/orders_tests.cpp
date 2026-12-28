@@ -3,6 +3,7 @@
 #include "fakes.hpp"
 #include "planned_mover.hpp"
 #include <estafet/failure.hpp>
+#include <estafet/order_reports.hpp>
 #include <estafet/run_clock.hpp>
 
 #include <catch2/catch_test_macros.hpp>

@@ -1,6 +1,7 @@
 #include "orders.hpp"
 
 #include <estafet/failure.hpp>
+#include <estafet/order_reports.hpp>
 #include <estafet/run_clock.hpp>
 
 #include <chrono>

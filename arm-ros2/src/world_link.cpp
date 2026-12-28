@@ -5,14 +5,13 @@
 #include <estafet/failure.hpp>
 #include <estafet/world.grpc.pb.h>
 #include <estafet/world.pb.h>
+#include <estafet/world_request.hpp>
 
 #include <grpcpp/client_context.h>
-#include <grpcpp/support/status.h>
 
 #include <algorithm>
 #include <chrono>
 #include <expected>
-#include <format>
 #include <memory>
 #include <stop_token>
 #include <string>
