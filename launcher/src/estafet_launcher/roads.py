@@ -20,6 +20,8 @@ type _Cell = tuple[int, int]
 _GRID = 0.1
 # The vehicles can also drive around the outside of the factory.
 _BORDER = 2.0
+# The center of a vehicle that turns stays away from each object by this distance, in metres.
+_SPACE = TURN_RADIUS + CLEARANCE
 _NEIGHBORS = tuple(
     (dx, dy, math.hypot(dx, dy) * _GRID)
     for dx, dy in itertools.product((-1, 0, 1), repeat=2)
@@ -27,13 +29,25 @@ _NEIGHBORS = tuple(
 )
 
 
+def _cells_near(item: Footprint) -> Iterator[_Cell]:
+    """Return the points of the grid where a vehicle is too near to an object."""
+    # No point that is farther away than this can be too near, so the check does not look at it.
+    reach = math.hypot(item.length, item.depth) / 2 + _SPACE
+    columns, lines = (
+        range(math.floor((center - reach) / _GRID), math.ceil((center + reach) / _GRID) + 1)
+        for center in (item.x, item.y)
+    )
+    for cell in itertools.product(columns, lines):
+        if item.distance_to(cell[0] * _GRID, cell[1] * _GRID) < _SPACE:
+            yield cell
+
+
 class Roads:
     """The floor where a vehicle can drive and turn."""
 
     def __init__(self, objects: Sequence[Footprint]) -> None:
         """Keep the vehicles away from these objects."""
-        self._objects = objects
-        self._free: dict[_Cell, bool] = {}
+        self._taken = {cell for item in objects for cell in _cells_near(item)}
         size = max((math.hypot(item.length, item.depth) for item in objects), default=0.0)
         self._x_range, self._y_range = (
             (
@@ -70,14 +84,11 @@ class Roads:
                 yield neighbor, step
 
     def _is_free(self, cell: _Cell) -> bool:
-        if cell not in self._free:
-            x, y = cell[0] * _GRID, cell[1] * _GRID
-            self._free[cell] = (
-                self._x_range[0] <= x <= self._x_range[1]
-                and self._y_range[0] <= y <= self._y_range[1]
-                and all(item.distance_to(x, y) >= TURN_RADIUS + CLEARANCE for item in self._objects)
-            )
-        return self._free[cell]
+        return (
+            cell not in self._taken
+            and self._x_range[0] <= cell[0] * _GRID <= self._x_range[1]
+            and self._y_range[0] <= cell[1] * _GRID <= self._y_range[1]
+        )
 
     def _cell(self, point: Point) -> _Cell | None:
         """Return the nearest free point of the grid, or None if all near ones are not free.

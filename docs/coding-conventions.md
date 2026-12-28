@@ -33,7 +33,9 @@ here in full.
   There is one exception: the CNC program uses `asyncua` with the LGPL 3, because
   no other free library makes an OPC UA server in Python. The program uses it as a
   separate package and does not change it. A published image with this package must
-  also contain the text of its license.
+  also contain the text of its license. A tool that only the checks use, and that is
+  in no image of a program, can have a different license, as the compiler `gcc` and
+  its cache `ccache` have.
 
 ## Design
 

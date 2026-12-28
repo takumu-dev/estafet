@@ -56,8 +56,9 @@ def _calculated_world() -> _Service:
     return service
 
 
-def _world() -> _Service:
-    service = _service("world", _WORLD_NETWORKS, command=["simulate"])
+def _world(speed: float) -> _Service:
+    command = ["simulate", "--speed", f"{speed:g}"]
+    service = _service("world", _WORLD_NETWORKS, command=command)
     service["volumes"] = [
         _RUN_FILE_VOLUME,
         _PROBLEMS_FILE_VOLUME,
@@ -150,10 +151,15 @@ def _scheduler(devices: list[str]) -> _Service:
     return service
 
 
-def compose_file(run: RunFile, *, fast: bool) -> str:
-    """Return the text of the Compose file for a run. A fast run has no 3D world and no window."""
-    world = {"world": _calculated_world()} if fast else {"world": _world(), "window": _window()}
-    moves = ["--planned-moves"] if fast else []
+def compose_file(run: RunFile, speed: float | None) -> str:
+    """Return the text of the Compose file for a run.
+
+    A fast run has no 3D world and no window, and thus no speed.
+    """
+    if speed is None:
+        world, moves = {"world": _calculated_world()}, ["--planned-moves"]
+    else:
+        world, moves = {"world": _world(speed), "window": _window()}, []
     devices = {arm.name: _device(arm.plugin, arm.name, *moves) for arm in run.arms}
     devices |= {machine.name: _device(machine.plugin, machine.name) for machine in run.machines}
     devices |= {

@@ -810,6 +810,46 @@ def test_a_fast_run_has_the_same_data_and_no_3d_world(root: Path) -> None:
         assert services[mover]["command"] == [mover, "--planned-moves"]
 
 
+def _speeds(root: Path) -> tuple[str | None, list[str]]:
+    """Return the speed in the 3D world, and the command of the program that reports it."""
+    world = ET.parse(root / "run/world.sdf")  # noqa: S314 - the launcher wrote this file
+    return (
+        world.findtext("world/physics/real_time_factor"),
+        _compose(root)["services"]["world"]["command"],
+    )
+
+
+def test_a_run_has_the_speed_of_the_real_factory(root: Path) -> None:
+    assert _launch(root) == 0
+
+    assert _speeds(root) == ("1", ["simulate", "--speed", "1"])
+
+
+def test_the_speed_changes_only_the_3d_world(root: Path) -> None:
+    assert _launch(root) == 0
+    run, services = _run(root), _compose(root)["services"]
+    shutil.rmtree(root / "run")
+
+    assert _launch(root, "one-part", "--speed", "1.5") == 0
+
+    assert _speeds(root) == ("1.5", ["simulate", "--speed", "1.5"])
+    assert _run(root) == run
+    other = _compose(root)["services"]
+    del services["world"], other["world"]
+    assert other == services
+
+
+@pytest.mark.parametrize("speed", ["0.9", "2.1", "-1", "nan", "inf", "fast"])
+def test_a_wrong_speed_stops_the_start_with_the_reason(
+    root: Path, capsys: pytest.CaptureFixture[str], speed: str
+) -> None:
+    with pytest.raises(SystemExit):
+        _launch(root, "one-part", f"--speed={speed}")
+
+    assert "argument --speed" in capsys.readouterr().err
+    assert not (root / "run").exists()
+
+
 def test_a_missing_scenario_stops_the_start_with_the_reason(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

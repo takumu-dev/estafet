@@ -91,7 +91,7 @@ ENTRYPOINT ["/usr/local/bin/estafet-world"]
 FROM ros:lyrical-ros-base@sha256:2c189bf7c3778598c7e3146caaad8a5bef6c68a35994656ba1374248e8bab65f AS cpp-tools
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends \
-    libasio-dev libgrpc++-dev libprotobuf-dev ninja-build nlohmann-json3-dev protobuf-compiler-grpc \
+    ccache libasio-dev libgrpc++-dev libprotobuf-dev ninja-build nlohmann-json3-dev protobuf-compiler-grpc \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=uv /uv /usr/local/bin/uv
 
