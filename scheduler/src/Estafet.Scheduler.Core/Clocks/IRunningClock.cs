@@ -14,6 +14,10 @@ public interface IRunningClock : IRunClock
     /// </summary>
     bool DevicesUseIt { get; }
 
+    /// <summary>The clock stands still while a program has work, so a run always gives the same result.
+    /// If not, the devices continue during the work.</summary>
+    bool StandsStillForWork { get; }
+
     /// <summary>
     /// Says that the scheduler got a report of an order. A clock that stands still for work also
     /// stands still for a report that is on its way, so it must know which reports arrived.

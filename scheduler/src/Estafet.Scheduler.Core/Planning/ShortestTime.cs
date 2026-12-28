@@ -33,8 +33,8 @@ internal static class ShortestTime
             .. route.Movements.Select((movement, index) =>
                 movement.Duration + route.Stops[index + 1].Duration),
         ];
-        TimeSpan all = parts.Aggregate(TimeSpan.Zero, (sum, time) => sum + time);
-        TimeSpan before = TimeSpan.Zero;
+        TimeSpan before = route.FirstLeave;
+        TimeSpan all = parts.Aggregate(before, (sum, time) => sum + time);
         for (int index = 0; index < parts.Length; index++)
         {
             TimeSpan movement = route.Movements[index].Duration;

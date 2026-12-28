@@ -7,16 +7,20 @@ namespace Estafet.Scheduler.Planning;
 /// processes. The launcher has the same rules for the areas.</summary>
 internal static class RouteFinder
 {
-    /// <summary>Returns the ways, or the reason why a part has no way.</summary>
+    /// <summary>Returns the remaining ways, or the reason why a part has no way.</summary>
     /// <param name="run">The factory and the scenario.</param>
-    /// <param name="parts">The parts that must be in the plan, in the sequence of the run.</param>
-    public static Checked<PlanningProblem> Find(RunFile run, IReadOnlyList<Part> parts)
+    /// <param name="state">Where all parts and vehicles are.</param>
+    /// <param name="ends">The names of the places where parts end in an earlier plan. A part keeps its
+    /// place when this is possible.</param>
+    public static Checked<PlanningProblem> Find(
+        RunFile run, FactoryState state, IReadOnlyDictionary<string, string>? ends = null)
     {
-        Places places = new(run, parts);
+        state = state.InPlanTime();
+        Places places = new(run, state, ends ?? new Dictionary<string, string>());
         List<PartRoute> routes = [];
-        foreach (Part part in parts)
+        foreach (PartState part in state.Parts)
         {
-            Way way = new(run, places, part);
+            Way way = new(run, places, part, state.VehicleFor(part.Part.Name));
             if (way.Find() is string problem)
             {
                 return new Checked<PlanningProblem>.NotValid(problem);
@@ -25,27 +29,33 @@ internal static class RouteFinder
             routes.Add(way.ToRoute());
         }
 
-        return new Checked<PlanningProblem>.Valid(new PlanningProblem(run, routes));
+        return new Checked<PlanningProblem>.Valid(new PlanningProblem(run, state, routes));
     }
 
     /// <summary>Counts the free places where parts can end. The parts go one after the other here, so
     /// there is always a plan in which each part finds its place empty.</summary>
-    private sealed class Places(RunFile run, IReadOnlyList<Part> parts)
+    private sealed class Places(
+        RunFile run, FactoryState state, IReadOnlyDictionary<string, string> ends)
     {
-        private readonly HashSet<string> _full = [.. parts.Select(part => part.Start)];
+        private readonly HashSet<string> _full =
+            [.. state.Parts.Select(part => part.Place).OfType<string>(), .. ends.Values];
 
         public Place Named(string name) => run.Places.Single(place => place.Name == name);
 
         /// <summary>Selects the places where a part ends. The part stays in its area when this is
         /// possible.</summary>
-        public PlaceGroup? TakeEnd(Part part, string area)
+        public PlaceGroup? TakeEnd(PartState state, string area)
         {
-            _ = _full.Remove(part.Start);
+            Part part = state.Part;
+            string? planned = ends.GetValueOrDefault(part.Name);
+            _ = _full.Remove(state.Place ?? "");
+            _ = _full.Remove(planned ?? "");
             Place? end = run.Places
-                .Where(place => place.Type == part.EndType
+                .Where(place => place.Type == state.EndType
                     && !_full.Contains(place.Name)
                     && CanEndAt(part, area, place))
-                .OrderBy(place => place.Area != area)
+                .OrderBy(place => place.Name != planned)
+                .ThenBy(place => place.Area != area)
                 .FirstOrDefault();
             if (end is null)
             {
@@ -68,20 +78,21 @@ internal static class RouteFinder
         public bool CanGoTo(Part part, string fromArea, string toArea) =>
             fromArea == toArea || (run.Fleet is not null && ArmFor(part, toArea) is not null);
 
-        /// <summary>A transport can take a part to a cell or a bay place in a different area. A waiting
-        /// place is only for the parts that are in its area.</summary>
+        /// <summary>A transport can take a part to a cell, a bay place or a reject place in a different
+        /// area. A waiting place is only for the parts that are in its area.</summary>
         private bool CanEndAt(Part part, string area, Place place) => place.Type switch
         {
             PlaceType.Storage => RobotFor(part, place) is not null
                 && CanGoTo(part, area, place.Area),
-            PlaceType.Bay => CanGoTo(part, area, place.Area),
+            PlaceType.Bay or PlaceType.Reject => CanGoTo(part, area, place.Area),
             _ => place.Area == area,
         };
     }
 
     /// <summary>The way of one part. It becomes longer until the part is at its end.</summary>
-    private sealed class Way(RunFile run, Places places, Part part)
+    private sealed class Way(RunFile run, Places places, PartState state, VehicleState? vehicle)
     {
+        private readonly Part _part = state.Part;
         private readonly List<Stop> _stops = [];
         private readonly List<Movement> _movements = [];
 
@@ -89,23 +100,61 @@ internal static class RouteFinder
         private string _area = "";
 
         /// <summary>The name of the last stop, for the reason of a problem.</summary>
-        private string _place = part.Start;
+        private string _place = state.Place ?? "vehicle";
 
-        /// <summary>Follows the full route. Returns the reason when this is not possible.</summary>
+        /// <summary>Follows the remaining route. Returns the reason when this is not possible.</summary>
         public string? Find()
         {
-            Place start = places.Named(part.Start);
-            _area = start.Area;
-            _stops.Add(new StartStop(start));
-            if (part.Steps.Count == 0 && start.Type == part.EndType)
+            if (state.Place is not string name)
             {
-                return null;
+                _stops.Add(TripOf(vehicle?.Work ?? throw new InvalidOperationException(
+                    $"The part {_part.Name} is at no place and on no vehicle.")));
+                return AddProcesses() ?? AddEnd();
             }
 
-            return LeaveRack(start) ?? AddProcesses() ?? AddEnd();
+            Place start = places.Named(name);
+            _area = start.Area;
+            _stops.Add(StopAt(start));
+            bool isAtEnd = start.Type == state.EndType && !state.RemainingSteps.Any();
+            return isAtEnd || state.Phase is PartPhase.NotArrived
+                ? null
+                : LeaveRack(start) ?? AddProcesses() ?? AddEnd();
         }
 
-        public PartRoute ToRoute() => new(part, _stops, _movements, [.. Stays()], [.. Limits()]);
+        public PartRoute ToRoute() => new(
+            _part,
+            new RouteStart(
+                state.ReadyAt,
+                _stops[0] switch
+                {
+                    StartStop => "",
+                    TripStop => vehicle?.Name ?? "",
+                    _ => state.Place ?? "",
+                },
+                IsInProcess: state.Place != _part.Start || state.StepsDone > 0),
+            _stops,
+            _movements,
+            [.. Stays()],
+            [.. Limits()]);
+
+        /// <summary>Returns the transport that has the part now.</summary>
+        private TripStop TripOf(VehicleWork work)
+        {
+            _area = work.EndArea;
+            TimeSpan duration = work.Task is VehicleTask.Drive
+                ? run.Fleet?.TripTime(work.StartArea, work.EndArea) ?? TimeSpan.Zero
+                : TimeSpan.Zero;
+            return new TripStop(work.StartArea, work.EndArea, PlanTime.RoundUp(duration));
+        }
+
+        /// <summary>Returns the stop for the place where the part is now.</summary>
+        private Stop StopAt(Place place) => place.Type switch
+        {
+            PlaceType.Machine => StopFor(
+                [run.Machines.Single(machine => machine.Name == place.Name)], []),
+            PlaceType.Transfer => new TransferStop(place.Name),
+            _ => new StartStop(place),
+        };
 
         /// <summary>An arm does not reach a cell, so a storage robot does the first movement.</summary>
         private string? LeaveRack(Place start)
@@ -115,9 +164,9 @@ internal static class RouteFinder
                 return null;
             }
 
-            if (places.RobotFor(part, start) is not StorageRobot robot)
+            if (places.RobotFor(_part, start) is not StorageRobot robot)
             {
-                return $"No storage robot can take the part {part.Name} from the place {start.Name}.";
+                return $"No storage robot can take the part {_part.Name} from the place {start.Name}.";
             }
 
             Add(robot, robot.PlannedMove, new TransferStop(robot.Outgoing));
@@ -127,7 +176,7 @@ internal static class RouteFinder
 
         private string? AddProcesses()
         {
-            foreach (RouteStep step in part.Steps)
+            foreach (RouteStep step in state.RemainingSteps)
             {
                 ProcessProgram? program = run.Programs.FirstOrDefault(
                     program => program.MachineType == step.MachineType
@@ -136,15 +185,17 @@ internal static class RouteFinder
                 if (machines.Length == 0 || program is null)
                 {
                     return $"No machine can do the step {step.MachineType} {step.Program} "
-                        + $"of the part {part.Name}.";
+                        + $"of the part {_part.Name}.";
                 }
 
                 if (_stops[^1] is ProcessStop last && last.MachineType == step.MachineType)
                 {
                     // The part stays in the machine for the next program.
-                    _stops[^1] = StopFor(machines, [.. last.Programs, program]);
+                    _stops[^1] = StopFor(last.Machines, [.. last.Programs, program]);
+                    continue;
                 }
-                else if (GoTo(machines[0].Area, StopFor(machines, [program])) is string problem)
+
+                if (GoTo(machines[0].Area, StopFor(machines, [program])) is string problem)
                 {
                     return problem;
                 }
@@ -167,9 +218,11 @@ internal static class RouteFinder
 
         private string? AddEnd()
         {
-            if (places.TakeEnd(part, _area) is not PlaceGroup end)
+            if (places.TakeEnd(state, _area) is not PlaceGroup end)
             {
-                return $"There is no free place for the part {part.Name}.";
+                return state.Phase is PartPhase.Rejected
+                    ? $"There is no free reject place for the part {_part.Name}."
+                    : $"There is no free place for the part {_part.Name}.";
             }
 
             if (run.StorageRobots.FirstOrDefault(robot => robot.Name == end.Robot)
@@ -178,7 +231,9 @@ internal static class RouteFinder
                 return GoTo(end.Area, new EndStop(end));
             }
 
-            if (GoTo(end.Area, new TransferStop(robot.Incoming)) is string problem)
+            bool isAtRobot = _stops[^1] is TransferStop transfer && transfer.Place == robot.Incoming;
+            if (!isAtRobot
+                && GoTo(end.Area, new TransferStop(robot.Incoming)) is string problem)
             {
                 return problem;
             }
@@ -196,8 +251,8 @@ internal static class RouteFinder
             Machine[] possible =
             [
                 .. run.Machines.Where(machine => machine.Type == step.MachineType
-                    && machine.AcceptedTypes.Contains(part.Type)
-                    && places.CanGoTo(part, _area, machine.Area)),
+                    && machine.AcceptedTypes.Contains(_part.Type)
+                    && places.CanGoTo(_part, _area, machine.Area)),
             ];
             string? area = possible.Any(machine => machine.Area == _area)
                 ? _area
@@ -215,7 +270,7 @@ internal static class RouteFinder
                     : null;
                 if (trip is not TimeSpan duration)
                 {
-                    return $"No vehicle can take the part {part.Name} from the area {_area} "
+                    return $"No vehicle can take the part {_part.Name} from the area {_area} "
                         + $"to the area {area}.";
                 }
 
@@ -234,13 +289,15 @@ internal static class RouteFinder
         /// <summary>Adds a movement of the arm in the area of the part.</summary>
         private string? Move(Stop to)
         {
-            if (places.ArmFor(part, _area) is not Arm arm)
+            if (places.ArmFor(_part, _area) is not Arm arm)
             {
-                return $"No arm can take the part {part.Name} from the place {_place}.";
+                return $"No arm can take the part {_part.Name} from the place {_place}.";
             }
 
             Add(arm, run.PlannedArmMove, to);
-            return null;
+            return _movements[^1] is { MustWait: true, CanWait: false }
+                ? $"The area {_area} has no place for the part {_part.Name} between two vehicles."
+                : null;
         }
 
         private void Add(Device device, TimeSpan duration, Stop to)
@@ -250,7 +307,12 @@ internal static class RouteFinder
                 && to is not EndStop
                 && run.Places.Any(
                     place => place.Type is PlaceType.Waiting && place.Area == _area);
-            _movements.Add(new Movement(_area, device.Name, PlanTime.RoundUp(duration), canWait));
+            _movements.Add(new Movement(
+                _area,
+                device.Name,
+                PlanTime.RoundUp(duration),
+                canWait,
+                MustWait: _stops[^1] is TripStop && to is TripStop));
             _stops.Add(to);
         }
 
@@ -298,11 +360,38 @@ internal static class RouteFinder
                 : null;
         }
 
+        /// <summary>A limit can start before the plan, at the end of the last process that started.
+        /// </summary>
         private IEnumerable<RouteLimit> Limits()
         {
             int? before = null;
             bool isAfterLimit = false;
-            for (int index = 0; index < _stops.Count; index++)
+            int first = 0;
+            if (state.LastProcess is DoneProcess done)
+            {
+                string type = run.Machines.Single(machine => machine.Name == done.Machine).Type;
+                // The first stop can have more programs in the same machine. If not, it does not count.
+                first = _stops.FindIndex(stop => stop is ProcessStop { Programs.Count: > 0 });
+                if (first < 0)
+                {
+                    yield break;
+                }
+
+                TimeLimit? active = state.Place == done.Machine && first == 0
+                    ? null
+                    : LimitBetween(type, (ProcessStop)_stops[first]);
+                // The plan cannot change a wait that is over.
+                if (active is not null && first > 0)
+                {
+                    yield return new RouteLimit(
+                        0, first, active, CanStartLater: false, TimeSpan.Zero, PlanTime.RoundDown(done.End));
+                }
+
+                (before, isAfterLimit) = (first, active is not null);
+                first++;
+            }
+
+            for (int index = first; index < _stops.Count; index++)
             {
                 if (_stops[index] is not ProcessStop process)
                 {
@@ -313,8 +402,7 @@ internal static class RouteFinder
                 if (before is int from)
                 {
                     var last = (ProcessStop)_stops[from];
-                    found = run.TimeLimits.FirstOrDefault(
-                        limit => limit.After == last.MachineType && limit.Before == process.MachineType);
+                    found = LimitBetween(last.MachineType, process);
                     if (found is not null)
                     {
                         yield return new RouteLimit(
@@ -329,5 +417,9 @@ internal static class RouteFinder
                 (before, isAfterLimit) = (index, found is not null);
             }
         }
+
+        private TimeLimit? LimitBetween(string machineType, ProcessStop next) =>
+            run.TimeLimits.FirstOrDefault(
+                limit => limit.After == machineType && limit.Before == next.MachineType);
     }
 }

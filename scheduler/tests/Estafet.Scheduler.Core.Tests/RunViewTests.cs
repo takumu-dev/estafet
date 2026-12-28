@@ -68,6 +68,25 @@ public sealed class RunViewTests
     }
 
     [Fact]
+    public void A_new_plan_replaces_only_the_steps_that_did_not_start()
+    {
+        MoveStep Move(int number, string to) =>
+            new(number, "B1", "arm-2", default, default, "waiting-1", to);
+        MoveStep started = Move(1, "waiting-2");
+        _view.Observe(PlanWith(started, Move(2, "waiting-3")));
+        _view.Observe(new RunStarted(default));
+        _view.Observe(new StepStarted(default, 1, started));
+
+        _view.Observe(PlanWith(Move(3, "waiting-1")));
+        _view.Observe(new StepEnded(default, 1, started, new OrderReport(OrderState.Done)));
+
+        Assert.Equal(
+            [(1, StepState.Done), (3, StepState.Planned)],
+            _view.Read().Steps.Select(step => (step.Planned.Number, step.State)));
+        Assert.Equal(2, _view.Read().Plans.Count);
+    }
+
+    [Fact]
     public void The_page_shows_that_the_storage_robot_moves_the_part_into_the_cell()
     {
         RunView view = new(

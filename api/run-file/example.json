@@ -78,7 +78,8 @@
       "mass": 0.6,
       "start": "waiting-1",
       "steps": [{ "machine_type": "inspection", "program": 1 }],
-      "end_type": "waiting"
+      "end_type": "waiting",
+      "arrival": null
     }
   ],
   "obstacles": [

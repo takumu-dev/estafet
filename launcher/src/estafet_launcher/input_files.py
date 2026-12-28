@@ -96,7 +96,7 @@ class PlacesEntry:
     """A row of places in the factory file. The angle is in degrees."""
 
     name: str
-    type: Literal["waiting", "bay"]
+    type: Literal["waiting", "bay", "reject"]
     count: int
     position: tuple[float, float]
     turn: float = 0.0
@@ -196,6 +196,14 @@ class ProblemEntry:
 
 
 @dataclass(frozen=True, slots=True)
+class ArrivalEntry:
+    """When a part arrives, in seconds since the start of the first plan."""
+
+    part: str
+    time: float
+
+
+@dataclass(frozen=True, slots=True)
 class Scenario:
     """The contents of a scenario file, and its full text."""
 
@@ -207,6 +215,7 @@ class Scenario:
     parts: dict[str, int]
     programs: dict[str, dict[str, float]] = field(default_factory=dict)
     time_limits: tuple[TimeLimit, ...] = ()
+    arrivals: tuple[ArrivalEntry, ...] = ()
     problems: tuple[ProblemEntry, ...] = ()
 
 

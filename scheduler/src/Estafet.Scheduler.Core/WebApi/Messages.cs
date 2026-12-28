@@ -17,7 +17,8 @@ public sealed record RunMessage(
     [property: GraphQLDescription("Why the run failed.")] RunErrorMessage? Error,
     [property: GraphQLDescription("All plans of the run. The last one is active.")]
     IReadOnlyList<PlanMessage> Plans,
-    [property: GraphQLDescription("The steps of the active plan, with what really happened.")]
+    [property: GraphQLDescription(
+        "The steps of the active plan, and all steps that started before it, with what really happened.")]
     IReadOnlyList<StepMessage> Steps,
     IReadOnlyList<PartMessage> Parts,
     IReadOnlyList<DeviceMessage> Devices,
@@ -42,6 +43,8 @@ public sealed record RunErrorMessage(
     string Reason);
 
 [GraphQLName("Plan")]
+[GraphQLDescription(
+    "The first plan has all steps. Each later one replaces the steps that did not start before it.")]
 public sealed record PlanMessage(
     int Number,
     [property: GraphQLDescription("Why the scheduler made this plan.")] string Reason,
@@ -150,6 +153,10 @@ public enum RunEventKind
     DeviceReady,
     NewPlan,
     RunStarted,
+    [Description("A new part arrived during the run.")]
+    PartArrived,
+    [Description("A part is not good, so it goes to the reject place.")]
+    PartRejected,
     StepStarted,
     [Description("An active step has a vehicle or a different expected end.")]
     StepChanged,

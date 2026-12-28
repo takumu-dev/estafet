@@ -118,16 +118,26 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         Assert.True(answer.Confirmation.Worked);
     }
 
+    /// <summary>The scheduler uses real time limits only when the world does not wait for it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_clock_says_if_the_world_waits_for_the_scheduler(bool mustConfirm)
+    {
+        _fake.SentReports = mustConfirm ? new OrderReports { Order = 7, Count = 0 } : null;
+        await StartServerAsync();
+        await WaitForFirstTimeAsync();
+
+        Assert.Equal(mustConfirm, _clock.StandsStillForWork);
+    }
+
     /// <summary>A report and a time use different connections, so the time can be faster.</summary>
     [Fact]
     public async Task The_scheduler_confirms_a_time_after_all_reports_for_it_arrived()
     {
         _fake.SentReports = new OrderReports { Order = 7, Count = 2 };
         await StartServerAsync();
-        while (_clock.Now == TimeSpan.Zero)
-        {
-            await LetTimePassAsync(seconds: 1);
-        }
+        await WaitForFirstTimeAsync();
 
         _ = await _fake.Requests.Reader.ReadAsync(Cancellation);
         _clock.CountReport(7);
@@ -147,10 +157,7 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         _fake.SentReports = new OrderReports { Order = 7, Count = 0 };
         IClockHold work = _clock.Hold();
         await StartServerAsync();
-        while (_clock.Now == TimeSpan.Zero)
-        {
-            await LetTimePassAsync(seconds: 1);
-        }
+        await WaitForFirstTimeAsync();
 
         _ = await _fake.Requests.Reader.ReadAsync(Cancellation);
         // The connection ends during the work.
@@ -185,10 +192,7 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         }
 
         await StartServerAsync();
-        while (_clock.Now < TimeSpan.FromSeconds(2))
-        {
-            await LetTimePassAsync(seconds: 1);
-        }
+        await WaitForFirstTimeAsync();
 
         _ = await _fake.Requests.Reader.ReadAsync(Cancellation);
         FollowRequest first = await _fake.Requests.Reader.ReadAsync(Cancellation);
@@ -247,6 +251,24 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         }
 
         await time.WaitAsync(TimeSpan.FromSeconds(1), Cancellation);
+    }
+
+    /// <summary>Waits without work for the scheduler. The clock connects again after 1 second. From then
+    /// on, no time passes, because a slow computer would lose the connection.</summary>
+    private async Task WaitForFirstTimeAsync()
+    {
+        while (_clock.Now == TimeSpan.Zero && !_running.IsCompleted)
+        {
+            if (!_fake.Requests.Reader.TryPeek(out _))
+            {
+                _realTime.Advance(TimeSpan.FromSeconds(1));
+                _ = await Task.WhenAny(
+                    _fake.Requests.Reader.WaitToReadAsync(Cancellation).AsTask(),
+                    Task.Delay(500, Cancellation));
+            }
+
+            await Task.Delay(20, Cancellation);
+        }
     }
 
     private async Task LetTimePassAsync(int seconds)

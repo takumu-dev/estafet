@@ -105,6 +105,28 @@
       "propertyNames": { "$ref": "#/$defs/type" },
       "additionalProperties": { "type": "integer", "minimum": 0 }
     },
+    "arrivals": {
+      "description": "The parts that arrive during the run. All other parts are in the factory at the start. The scheduler gets a part at its time, and then it makes a new plan. In the 3D world, the part stands at its place from the start.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["part", "time"],
+        "properties": {
+          "part": {
+            "description": "The type and the number of the part, for example B2.",
+            "type": "string",
+            "pattern": "^[A-Z][1-9][0-9]*$"
+          },
+          "time": {
+            "description": "The time since the start of the first plan, not more than one day.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 86400
+          }
+        }
+      }
+    },
     "problems": {
       "description": "What goes wrong in the run. The machine shows a problem when the step starts, and the scheduler does not read this section.",
       "type": "array",

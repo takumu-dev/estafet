@@ -179,10 +179,18 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
             use.ExpectedArrival?.TotalSeconds);
     }
 
+    /// <summary>The steps that started stay, and the new plan replaces all others.</summary>
     private void UsePlan(Plan plan)
     {
         _plans.Add(plan);
-        _steps.Clear();
+        foreach (int number in _steps
+            .Where(step => step.Value.State is StepState.Planned)
+            .Select(step => step.Key)
+            .ToArray())
+        {
+            _ = _steps.Remove(number);
+        }
+
         foreach (PlannedStep step in plan.Steps)
         {
             _steps[step.Number] = new StepMessage(

@@ -1,6 +1,4 @@
-using Estafet.Scheduler.Planning;
-
-namespace Estafet.Scheduler.Execution;
+namespace Estafet.Scheduler.Planning;
 
 /// <summary>Finds the steps that must end before another step can start.</summary>
 internal static class StepSequence

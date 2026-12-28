@@ -13,6 +13,7 @@ internal sealed class RunDirector(
     IRunningClock clock,
     OrderNumbers numbers,
     Planner planner,
+    PlanUpdater updater,
     RunEventPublisher events,
     TimeProvider realTime) : BackgroundService
 {
@@ -94,9 +95,15 @@ internal sealed class RunDirector(
                 Plan plan = new(
                     1, "First plan", now, [.. found.Best.Steps.Select(step => step.Later(now))]);
                 events.Publish(new PlanMade(
-                    now, plan, found.Best.Quality, found.SimpleRule.Quality, found.Error));
+                    now,
+                    plan,
+                    found.Best.Quality,
+                    found.SimpleRule?.Quality,
+                    found.Error,
+                    found.StoppedByTime));
                 events.Publish(new RunStarted(now));
-                Executor executor = new(devices, clock, numbers, events);
+                PlanKeeper keeper = new(run, plan, updater, clock, events, realTime);
+                Executor executor = new(devices, clock, numbers, events, keeper);
                 Task<RunEnded> execution = executor.ExecuteAsync(plan, stop, abort);
                 hold.Dispose();
                 return await execution;

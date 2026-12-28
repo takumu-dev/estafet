@@ -15,11 +15,28 @@ namespace Estafet.Scheduler.Planning;
 internal sealed record SearchLimits(
     int Seed, double ProofWork, double ImprovementWork, TimeSpan TimeLimit)
 {
+    private static readonly TimeSpan _standardTime = TimeSpan.FromSeconds(16);
+
     /// <summary>The limits for the first plan of a run. The user waits less than 20 seconds for it. On a
     /// computer with eight cores, one unit of the first search is approximately four seconds, and one
     /// unit of the second one is approximately two.</summary>
     public static SearchLimits ForFirstPlan(int seed) =>
-        new(seed, ProofWork: 1, ImprovementWork: 5, TimeSpan.FromSeconds(16));
+        new(seed, ProofWork: 1, ImprovementWork: 5, _standardTime);
+
+    /// <summary>The limits for a new plan during a run. No new step starts during the search, so it does
+    /// much less work. When the run does not wait for the plan, it gives the search a shorter time. The
+    /// earlier plan is a good start: tests showed that ten times more work makes only one of ten plans
+    /// better.</summary>
+    public static SearchLimits ForNewPlan(int seed) =>
+        new(seed, ProofWork: 0.05, ImprovementWork: 0.1, _standardTime)
+        {
+            HasSmallSteps = true,
+        };
+
+    /// <summary>The second search does many small searches, and it looks at its limit of the work only
+    /// after a group of them. With small steps, it looks more frequently. A long search is better
+    /// without them.</summary>
+    public bool HasSmallSteps { get; init; }
 }
 
 /// <summary>
@@ -34,36 +51,44 @@ internal sealed partial class CpSatOptimizer(
     private const string _improvementSettings =
         "num_workers: 8 interleave_search: true use_lns_only: true";
 
+    private const string _smallSteps =
+        "interleave_batch_size: 8 lns_initial_deterministic_limit: 0.01";
+
     private const string _proofSettings = "num_workers: 1 linearization_level: 0";
 
-    public Checked<Schedule> Improve(PlanningProblem problem, Schedule start)
+    public Checked<SearchResult> Improve(
+        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan? timeLeft = null)
     {
         long begin = time.GetTimestamp();
+        TimeSpan timeLimit = timeLeft ?? limits.TimeLimit;
         bool stoppedByTime = false;
-        ScheduleModel model = new(problem, start);
+        ScheduleModel model = new(problem, start, stability);
         (CpSolverStatus status, Schedule best) = model.HasAllSequences
             ? Solve(model, start, _proofSettings, limits.ProofWork)
             : (CpSolverStatus.Unknown, start);
         if (status is CpSolverStatus.Feasible or CpSolverStatus.Unknown)
         {
             (status, best) = Solve(
-                new ScheduleModel(problem, best), best, _improvementSettings, limits.ImprovementWork);
+                new ScheduleModel(problem, best, stability),
+                best,
+                limits.HasSmallSteps ? $"{_improvementSettings} {_smallSteps}" : _improvementSettings,
+                limits.ImprovementWork);
         }
 
         if (stoppedByTime)
         {
-            LogTimeLimit(limits.TimeLimit.TotalSeconds);
+            LogTimeLimit(timeLimit.TotalSeconds);
         }
 
         // The start is a correct schedule, so these results are an error in the model.
         return status is CpSolverStatus.Infeasible or CpSolverStatus.ModelInvalid
-            ? new Checked<Schedule>.NotValid($"The solver ended with the result {status}.")
-            : new Checked<Schedule>.Valid(best);
+            ? new Checked<SearchResult>.NotValid($"The solver ended with the result {status}.")
+            : new Checked<SearchResult>.Valid(new SearchResult(best, stoppedByTime));
 
         (CpSolverStatus Status, Schedule Schedule) Solve(
             ScheduleModel model, Schedule first, string settings, double work)
         {
-            TimeSpan left = limits.TimeLimit - time.GetElapsedTime(begin);
+            TimeSpan left = timeLimit - time.GetElapsedTime(begin);
             if (left <= TimeSpan.Zero)
             {
                 stoppedByTime = true;
@@ -86,8 +111,11 @@ internal sealed partial class CpSatOptimizer(
                     """),
             };
             CpSolverStatus result = solver.Solve(model.Model);
+            // The solver does not say what stopped it. It can stop a little before the time limit, and it
+            // can do more work than its limit.
             stoppedByTime |= result is CpSolverStatus.Feasible or CpSolverStatus.Unknown
-                && solver.Response?.DeterministicTime < work;
+                && (solver.WallTime() >= left.TotalSeconds
+                    || solver.Response?.DeterministicTime < work);
             return result is CpSolverStatus.Optimal or CpSolverStatus.Feasible
                 ? (result, model.Read(solver))
                 : (result, first);
@@ -96,7 +124,7 @@ internal sealed partial class CpSatOptimizer(
 
     [LoggerMessage(
         LogLevel.Warning,
-        "The search for the best plan stopped after {Seconds:0} seconds, because the computer is slow. "
+        "The search for the best plan stopped after {Seconds:0.0} seconds, because the computer is slow. "
         + "The same run can get a different plan the next time.")]
     private partial void LogTimeLimit(double seconds);
 }

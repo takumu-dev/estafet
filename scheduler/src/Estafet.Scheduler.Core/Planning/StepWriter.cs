@@ -25,7 +25,11 @@ internal sealed class StepWriter
     }
 
     /// <summary>Returns the steps in the sequence of their start.</summary>
-    public static IReadOnlyList<PlannedStep> Write(PlanningProblem problem, Schedule schedule)
+    /// <param name="problem">The ways of the parts.</param>
+    /// <param name="schedule">The times.</param>
+    /// <param name="firstNumber">The number of the first step.</param>
+    public static IReadOnlyList<PlannedStep> Write(
+        PlanningProblem problem, Schedule schedule, int firstNumber = 1)
     {
         StepWriter writer = new(problem, schedule);
         for (int part = 0; part < problem.Routes.Count; part++)
@@ -39,12 +43,13 @@ internal sealed class StepWriter
             .. writer._steps
                 .OrderBy(entry => entry.Step.Start)
                 .ThenBy(entry => entry.Rank)
-                .Select((entry, index) => entry.Step with { Number = index + 1 }),
+                .Select((entry, index) => entry.Step with { Number = firstNumber + index }),
         ];
     }
 
     private void AddPart(PartRoute route, ScheduledPart times)
     {
+        AddStop(route, times, 0);
         for (int index = 0; index < route.Movements.Count; index++)
         {
             Movement movement = route.Movements[index];
@@ -62,17 +67,23 @@ internal sealed class StepWriter
                 AddMovement(route.Part, movement, arrive, waiting, to);
             }
 
-            switch (route.Stops[index + 1])
-            {
-                case ProcessStop process:
-                    AddProcesses(route, times, index + 1, process);
-                    break;
-                case TripStop trip:
-                    AddTrip(route, times, index + 1, trip);
-                    break;
-                default:
-                    break;
-            }
+            AddStop(route, times, index + 1);
+        }
+    }
+
+    /// <summary>Adds what happens with the part at a stop.</summary>
+    private void AddStop(PartRoute route, ScheduledPart times, int stop)
+    {
+        switch (route.Stops[stop])
+        {
+            case ProcessStop process:
+                AddProcesses(route, times, stop, process);
+                break;
+            case TripStop trip:
+                AddTrip(route, times, stop, trip);
+                break;
+            default:
+                break;
         }
     }
 
@@ -122,13 +133,13 @@ internal sealed class StepWriter
         TimeSpan start = route.ArrivalAt(stop, times);
         foreach ((int index, ProcessProgram program) in process.Programs.Index())
         {
-            bool startsLimit = limit is not null && index == process.Programs.Count - 1;
+            bool startsLimit = limit is { ProcessEnd: null } && index == process.Programs.Count - 1;
             if (startsLimit && limit is { CanStartLater: true })
             {
                 TimeSpan latest = times.Movements[stop].Leave - program.Duration;
                 TimeSpan wanted =
                     route.ArrivalAt(limit.To, times) - limit.Limit.Planned - program.Duration;
-                start = Latest(start, wanted < latest ? wanted : latest);
+                start = PlanTime.Latest(start, wanted < latest ? wanted : latest);
             }
 
             TimeSpan end = start + program.Duration;
@@ -152,7 +163,12 @@ internal sealed class StepWriter
             trip.StartArea,
             trip.EndArea,
             times.Selected[stop]);
-        Add(drive);
+        // The vehicle can drive already when the plan starts.
+        if (stop > 0 || trip.Duration > TimeSpan.Zero)
+        {
+            Add(drive);
+        }
+
         // The vehicle does not move for this task.
         Add(
             drive with { Task = TransportTask.ReleaseVehicle, Start = unload, End = unload },
@@ -165,6 +181,11 @@ internal sealed class StepWriter
     /// </summary>
     private void AddCalls()
     {
+        foreach (VehicleState vehicle in _problem.Vehicles)
+        {
+            AddLeave(vehicle);
+        }
+
         TransportStep[] releases =
         [
             .. _steps.Select(entry => entry.Step)
@@ -172,28 +193,65 @@ internal sealed class StepWriter
                 .Where(step => step.Task is TransportTask.ReleaseVehicle)
                 .OrderBy(step => step.Start),
         ];
-        foreach (TransportStep release in releases)
+        foreach (VehicleState vehicle in _problem.Vehicles)
         {
-            TransportStep? before = releases.LastOrDefault(
-                other => other.Vehicle == release.Vehicle && other.Start < release.Start);
-            // A part has one transport at a time.
-            TransportStep? samePart = releases.LastOrDefault(
-                other => other.Part == release.Part && other.Start < release.Start);
-            string area = before?.EndArea
-                ?? _problem.AreaOf(_problem.Vehicles.Single(entry => entry.Name == release.Vehicle));
-            TimeSpan start = Latest(before?.Start ?? TimeSpan.Zero, samePart?.Start ?? TimeSpan.Zero);
-            TimeSpan duration = area == release.StartArea
-                ? TimeSpan.Zero
-                : TripTime(area, release.StartArea);
-            Add(
-                release with
+            (string area, TimeSpan freeAt) = (vehicle.Area, vehicle.FreeAt);
+            // The first release belongs to a transport that started before the plan.
+            bool isCalled = vehicle.Work is not null;
+            foreach (TransportStep release in releases.Where(step => step.Vehicle == vehicle.Name))
+            {
+                if (!isCalled)
                 {
-                    Task = TransportTask.BringVehicle,
-                    Start = start,
-                    End = start + duration,
-                },
-                rank: 1);
+                    // A part has one transport at a time.
+                    TransportStep? samePart = releases.LastOrDefault(
+                        other => other.Part == release.Part && other.Start < release.Start);
+                    AddCall(release, area, PlanTime.Latest(freeAt, samePart?.Start ?? TimeSpan.Zero));
+                }
+
+                area = isCalled && vehicle.Work is { Task: VehicleTask.Leave }
+                    ? vehicle.Area
+                    : release.EndArea;
+                (freeAt, isCalled) = (release.Start, false);
+            }
         }
+    }
+
+    /// <summary>Adds the end of a transport from which the vehicle must only leave.</summary>
+    private void AddLeave(VehicleState vehicle)
+    {
+        if (vehicle.Work is { Task: VehicleTask.Leave } work)
+        {
+            Add(
+                new TransportStep(
+                    0,
+                    work.Part,
+                    _fleet.Manager.Name,
+                    vehicle.FreeAt,
+                    vehicle.FreeAt,
+                    TransportTask.ReleaseVehicle,
+                    work.StartArea,
+                    work.EndArea,
+                    vehicle.Name),
+                rank: 0);
+        }
+    }
+
+    /// <param name="release">The last task of the transport.</param>
+    /// <param name="area">The area where the vehicle is.</param>
+    /// <param name="start">When the vehicle is free.</param>
+    private void AddCall(TransportStep release, string area, TimeSpan start)
+    {
+        TimeSpan duration = area == release.StartArea
+            ? TimeSpan.Zero
+            : TripTime(area, release.StartArea);
+        Add(
+            release with
+            {
+                Task = TransportTask.BringVehicle,
+                Start = start,
+                End = start + duration,
+            },
+            rank: 1);
     }
 
     private TimeSpan TripTime(string startArea, string endArea) =>
@@ -202,8 +260,6 @@ internal sealed class StepWriter
 
     /// <summary>Steps with no duration come first, because a different step can wait for them.</summary>
     private void Add(PlannedStep step, int rank = 2) => _steps.Add((step, rank));
-
-    private static TimeSpan Latest(TimeSpan one, TimeSpan other) => one > other ? one : other;
 
     /// <summary>Selects a place for each part that waits or ends. A correct schedule never has more parts
     /// than places, so there is always a free one. In a wrong schedule, two parts get the same place, and
@@ -221,6 +277,11 @@ internal sealed class StepWriter
         {
             _problem = problem;
             List<(TimeSpan Start, Action Select)> uses = [];
+            foreach ((string name, TimeSpan time) in problem.State.FreeAt)
+            {
+                _freeAt[name] = time;
+            }
+
             foreach ((PartRoute route, ScheduledPart times) in problem.Routes.Zip(schedule.Parts))
             {
                 if (route.Stops[0] is StartStop start)

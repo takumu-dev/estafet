@@ -380,6 +380,18 @@ public abstract class FleetManagerPluginRules<TPlugin>()
         Assert.All(Program.OrderNumbers, number => Assert.Equal(_transport.Number, number));
     }
 
+    /// <summary>When a part is rejected before the loading, the vehicle leaves without it.</summary>
+    [Fact]
+    public async Task A_transport_can_end_before_the_vehicle_gets_the_part()
+    {
+        Program.Show(OrderState.Done);
+
+        _ = await EndOf(Device.BringVehicleAsync);
+        _ = await EndOf(Device.ReleaseVehicleAsync);
+
+        Assert.All(Program.OrderNumbers, number => Assert.Equal(_transport.Number, number));
+    }
+
     /// <summary>People see on the web page when the part arrives.</summary>
     [Fact]
     public async Task A_vehicle_that_drives_has_an_expected_arrival()

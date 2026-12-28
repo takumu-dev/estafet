@@ -1,4 +1,4 @@
-# The inspection rejects the second part. The standard factory has no place for it, so the run fails.
+# The inspection rejects the second part. It goes to a reject place, and the run continues.
 version: 1
 name: rejected-part
 factory: standard

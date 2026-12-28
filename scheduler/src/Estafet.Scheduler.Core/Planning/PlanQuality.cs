@@ -5,8 +5,12 @@ namespace Estafet.Scheduler.Planning;
 /// <param name="Rejected">Parts with a wait that is longer than the maximum time of a limit.</param>
 /// <param name="Late">Waits that are longer than the planned time of a limit.</param>
 /// <param name="TotalTime">The time from the start of the plan until the last part is at its end.</param>
-internal sealed record PlanQuality(int Rejected, int Late, TimeSpan TotalTime)
+/// <param name="CostOfChanges">What the changes of an earlier plan cost. It counts together with the total
+/// time.</param>
+internal sealed record PlanQuality(
+    int Rejected, int Late, TimeSpan TotalTime, TimeSpan CostOfChanges = default)
 {
     public bool IsBetterThan(PlanQuality other) =>
-        (Rejected, Late, TotalTime).CompareTo((other.Rejected, other.Late, other.TotalTime)) < 0;
+        (Rejected, Late, TotalTime + CostOfChanges).CompareTo(
+            (other.Rejected, other.Late, other.TotalTime + other.CostOfChanges)) < 0;
 }

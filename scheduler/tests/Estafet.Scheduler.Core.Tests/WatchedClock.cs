@@ -12,6 +12,8 @@ internal sealed class WatchedClock(IRunClock clock, bool devicesUseIt = true) : 
 
     public bool DevicesUseIt => devicesUseIt;
 
+    public bool StandsStillForWork => true;
+
     public int Holds { get; private set; }
 
     /// <summary>How many times the last hold ended.</summary>
@@ -21,11 +23,7 @@ internal sealed class WatchedClock(IRunClock clock, bool devicesUseIt = true) : 
 
     public IClockHold Hold()
     {
-        lock (_lock)
-        {
-            Holds++;
-        }
-
+        Take();
         return new WatchedHold(this, clock.Hold());
     }
 
@@ -33,6 +31,14 @@ internal sealed class WatchedClock(IRunClock clock, bool devicesUseIt = true) : 
 
     public Task<string> RunAsync(CancellationToken cancellationToken) =>
         throw new NotSupportedException();
+
+    private void Take()
+    {
+        lock (_lock)
+        {
+            Holds++;
+        }
+    }
 
     private void Free()
     {
@@ -47,8 +53,24 @@ internal sealed class WatchedClock(IRunClock clock, bool devicesUseIt = true) : 
     {
         private bool _isFree;
 
-        public Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken) =>
-            hold.WaitUntilAsync(time, cancellationToken);
+        /// <summary>The clock continues during the wait.</summary>
+        public async Task WaitUntilAsync(TimeSpan time, CancellationToken cancellationToken)
+        {
+            if (time <= clock.Now)
+            {
+                return;
+            }
+
+            clock.Free();
+            try
+            {
+                await hold.WaitUntilAsync(time, cancellationToken);
+            }
+            finally
+            {
+                clock.Take();
+            }
+        }
 
         public void Dispose()
         {

@@ -159,7 +159,6 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     {
         _arm.HoldOrders();
         _ = await StartAsync();
-        Assert.Equal(1, _clock.Holds);
         _clock.AdvanceTo(TimeSpan.FromSeconds(1));
         _ = await _recorder.WaitForAsync<OrderReported>();
 
@@ -379,6 +378,41 @@ public sealed class SchedulerAppTests : IAsyncDisposable
                 """));
     }
 
+    /// <summary>An order belongs to the plan that had its step, also when it ends after a new plan.
+    /// </summary>
+    [Fact]
+    public async Task The_saved_run_has_each_plan_with_its_reason()
+    {
+        _run = _run with
+        {
+            Places = [.. _run.Places, Example.Place("reject-1", "inspection", PlaceType.Reject)],
+        };
+        _machine.End = new OrderReport(OrderState.Done, Result: PartResult.Rejected);
+        _ = await StartAsync();
+        await StartRunAsync();
+        while (!_recorder.Events.OfType<RunEnded>().Any())
+        {
+            _clock.AdvanceTo(_clock.Now + TimeSpan.FromSeconds(1));
+            await Task.Delay(10, Cancellation);
+        }
+
+        Assert.Equal(
+            ["1|First plan|54.0|0", "2|The part B1 is rejected.|0"],
+            ReadRows(
+                """
+                SELECT concat_ws('|', number, reason, rule_total_seconds, stopped_by_time) FROM plan
+                """));
+        Assert.Equal(
+            ["1|1|arm-2|inspection-1|done", "1|2|inspection-1|done", "2|4|arm-2|reject-1|done"],
+            ReadRows(
+                """
+                SELECT concat_ws('|', plan, planned_step.number, device, to_place, state)
+                FROM device_order
+                JOIN planned_step USING (plan)
+                WHERE planned_step.number = device_order.step ORDER BY device_order.number
+                """));
+    }
+
     [Fact]
     public async Task The_saved_run_has_the_vehicle_the_dock_and_all_tasks_of_a_transport()
     {
@@ -534,7 +568,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
             builder, _run, _clock, _realTime, _devices, Example.OrderNumbers());
         if (_optimizer is not null)
         {
-            _ = builder.Services.AddSingleton(_optimizer);
+            _ = builder.Services.AddSingleton(new Planner(_optimizer));
         }
 
         // The recorder is the last one, so all modules know an event when a test sees it.

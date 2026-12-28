@@ -34,6 +34,9 @@ public sealed class SimulatedClock : IRunningClock
     /// <summary>The world program sends its time to all device programs.</summary>
     public bool DevicesUseIt => true;
 
+    /// <summary>The calculated world waits for the work, and the 3D world does not.</summary>
+    public bool StandsStillForWork { get; private set; }
+
     /// <inheritdoc/>
     public IClockHold Hold() => _clock.Hold();
 
@@ -72,6 +75,7 @@ public sealed class SimulatedClock : IRunningClock
                 {
                     // When the world continues, it has the confirmation.
                     worked &= !isConfirmed;
+                    StandsStillForWork = response.MustConfirm;
                     _clock.AdvanceTo(TimeSpan.FromSeconds(response.Time));
                     if (response.MustConfirm)
                     {

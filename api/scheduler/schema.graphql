@@ -32,6 +32,7 @@ type Part {
   place: String!
 }
 
+"The first plan has all steps. Each later one replaces the steps that did not start before it."
 type Plan {
   number: Int!
   "Why the scheduler made this plan."
@@ -74,7 +75,7 @@ type Run {
   error: RunError
   "All plans of the run. The last one is active."
   plans: [Plan!]!
-  "The steps of the active plan, with what really happened."
+  "The steps of the active plan, and all steps that started before it, with what really happened."
   steps: [Step!]!
   parts: [Part!]!
   devices: [Device!]!
@@ -135,6 +136,8 @@ enum RunEventKind {
   DEVICE_READY
   NEW_PLAN
   RUN_STARTED
+  PART_ARRIVED
+  PART_REJECTED
   STEP_STARTED
   STEP_CHANGED
   STEP_ENDED

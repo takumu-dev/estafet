@@ -22,6 +22,9 @@ public sealed class RealClock(TimeProvider realTime) : IRunningClock
     /// <summary>The scheduler makes this clock, and no device can read it.</summary>
     public bool DevicesUseIt => false;
 
+    /// <inheritdoc/>
+    public bool StandsStillForWork => false;
+
     /// <summary>Nobody can stop this clock, so a hold changes nothing.</summary>
     public IClockHold Hold() => new Work(this, realTime);
 

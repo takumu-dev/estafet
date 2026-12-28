@@ -51,7 +51,7 @@ _DRIVE_FREQUENCY = 40.0
 _PALM_OFFSET = 0.09
 _FINGER_LENGTH = 0.14
 # The folder in models/ for the racks with each type of place.
-_RACK_MODELS: dict[PlaceType, str] = {"waiting": "rack", "bay": "bay"}
+_RACK_MODELS: dict[PlaceType, str] = {"waiting": "rack", "bay": "bay", "reject": "reject"}
 # How much friction the parts and the fingers have.
 _GRIP_FRICTION = 1.0
 
