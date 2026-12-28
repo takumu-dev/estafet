@@ -360,6 +360,25 @@ public sealed class ExecutorTests : IAsyncDisposable
         Assert.Contains(orders[..lastStart], order => order.StartsWith("release", StringComparison.Ordinal));
     }
 
+    /// <summary>The fleet manager selects the vehicles in the sequence of the orders. The network must not
+    /// change this sequence, because the same data gives the same run.</summary>
+    [Fact]
+    public async Task A_device_gets_the_next_order_only_after_it_accepted_the_order_before()
+    {
+        TaskCompletionSource accepts = new();
+        _fleet.Accepts = accepts.Task;
+
+        Task<RunEnded> execution = ExecuteAsync(
+            Transport(1, "B1", TransportTask.BringVehicle, vehicle: 0),
+            Transport(2, "B2", TransportTask.BringVehicle, vehicle: 1));
+        await Task.Delay(50, Cancellation);
+        Assert.Equal([$"bring {new TransportOrder(1, "B1", "west", "east")}"], _fleet.Orders);
+        accepts.SetResult();
+
+        Assert.IsType<RunOutcome.Done>((await execution).Outcome);
+        Assert.Equal(2, _fleet.Orders.Count);
+    }
+
     /// <summary>The trip of an empty vehicle needs much time, so it starts before the part is ready.
     /// </summary>
     [Fact]

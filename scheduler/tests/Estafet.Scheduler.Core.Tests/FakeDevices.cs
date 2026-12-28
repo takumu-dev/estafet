@@ -18,6 +18,9 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine,
     /// <summary>The device answers when this is complete.</summary>
     public Task Ready { get; set; } = Task.CompletedTask;
 
+    /// <summary>The device accepts no order before this is complete.</summary>
+    public Task Accepts { get; set; } = Task.CompletedTask;
+
     /// <summary>The last report of each order.</summary>
     public OrderReport End { get; set; } = new(OrderState.Done);
 
@@ -134,6 +137,7 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine,
         Action<OrderReport> onReport,
         CancellationToken cancellationToken)
     {
+        await Accepts.WaitAsync(cancellationToken);
         TimeSpan start = clock.Now;
         onReport(running);
         if (_permit is not null && Orders.Count > _ordersWithoutWait)

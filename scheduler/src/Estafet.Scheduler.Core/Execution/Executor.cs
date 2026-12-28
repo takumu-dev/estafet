@@ -8,7 +8,8 @@ namespace Estafet.Scheduler.Execution;
 /// <summary>
 /// Sends the orders of a plan to the devices. A step starts when all steps before it are done, also
 /// when this is earlier than its planned time. Only a step that starts a time limit waits for its
-/// planned time, because the part would wait too long after it.
+/// planned time, because the part would wait too long after it. A device gets its orders in the sequence
+/// of the plan.
 /// </summary>
 /// <param name="devices">The devices of the run.</param>
 /// <param name="clock">The clock of the run.</param>
@@ -38,6 +39,7 @@ internal sealed class Executor(
         List<PlannedStep> waiting = [.. plan.Steps];
         HashSet<PlannedStep> done = [];
         List<Task<StepResult>> active = [];
+        OrderSequence orders = new();
         // The first failure of the run. After it, no step starts.
         RunOutcome.Failed? failure = null;
         // Ends the waits for a planned time, so that these steps do not start.
@@ -89,7 +91,8 @@ internal sealed class Executor(
                     case Checked<int>.Valid(int number):
                         _transports.Start(step, number);
                         _ = waiting.Remove(step);
-                        active.Add(ExecuteStepAsync(number, step, noMoreSteps.Token, abort));
+                        active.Add(ExecuteStepAsync(
+                            number, step, orders.Next(step.Device), noMoreSteps.Token, abort));
                         break;
                     case Checked<int>.NotValid(string reason):
                         failure = new RunOutcome.Failed(null, reason);
@@ -107,7 +110,11 @@ internal sealed class Executor(
             : numbers.Next();
 
     private async Task<StepResult> ExecuteStepAsync(
-        int number, PlannedStep step, CancellationToken noMoreSteps, CancellationToken abort)
+        int number,
+        PlannedStep step,
+        OrderSequence.Turn turn,
+        CancellationToken noMoreSteps,
+        CancellationToken abort)
     {
         // The clock stands still until the device has the order, and again from the last report until
         // the next steps start.
@@ -118,14 +125,17 @@ internal sealed class Executor(
                 .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             if (noMoreSteps.IsCancellationRequested)
             {
+                turn.End();
                 return new StepResult(step, null, hold);
             }
         }
 
+        await turn.WaitAsync();
         events.Publish(new StepStarted(clock.Now, number, step));
 
         void OnReport(OrderReport report)
         {
+            turn.End();
             IClockHold earlier = hold;
             if (report.IsFinal)
             {
@@ -151,6 +161,8 @@ internal sealed class Executor(
             OnReport(last);
         }
 
+        // A device can also end an order without a report before.
+        turn.End();
         last = InTimeOfRun(last);
         if (last.EndedAt is TimeSpan endedAt)
         {
