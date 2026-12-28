@@ -80,6 +80,24 @@ public sealed class RunFileReaderTests
     }
 
     [Fact]
+    public void A_part_can_arrive_during_the_run()
+    {
+        Assert.Null(ReadChanged("\"arrival\": null", "\"arrival\": null").Parts[0].Arrival);
+
+        RunFile run = ReadChanged("\"arrival\": null", "\"arrival\": 12.5");
+
+        Assert.Equal(TimeSpan.FromSeconds(12.5), run.Parts[0].Arrival);
+    }
+
+    [Fact]
+    public void A_place_can_be_for_the_rejected_parts()
+    {
+        RunFile run = ReadChanged("\"type\": \"waiting\"", "\"type\": \"reject\"");
+
+        Assert.Contains(run.Places, place => place.Type == PlaceType.Reject);
+    }
+
+    [Fact]
     public void A_run_file_without_vehicles_has_no_fleet() => Assert.Null(
         Assert.IsType<Checked<RunFile>.Valid>(RunFileReader.Read(Example.RunFilePath)).Value.Fleet);
 
@@ -91,26 +109,34 @@ public sealed class RunFileReaderTests
     public void A_wrong_file_gives_the_position_of_the_problem(
         string old, string changed, string position)
     {
+        Checked<RunFile> result = ReadWith(old, changed);
+
+        Assert.Contains(
+            position,
+            Assert.IsType<Checked<RunFile>.NotValid>(result).Reason,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_missing_file_gives_a_problem() =>
+        _ = Assert.IsType<Checked<RunFile>.NotValid>(RunFileReader.Read("/nothing/run.json"));
+
+    private static RunFile ReadChanged(string old, string changed) =>
+        Assert.IsType<Checked<RunFile>.Valid>(ReadWith(old, changed)).Value;
+
+    private static Checked<RunFile> ReadWith(string old, string changed)
+    {
         string text = File.ReadAllText(Example.RunFilePath);
+        Assert.Contains(old, text, StringComparison.Ordinal);
         string path = Path.GetTempFileName();
         try
         {
             File.WriteAllText(path, text.Replace(old, changed, StringComparison.Ordinal));
-
-            Checked<RunFile> result = RunFileReader.Read(path);
-
-            Assert.Contains(
-                position,
-                Assert.IsType<Checked<RunFile>.NotValid>(result).Reason,
-                StringComparison.Ordinal);
+            return RunFileReader.Read(path);
         }
         finally
         {
             File.Delete(path);
         }
     }
-
-    [Fact]
-    public void A_missing_file_gives_a_problem() =>
-        _ = Assert.IsType<Checked<RunFile>.NotValid>(RunFileReader.Read("/nothing/run.json"));
 }

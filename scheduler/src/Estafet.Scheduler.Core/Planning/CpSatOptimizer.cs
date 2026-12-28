@@ -22,9 +22,18 @@ internal sealed record SearchLimits(
         new(seed, ProofWork: 1, ImprovementWork: 5, TimeSpan.FromSeconds(16));
 
     /// <summary>The limits for a new plan during a run. No new step starts during the search, so it must
-    /// be ready in less than two seconds.</summary>
+    /// be ready in less than two seconds. The earlier plan is a good start: tests showed that ten times
+    /// more work makes only one of ten plans better.</summary>
     public static SearchLimits ForNewPlan(int seed) =>
-        new(seed, ProofWork: 0.1, ImprovementWork: 0.3, TimeSpan.FromSeconds(1.6));
+        new(seed, ProofWork: 0.05, ImprovementWork: 0.1, TimeSpan.FromSeconds(1.6))
+        {
+            HasSmallSteps = true,
+        };
+
+    /// <summary>The second search does many small searches, and it looks at its limit of the work only
+    /// after a group of them. With small steps, it looks more frequently. A long search is better
+    /// without them.</summary>
+    public bool HasSmallSteps { get; init; }
 }
 
 /// <summary>
@@ -38,6 +47,9 @@ internal sealed partial class CpSatOptimizer(
     /// <summary>The number of threads changes the plan, so it does not come from the computer.</summary>
     private const string _improvementSettings =
         "num_workers: 8 interleave_search: true use_lns_only: true";
+
+    private const string _smallSteps =
+        "interleave_batch_size: 8 lns_initial_deterministic_limit: 0.01";
 
     private const string _proofSettings = "num_workers: 1 linearization_level: 0";
 
@@ -55,7 +67,7 @@ internal sealed partial class CpSatOptimizer(
             (status, best) = Solve(
                 new ScheduleModel(problem, best, stability),
                 best,
-                _improvementSettings,
+                limits.HasSmallSteps ? $"{_improvementSettings} {_smallSteps}" : _improvementSettings,
                 limits.ImprovementWork);
         }
 
@@ -95,8 +107,9 @@ internal sealed partial class CpSatOptimizer(
                     """),
             };
             CpSolverStatus result = solver.Solve(model.Model);
+            // The search can do more work than its limit, so the work does not show what stopped it.
             stoppedByTime |= result is CpSolverStatus.Feasible or CpSolverStatus.Unknown
-                && solver.Response?.DeterministicTime < work;
+                && solver.WallTime() >= left.TotalSeconds;
             return result is CpSolverStatus.Optimal or CpSolverStatus.Feasible
                 ? (result, model.Read(solver))
                 : (result, first);
@@ -105,7 +118,7 @@ internal sealed partial class CpSatOptimizer(
 
     [LoggerMessage(
         LogLevel.Warning,
-        "The search for the best plan stopped after {Seconds:0} seconds, because the computer is slow. "
+        "The search for the best plan stopped after {Seconds:0.0} seconds, because the computer is slow. "
         + "The same run can get a different plan the next time.")]
     private partial void LogTimeLimit(double seconds);
 }

@@ -66,6 +66,15 @@ def _remove_storage(root: Path) -> None:
     path.write_text(yaml.safe_dump(factory), encoding="utf-8")
 
 
+def _remove_reject_places(root: Path) -> None:
+    """Make a factory without the reject places, so that its floor is free for a test."""
+    path = root / "factories/standard.yaml"
+    factory = yaml.safe_load(path.read_text(encoding="utf-8"))
+    rows = factory["areas"]["inspection"]["places"]
+    rows[:] = [row for row in rows if row["type"] != "reject"]
+    path.write_text(yaml.safe_dump(factory), encoding="utf-8")
+
+
 def _remove_wash(root: Path) -> None:
     """Make a factory without the wash, so that its floor is free for a test."""
     path = root / "factories/standard.yaml"
@@ -95,8 +104,11 @@ def _pose(model: ET.Element) -> list[float]:
     "scenario",
     [
         "bay",
+        "changes",
         "full-run",
+        "late-wash",
         "machining",
+        "new-part",
         "one-part",
         "storage",
         "three-shapes",
@@ -357,6 +369,7 @@ def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(roo
     factory = root / "factories/standard.yaml"
     _change(factory, "[4.7, 0.0]\n        turn: 270", "[4.6, 0.1]\n        turn: 280")
     _change(factory, "count: 6, position: [4.0, 0.55]", "count: 3, position: [4.1, 0.5], turn: 90")
+    _remove_reject_places(root)
 
     assert _launch(root) == 0
 
@@ -679,6 +692,7 @@ def test_two_objects_that_touch_stop_the_start(
     if new != old:
         _change(root / "factories/standard.yaml", old, new)
     _remove_storage(root)
+    _remove_reject_places(root)
 
     assert _launch(root) == int(touches)
 

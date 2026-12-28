@@ -212,7 +212,8 @@
           "program": 1
         }
       ],
-      "end_type": "storage"
+      "end_type": "storage",
+      "arrival": null
     }
   ],
   "obstacles": [

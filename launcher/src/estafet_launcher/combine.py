@@ -17,6 +17,7 @@ from estafet_common.run_file import (
 )
 from estafet_common.vehicle_shape import TRAY_HEIGHT
 
+from estafet_launcher.arrivals import arrival_times
 from estafet_launcher.checks import find_problems
 from estafet_launcher.fleet import dock_name, fleet_of
 from estafet_launcher.footprints import Footprint, footprints
@@ -200,6 +201,9 @@ def _parts(scenario: Scenario, factory: Factory, places: list[Place]) -> list[Pa
     ]
     if problems:
         return FileProblems(tuple(problems))
+    arrivals = arrival_times(scenario)
+    if isinstance(arrivals, FileProblems):
+        return arrivals
 
     free = list(places)
     parts = []
@@ -216,9 +220,10 @@ def _parts(scenario: Scenario, factory: Factory, places: list[Place]) -> list[Pa
             if start is None:
                 return FileProblems((f"The factory has not enough {route.start} places.",))
             free.remove(start)
+            name = f"{type_name}{number}"
             parts.append(
                 Part(
-                    name=f"{type_name}{number}",
+                    name=name,
                     type=type_name,
                     shape=kind.shape,
                     length=kind.size[0],
@@ -229,6 +234,7 @@ def _parts(scenario: Scenario, factory: Factory, places: list[Place]) -> list[Pa
                     start=start.name,
                     steps=tuple(_step(text) for text in route.steps),
                     end_type=route.end,
+                    arrival=arrivals.get(name),
                 )
             )
     return parts

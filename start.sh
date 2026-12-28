@@ -14,7 +14,7 @@ Usage: ./start.sh [scenario] [options]
   --window          Also opens the 3D window of Gazebo
   --speed NUMBER    The speed of the 3D world, from 1 (real time) to 2. Default: 1
   --fast            Calculates the movements, without 3D. A run of one hour needs less than 2 minutes
-  --stop-at-end     Stops when the run ends. The exit code is 0 only when all parts are complete
+  --stop-at-end     Stops when the run ends. The exit code is 0 only when the run is complete
   --name NAME       The name of the run. Runs with different names can be active at the same time
   --images TAG      Uses the images with this tag, and does not build them
 END

@@ -109,7 +109,8 @@ of a test counts.
   other clocks ignore them, so the code does not know which clock it has.
 - **Speed limits are tests.** A check fails if a clock step of a fast run needs
   more than 15 ms on average. A test fails if the first plan for 12 or 24 parts
-  needs more than 20 seconds. There is no check yet that fails if the 3D world is
+  needs more than 20 seconds, or if a new plan during a run with 12 parts needs more
+  than 2 seconds. There is no check yet that fails if the 3D world is
   slower than real time.
 - **Clean start and stop.** Each program reports when it is ready, and it waits
   for the programs that it needs. When it stops, it starts no new order and lets

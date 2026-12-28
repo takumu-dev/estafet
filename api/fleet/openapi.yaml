@@ -94,6 +94,8 @@ paths:
       summary: Say that the vehicle is empty and that the arm is not near it
       description: >-
         The transport is then completed, and the vehicle is free. A second request changes nothing.
+        This is also possible in the state `at_start`, when nobody needs the transport any more. The
+        vehicle then stays in its dock at the start.
       responses:
         "202":
           description: >-

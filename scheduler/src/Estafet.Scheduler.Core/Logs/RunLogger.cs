@@ -54,8 +54,7 @@ internal sealed partial class RunLogger(ILogger<RunLogger> logger) : IRunObserve
 
     private void LogPlanMade(PlanMade planMade)
     {
-        (_, Plan plan, PlanQuality quality, PlanQuality? rule, string? error, bool stoppedByTime) =
-            planMade;
+        (_, Plan plan, PlanQuality quality, PlanQuality? rule, string? error, _) = planMade;
         if (error is not null)
         {
             LogPlannerError(error);
@@ -66,11 +65,6 @@ internal sealed partial class RunLogger(ILogger<RunLogger> logger) : IRunObserve
         if (rule is not null)
         {
             LogQuality("The simple rule", rule.TotalTime.TotalSeconds, rule.Late, rule.Rejected);
-        }
-
-        if (stoppedByTime)
-        {
-            LogStoppedByTime(plan.Number);
         }
     }
 
@@ -84,12 +78,6 @@ internal sealed partial class RunLogger(ILogger<RunLogger> logger) : IRunObserve
 
     [LoggerMessage(LogLevel.Information, "Plan {Plan} has {Count} steps. The reason: {Reason}")]
     private partial void LogPlan(int plan, int count, string reason);
-
-    [LoggerMessage(
-        LogLevel.Warning,
-        "The time stopped the search for plan {Plan}, because the computer is slow. The same run can get "
-        + "a different plan the next time.")]
-    private partial void LogStoppedByTime(int plan);
 
     [LoggerMessage(LogLevel.Warning, "There is no new plan, so the old one continues: {Reason}")]
     private partial void LogPlanMissed(string reason);

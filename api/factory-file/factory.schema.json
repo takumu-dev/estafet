@@ -196,8 +196,8 @@
             "properties": {
               "name": { "$ref": "#/$defs/name" },
               "type": {
-                "description": "Parts wait at a waiting place between two steps. At a bay place, they come into the factory or leave it.",
-                "enum": ["waiting", "bay"]
+                "description": "Parts wait at a waiting place between two steps. At a bay place, they come into the factory or leave it. A part that is not good any more goes to a reject place, and stays there.",
+                "enum": ["waiting", "bay", "reject"]
               },
               "count": { "type": "integer", "minimum": 1, "maximum": 20 },
               "position": { "$ref": "#/$defs/position" },

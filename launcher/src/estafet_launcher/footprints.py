@@ -23,7 +23,7 @@ RACK_DEPTH = 0.24
 _RACK_MARGIN = 0.15
 ARM_BASE_RADIUS = 0.09
 # The places of these types stand in rows, and each row is one rack.
-RACK_TYPES: frozenset[PlaceType] = frozenset({"waiting", "bay"})
+RACK_TYPES: frozenset[PlaceType] = frozenset({"waiting", "bay", "reject"})
 
 
 @dataclass(frozen=True, slots=True)

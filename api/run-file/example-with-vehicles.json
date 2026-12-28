@@ -236,7 +236,8 @@
       "mass": 0.4,
       "start": "waiting-1",
       "steps": [{ "machine_type": "inspection", "program": 1 }],
-      "end_type": "waiting"
+      "end_type": "waiting",
+      "arrival": null
     },
     {
       "name": "B1",
@@ -249,7 +250,8 @@
       "mass": 0.6,
       "start": "waiting-2",
       "steps": [{ "machine_type": "inspection", "program": 1 }],
-      "end_type": "waiting"
+      "end_type": "waiting",
+      "arrival": null
     },
     {
       "name": "C1",
@@ -262,7 +264,8 @@
       "mass": 0.1,
       "start": "waiting-3",
       "steps": [{ "machine_type": "inspection", "program": 1 }],
-      "end_type": "waiting"
+      "end_type": "waiting",
+      "arrival": null
     }
   ],
   "obstacles": [

@@ -128,12 +128,15 @@ export class Fleet implements VehicleListener {
 
   /** The part is on the vehicle, and the arm is not near it. */
   reportLoaded(order: number): WorkResult {
-    return this.#release(order, "at_start", "loaded");
+    return this.#release(order, ["at_start"], "loaded");
   }
 
-  /** The vehicle is empty, and the arm is not near it. */
+  /**
+   * The vehicle is empty, and the arm is not near it. At the start, the transport ends without its
+   * part, and the vehicle stays in its dock.
+   */
   reportUnloaded(order: number): WorkResult {
-    return this.#release(order, "at_end", "unloaded");
+    return this.#release(order, ["at_start", "at_end"], "unloaded");
   }
 
   onReport(name: string, report: VehicleReport): void {
@@ -213,7 +216,11 @@ export class Fleet implements VehicleListener {
   }
 
   /** Lets the vehicle look at its tray, and then go on. */
-  #release(number: number, from: "at_start" | "at_end", to: "loaded" | "unloaded"): WorkResult {
+  #release(
+    number: number,
+    from: readonly ("at_start" | "at_end")[],
+    to: "loaded" | "unloaded",
+  ): WorkResult {
     const transport = this.#transports.get(number);
     if (transport === undefined) {
       const { message, ...refusal } = unknownOrder(number);
@@ -221,7 +228,7 @@ export class Fleet implements VehicleListener {
       return { ...refusal, message: `${message} ${reason}` };
     }
     const vehicle = [...this.#vehicles.values()].find((other) => other.transport === number);
-    if (transport.state !== from || vehicle?.order === undefined) {
+    if (!from.some((state) => state === transport.state) || vehicle?.order === undefined) {
       const later = to === "loaded" ? ["loaded", "to_end", "at_end", "unloaded"] : ["unloaded"];
       if ([...later, "completed", "failed"].includes(transport.state)) {
         return { kind: "known", transport };

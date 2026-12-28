@@ -57,6 +57,9 @@ The bay has 15 places on three racks around its arm. In the scenario `bay`, two 
 come into the factory there. One of them goes to the CNC and the inspection and leaves the factory at
 the bay again, and the other one ends in the storage rack.
 
+Arm 2 has 6 reject places with a red surface. A part that is not good any more goes to one
+of them, and the run continues without it.
+
 The file in `factories/` has the position of each object. If you change a
 position, the object moves in the 3D world at the next start, and the vehicles get
 new paths. The file also has the number of rows and columns of the rack. For each
@@ -106,6 +109,34 @@ each run has this comparison:
 sqlite3 -line runs/<name>/*.sqlite "SELECT * FROM plan"
 ```
 
+### New plan during a run
+
+The scheduler makes a new plan when something changes during the run:
+
+- A step is so late that it moves another step by more than 5 seconds.
+- A part arrives.
+- A part is rejected: an inspection rejects it, or it waited longer than the maximum time. The
+  part then goes to a reject place.
+
+The new plan starts from the old one. First, the planner puts the change into the old plan.
+Then the solver improves it. Each process that moves has a small cost, so that the plan
+changes only when this makes the run shorter. The steps that started stay as they are.
+
+The new plan is ready in less than 2 seconds. If it is not, the old plan continues. When a
+late step has no new end time, the planner expects its end one minute later, again and
+again until the step ends. If a rejected part finds no free reject place, the active
+orders end, and the run ends with an error.
+
+The table `plan` has each plan of a run and its reason:
+
+```sh
+sqlite3 -header -column runs/<name>/*.sqlite "SELECT number, made_at, reason FROM plan"
+```
+
+If the time stopped the search for a plan, the column `stopped_by_time` has the value 1. The
+same run can then get a different plan the next time. In a fast run, this occurs only on a slow
+computer. In 3D, the times of the devices are also a little different each time.
+
 ## Speed of the 3D world
 
 A run in 3D needs approximately as long as in a real factory. With `--speed 2`, the clock
@@ -138,6 +169,22 @@ problems:
 
 The scheduler does not read these problems. It gets to know them only from the
 devices, when they occur.
+
+Parts can also arrive during the run. The time is in seconds after the start of the first
+plan, and the scheduler does not use the part before it:
+
+```yaml
+arrivals:
+  - { part: B2, time: 30 }
+```
+
+| Scenario        | What changes the plan                                                     |
+| --------------- | ------------------------------------------------------------------------- |
+| `late-part`     | An inspection takes 5 minutes more than planned                           |
+| `late-wash`     | The wash is late, and a part waits too long for it                        |
+| `new-part`      | A part arrives                                                            |
+| `rejected-part` | An inspection rejects a part                                              |
+| `changes`       | The parts of `full-run`, with late steps, new parts and one rejected part |
 
 ## Security
 

@@ -26,12 +26,14 @@ MARGIN_BESIDE_JOINTS = 0.04
 LINKS_WITH_JOINTS = {"turret", "upper_arm", "forearm", "hand"} | {
     part.name for parts in MACHINE_MOVEMENTS.values() for part in parts
 }
-# Only the first and the last piece of a rack have legs. The standard factory has racks with five
-# places and with six.
+# Only the first and the last piece of a rack have legs. The standard factory has racks with two
+# places and with more.
 PIECES_WITH_LEGS = {
     (rack, f"place_{index}")
     for rack, last in (
         ("waiting", 5),
+        ("reject-back", 3),
+        ("reject-front", 1),
         ("rack", 5),
         ("bay-left", 4),
         ("bay-back", 4),

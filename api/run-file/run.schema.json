@@ -136,7 +136,7 @@
       "items": { "$ref": "#/$defs/storage_robot" }
     },
     "places": {
-      "description": "All places for one part. The place in a machine has the name of the machine. The place at a dock is the tray of the vehicle that stands there. A place with the type bay is where parts come into the factory and leave it. A place with the type storage is a cell of a rack, and an arm and a storage robot pass a part to each other at a transfer place.",
+      "description": "All places for one part. The place in a machine has the name of the machine. The place at a dock is the tray of the vehicle that stands there. A place with the type bay is where parts come into the factory and leave it. A part that is not good any more goes to a place with the type reject. A place with the type storage is a cell of a rack, and an arm and a storage robot pass a part to each other at a transfer place.",
       "type": "array",
       "items": {
         "type": "object",
@@ -145,7 +145,9 @@
         "properties": {
           "name": { "type": "string" },
           "area": { "type": "string" },
-          "type": { "enum": ["waiting", "bay", "machine", "dock", "storage", "transfer"] },
+          "type": {
+            "enum": ["waiting", "bay", "reject", "machine", "dock", "storage", "transfer"]
+          },
           "x": { "type": "number" },
           "y": { "type": "number" },
           "z": { "description": "The height of the surface.", "type": "number" },
@@ -205,7 +207,8 @@
           "mass",
           "start",
           "steps",
-          "end_type"
+          "end_type",
+          "arrival"
         ],
         "properties": {
           "name": { "type": "string" },
@@ -232,6 +235,11 @@
           "end_type": {
             "description": "The type of the place where the part must be at the end.",
             "enum": ["waiting", "storage", "bay"]
+          },
+          "arrival": {
+            "description": "When the part arrives, as the time since the start of the first plan. It is null when the part is in the factory at the start. Before this time, only its place is known, and no program uses the part.",
+            "type": ["number", "null"],
+            "exclusiveMinimum": 0
           }
         }
       }

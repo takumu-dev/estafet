@@ -37,7 +37,8 @@ const nextStates: Readonly<Record<TransportState, readonly TransportState[]>> = 
   accepted: ["to_start", "failed"],
   // The expected arrival can change, so this state can come after itself.
   to_start: ["to_start", "at_start", "failed"],
-  at_start: ["loaded", "failed"],
+  // Without a part, the transport ends at its start.
+  at_start: ["loaded", "unloaded", "failed"],
   loaded: ["to_end", "failed"],
   to_end: ["to_end", "at_end", "failed"],
   at_end: ["unloaded", "failed"],

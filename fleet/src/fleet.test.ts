@@ -109,6 +109,34 @@ test("the vehicle does not leave the dock before the part is loaded", () => {
   expect(vehicles.orders).toHaveLength(1);
 });
 
+test("the scheduler can end a transport before the vehicle gets the part", () => {
+  fleet.start(toInspection);
+  advanceUntil(7, "at_start");
+
+  expect(fleet.reportUnloaded(7)).toMatchObject({ transport: { state: "unloaded" } });
+  advanceUntil(7, "completed");
+
+  expect(stateOf(7)).toMatchObject({ vehicle: "vehicle-1", dock: "machining-dock-1" });
+  // The vehicle stays in its dock, and it is free for the next transport.
+  fleet.start({ ...toInspection, order: 9, part: "A1" });
+  expect(stateOf(9)).toMatchObject({ vehicle: "vehicle-1", dock: "machining-dock-1" });
+});
+
+test("a vehicle with a part cannot end its transport at the start", () => {
+  fleet.start(toInspection);
+  advanceUntil(7, "at_start");
+  useTray(7, "B1");
+  vehicles.report("vehicle-1", { load: "B1" });
+
+  fleet.reportUnloaded(7);
+  vehicles.advance(1);
+
+  expect(stateOf(7)).toMatchObject({
+    state: "failed",
+    failure: "The part B1 is on the vehicle vehicle-1, which must be empty.",
+  });
+});
+
 test("the vehicle that can be there first gets the transport", () => {
   fleet.start(toMachining);
 

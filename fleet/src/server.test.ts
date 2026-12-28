@@ -113,6 +113,18 @@ test("a transport goes through all its states", async () => {
   expect((await send("GET", "/transports/7")).body).toMatchObject({ changed_at: clock.now });
 });
 
+test("a transport ends at its start when the scheduler does not need it any more", async () => {
+  await send("POST", "/transports", order7);
+  await advanceUntil("at_start");
+
+  expect(await send("POST", "/transports/7/unloaded")).toMatchObject({
+    status: 202,
+    body: { state: "unloaded" },
+  });
+  await advanceUntil("completed");
+  expect((await send("POST", "/transports/7/unloaded")).status).toBe(200);
+});
+
 test("a transport that waits for a vehicle has no vehicle", async () => {
   for (const order of [5, 6, 7]) {
     await send("POST", "/transports", { ...order7, order });

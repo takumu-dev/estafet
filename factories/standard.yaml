@@ -23,6 +23,9 @@ areas:
         turn: 270
     places:
       - { name: waiting, type: waiting, count: 6, position: [4.0, 0.55] }
+      # The parts that are not good any more.
+      - { name: reject-back, type: reject, count: 4, position: [3.62, 0.0], turn: 90 }
+      - { name: reject-front, type: reject, count: 2, position: [4.34, 0.22], turn: 90 }
     docks:
       - { name: dock-1, position: [3.65, -0.65] }
       - { name: dock-2, position: [4.35, -0.65] }
