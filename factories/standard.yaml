@@ -56,6 +56,14 @@ areas:
         address: opc.tcp://cnc-1:4840
         position: [-0.7, 4.0]
         turn: 90
+      - name: wash-1
+        type: wash
+        vendor: Spulvana
+        model: W2
+        plugin: wash-modbus
+        address: tcp://wash-1:502
+        position: [0.7, 4.0]
+        turn: 270
     places:
       - { name: rack, type: waiting, count: 6, position: [0.0, 4.6] }
     docks:
