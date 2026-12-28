@@ -8,6 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Tests;
 
+[Collection(SpeedTestGroup.Name)]
 public sealed class PlanUpdaterTests
 {
 

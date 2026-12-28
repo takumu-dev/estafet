@@ -10,6 +10,7 @@ namespace Estafet.Scheduler.Tests;
 
 /// <summary>The plans of the solver. The planner checks each of them with the rules of the factory.
 /// </summary>
+[Collection(SpeedTestGroup.Name)]
 public sealed class CpSatOptimizerTests
 {
     /// <summary>The user waits for the first plan, so it must be ready before this time.</summary>
