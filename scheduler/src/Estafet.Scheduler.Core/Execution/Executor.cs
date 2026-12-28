@@ -76,10 +76,11 @@ internal sealed class Executor(
             Continue();
         }
 
-        RunOutcome outcome = (_failure, _waiting.Count, noMoreSteps.IsCancellationRequested) switch
+        bool isComplete = _waiting.Count == 0 && keeper.IsComplete;
+        RunOutcome outcome = (_failure, isComplete, noMoreSteps.IsCancellationRequested) switch
         {
             (RunOutcome.Failed failure, _, _) => failure,
-            (_, 0, _) => new RunOutcome.Done(),
+            (_, true, _) => new RunOutcome.Done(),
             (_, _, true) => new RunOutcome.Stopped(),
             _ => new RunOutcome.Failed(null, "No step can start, but the run is not complete."),
         };

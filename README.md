@@ -135,7 +135,8 @@ sqlite3 -header -column runs/<name>/*.sqlite "SELECT number, made_at, reason FRO
 
 If the time stopped the search for a plan, the column `stopped_by_time` has the value 1. The
 same run can then get a different plan the next time. In a fast run, this occurs only on a slow
-computer. In 3D, the times of the devices are also a little different each time.
+computer. In 3D, the times of the devices are also a little different each time. The table
+`missed_plan` has each time when there was no new plan and the old one continued.
 
 ## Speed of the 3D world
 

@@ -7,6 +7,9 @@ namespace Estafet.Scheduler.Execution;
 /// </summary>
 internal interface IPlanKeeper
 {
+    /// <summary>False when a part did not arrive yet, or when a change is not in the plan yet.</summary>
+    bool IsComplete { get; }
+
     /// <summary>Says that the order for a step is on its way to the device.</summary>
     void Start(PlannedStep step, TimeSpan now);
 

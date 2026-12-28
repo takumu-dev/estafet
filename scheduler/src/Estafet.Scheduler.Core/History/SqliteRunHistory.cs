@@ -46,6 +46,11 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
           -- plan the next time.
           stopped_by_time INTEGER NOT NULL
         ) STRICT;
+        -- Each time when the run needed a new plan and the old one continued.
+        CREATE TABLE missed_plan (
+          missed_at REAL NOT NULL,
+          reason TEXT NOT NULL
+        ) STRICT;
         -- The steps of a plan that did not start before it. Each number is unique in the run.
         CREATE TABLE planned_step (
           plan INTEGER NOT NULL REFERENCES plan (number),
@@ -163,6 +168,12 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
         {
             case PlanMade planMade:
                 SavePlan(planMade);
+                break;
+            case PlanMissed(TimeSpan time, string reason):
+                Write(
+                    "INSERT INTO missed_plan (missed_at, reason) VALUES ($time, $reason)",
+                    ("$time", time),
+                    ("$reason", reason));
                 break;
             case RunStarted(TimeSpan time):
                 Write("UPDATE run SET state = 'running', started_at = $time", ("$time", time));

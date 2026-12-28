@@ -3,6 +3,7 @@ using Estafet.Scheduler.Planning;
 using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Runs;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Tests;
 
@@ -18,27 +19,29 @@ public sealed class PlanUpdaterTests
     [Fact]
     public void Random_changes_get_plans_that_obey_the_rules()
     {
-        (int Found, int Total) plans = UpdateRandomPlans(
-            new PlanUpdater(new NoSearch(), PlanUpdater.StandardCost),
+        (int found, int total, _) = UpdateRandomPlans(
+            UpdaterWith(new NoOptimizer()),
             new RandomFactory(20261228),
             runs: 400,
             maxParts: 8);
 
         // In a few factories, an area has only one waiting place, and a part that ends there blocks it.
-        Assert.InRange(plans.Total, 800, 2000);
-        Assert.InRange(plans.Found, 0.99 * plans.Total, plans.Total);
+        Assert.InRange(total, 800, 2000);
+        Assert.InRange(found, 0.99 * total, total);
     }
 
     [Fact]
     public void Random_changes_get_better_plans_that_obey_the_rules()
     {
-        (int Found, int Total) plans = UpdateRandomPlans(
-            new PlanUpdater(_optimizer, PlanUpdater.StandardCost),
+        (int found, int total, int better) = UpdateRandomPlans(
+            UpdaterWith(_optimizer),
             new RandomFactory(20261229),
             runs: 30,
             maxParts: 8);
 
-        Assert.InRange(plans.Found, 0.95 * plans.Total, plans.Total);
+        Assert.InRange(found, 0.95 * total, total);
+        // The start is already the best plan for some of these small runs.
+        Assert.InRange(better, 0.1 * total, total);
     }
 
     [Fact]
@@ -46,9 +49,9 @@ public sealed class PlanUpdaterTests
     {
         RunFile run = Assert.IsType<Checked<RunFile>.Valid>(
             RunFileReader.Read(Example.RunFileWithTwelvePartsPath)).Value;
-        PlanUpdater updater = new(_optimizer, PlanUpdater.StandardCost);
+        PlanUpdater updater = UpdaterWith(_optimizer);
         PlanningResult.Found first =
-            Assert.IsType<PlanningResult.Found>(new Planner(new NoSearch()).MakePlan(run));
+            Assert.IsType<PlanningResult.Found>(new Planner(new NoOptimizer()).MakePlan(run));
         RandomRun progress = new(run, first.Best.Steps, seed: 1);
         for (int change = 0; change < 20; change++)
         {
@@ -115,12 +118,30 @@ public sealed class PlanUpdaterTests
             ],
         };
 
-        PlanningResult result = new PlanUpdater(new NoSearch(), PlanUpdater.StandardCost)
+        PlanningResult result = UpdaterWith(new NoOptimizer())
             .UpdatePlan(run, state, [], firstNumber: 1);
 
         MoveStep first = Assert.IsType<PlanningResult.Found>(result).Best.Steps.OfType<MoveStep>().First();
         Assert.Equal(("B1", "cnc-1", "rack-1"), (first.Part, first.From, first.To));
     }
+
+    /// <summary>The search and all other work must be complete before the devices wait for a plan.
+    /// </summary>
+    [Fact]
+    public void The_optimizer_knows_the_time_that_the_planner_used_before()
+    {
+        FakeTimeProvider time = new() { AutoAdvanceAmount = TimeSpan.FromSeconds(0.4) };
+        WatchedOptimizer optimizer = new();
+        RunFile run = Example.Run();
+
+        _ = new PlanUpdater(optimizer, PlanUpdater.StandardCost, time)
+            .UpdatePlan(run, FactoryState.AtStart(run), [], firstNumber: 1);
+
+        Assert.True(optimizer.TimeUsed >= TimeSpan.FromSeconds(0.4), $"{optimizer.TimeUsed}");
+    }
+
+    private static PlanUpdater UpdaterWith(IScheduleOptimizer optimizer) =>
+        new(optimizer, PlanUpdater.StandardCost, TimeProvider.System);
 
     private static RunFile RunWithRejectPlace()
     {
@@ -135,7 +156,7 @@ public sealed class PlanUpdaterTests
     private static IEnumerable<(RunFile Run, RandomRun Progress)> LateRuns(
         RandomFactory factories, int count)
     {
-        Planner planner = new(new NoSearch());
+        Planner planner = new(new NoOptimizer());
         for (int number = 0; number < count; number++)
         {
             RunFile run = factories.Next(maxParts: 5);
@@ -160,7 +181,8 @@ public sealed class PlanUpdaterTests
                     new SearchLimits(42, ProofWork: 10, ImprovementWork: 1, TimeSpan.FromMinutes(10)),
                     TimeProvider.System,
                     NullLogger<CpSatOptimizer>.Instance),
-                cost)
+                cost,
+                TimeProvider.System)
             .UpdatePlan(run, progress.State, progress.Remaining, progress.NextNumber)).Best;
 
     /// <summary>Returns how far all processes move from the plan that has only the late steps in it.
@@ -179,12 +201,15 @@ public sealed class PlanUpdaterTests
                 sum + (step.Start - before[(step.Part, step.Device, step.Program)]).Duration());
     }
 
-    private static (int Found, int Total) UpdateRandomPlans(
+    /// <summary>Makes new plans for random runs. Returns how many plans there are, how many changes, and how
+    /// many plans are better than without a search.</summary>
+    private static (int Found, int Total, int Better) UpdateRandomPlans(
         PlanUpdater updater, RandomFactory factories, int runs, int maxParts)
     {
-        Planner planner = new(new NoSearch());
+        Planner planner = new(new NoOptimizer());
         Random random = new(1);
-        (int found, int total) = (0, 0);
+        (int found, int total, int better) = (0, 0, 0);
+        PlanUpdater withoutSearch = UpdaterWith(new NoOptimizer());
         for (int number = 0; number < runs; number++)
         {
             RunFile run = factories.Next(maxParts);
@@ -227,18 +252,13 @@ public sealed class PlanUpdaterTests
                 _ = Assert.IsType<Checked<PlanQuality>.Valid>(
                     PlanCheck.Check(run, progress.State, plan.Best.Steps));
                 found++;
+                PlanningResult.Found start = Assert.IsType<PlanningResult.Found>(withoutSearch.UpdatePlan(
+                    run, progress.State, progress.Remaining, progress.NextNumber));
+                better += plan.Best.Quality.IsBetterThan(start.Best.Quality) ? 1 : 0;
                 progress.Use(plan.Best.Steps, progress.Now);
             }
         }
 
-        return (found, total);
-    }
-
-    /// <summary>Gives the start back, so that the test sees the plan before the search.</summary>
-    private sealed class NoSearch : IScheduleOptimizer
-    {
-        public Checked<SearchResult> Improve(
-            PlanningProblem problem, Schedule start, Stability? stability = null) =>
-            new Checked<SearchResult>.Valid(new SearchResult(start));
+        return (found, total, better);
     }
 }

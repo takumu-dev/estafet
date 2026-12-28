@@ -54,7 +54,7 @@ internal sealed partial class CpSatOptimizer(
     private const string _proofSettings = "num_workers: 1 linearization_level: 0";
 
     public Checked<SearchResult> Improve(
-        PlanningProblem problem, Schedule start, Stability? stability = null)
+        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan timeUsed = default)
     {
         long begin = time.GetTimestamp();
         bool stoppedByTime = false;
@@ -84,7 +84,7 @@ internal sealed partial class CpSatOptimizer(
         (CpSolverStatus Status, Schedule Schedule) Solve(
             ScheduleModel model, Schedule first, string settings, double work)
         {
-            TimeSpan left = limits.TimeLimit - time.GetElapsedTime(begin);
+            TimeSpan left = limits.TimeLimit - timeUsed - time.GetElapsedTime(begin);
             if (left <= TimeSpan.Zero)
             {
                 stoppedByTime = true;
@@ -107,9 +107,11 @@ internal sealed partial class CpSatOptimizer(
                     """),
             };
             CpSolverStatus result = solver.Solve(model.Model);
-            // The search can do more work than its limit, so the work does not show what stopped it.
+            // The solver does not say what stopped it. It can stop a little before the time limit, and it
+            // can do more work than its limit.
             stoppedByTime |= result is CpSolverStatus.Feasible or CpSolverStatus.Unknown
-                && solver.WallTime() >= left.TotalSeconds;
+                && (solver.WallTime() >= left.TotalSeconds
+                    || solver.Response?.DeterministicTime < work);
             return result is CpSolverStatus.Optimal or CpSolverStatus.Feasible
                 ? (result, model.Read(solver))
                 : (result, first);

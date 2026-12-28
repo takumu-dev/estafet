@@ -104,7 +104,7 @@ public sealed class WholeRunTests
         PlanKeeper keeper = new(
             run,
             plan,
-            new PlanUpdater(new NoOptimizer(), PlanUpdater.StandardCost),
+            new PlanUpdater(new NoOptimizer(), PlanUpdater.StandardCost, TimeProvider.System),
             clock,
             events,
             new FakeTimeProvider());

@@ -28,8 +28,8 @@ internal sealed class OrderSender(
         // the next steps start.
         IClockHold hold = clock.Hold();
         OrderSequence.Turn turn = _orders.Next(step.Device);
-        await turn.WaitAsync();
         events.Publish(new StepStarted(clock.Now, number, step));
+        await turn.WaitAsync();
 
         void OnReport(OrderReport report)
         {

@@ -152,14 +152,20 @@ internal sealed class PlanCheck
             }
         }
 
-        if (state.Phase is not PartPhase.NotArrived
-            && (place is null || _places[place].Type != state.EndType))
+        // A part that did not arrive stays at its start.
+        PlaceType? end = state.Phase switch
+        {
+            PartPhase.InProcess => part.EndType,
+            PartPhase.Rejected => PlaceType.Reject,
+            _ => null,
+        };
+        if (place is null || (end is not null && _places[place].Type != end))
         {
             yield return $"The part {part.Name} is not at its end.";
             yield break;
         }
 
-        _uses.Add(new Use(place!, part.Name, since, TimeSpan.MaxValue));
+        _uses.Add(new Use(place, part.Name, since, TimeSpan.MaxValue));
         if (inAreaSince is TimeSpan last)
         {
             _stays.Add(new Use(area, part.Name, last, TimeSpan.MaxValue));
@@ -170,7 +176,9 @@ internal sealed class PlanCheck
             yield break;
         }
 
-        if (!state.RemainingSteps.Select(step => (step.MachineType, step.Program)).SequenceEqual(
+        IEnumerable<RouteStep> route =
+            state.Phase is PartPhase.InProcess ? part.Steps.Skip(state.StepsDone) : [];
+        if (!route.Select(step => (step.MachineType, step.Program)).SequenceEqual(
             processes.Select(process => (process.MachineType, process.Step.Program))))
         {
             yield return $"The part {part.Name} does not have the processes of its route.";
@@ -442,15 +450,16 @@ internal sealed class PlanCheck
                 && step.Number < release.Number
                 && (step.From is null || step.To is null)),
         ];
-        bool isLoaded = work.Task is VehicleTask.Load && drive is not null;
+        TransportStep? loadedDrive = work.Task is VehicleTask.Load ? drive : null;
+        bool isLoaded = loadedDrive is not null;
         bool isUnloaded = isLoaded || work.Task is VehicleTask.Drive or VehicleTask.Unload;
         MoveStep? load = isLoaded ? moves.FirstOrDefault() : null;
         MoveStep? unload = isUnloaded ? moves.LastOrDefault() : null;
         if (moves.Length != (isLoaded ? 1 : 0) + (isUnloaded ? 1 : 0)
             || release.Start < vehicle.FreeAt
             || (load is not null && (load.To is not null
-                || load.Start < vehicle.FreeAt || load.End > drive!.Start
-                || load.Number > drive.Number))
+                || load.Start < vehicle.FreeAt || load.End > loadedDrive?.Start
+                || load.Number > loadedDrive?.Number))
             || (unload is not null && (unload.From is not null
                 || unload.Start < (drive?.End ?? vehicle.FreeAt) || unload.End > release.Start
                 || unload.Number < (drive?.Number ?? 0))))

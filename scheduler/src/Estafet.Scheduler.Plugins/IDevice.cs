@@ -81,7 +81,8 @@ public interface IStorageRobot : IDevice
 
 /// <summary>
 /// A program that moves parts between areas with its vehicles. It selects the vehicle, the docks and
-/// the way. The scheduler calls the three functions one after the other with the same order. A lost
+/// the way. The scheduler calls the three functions one after the other with the same order. When the
+/// part of a transport is rejected before the loading, <see cref="DriveAsync"/> is not called. A lost
 /// connection does not end a step: the plugin connects again, and the program does each step of an
 /// order only one time. The program can do more than one transport at the same time.
 /// </summary>
@@ -90,7 +91,7 @@ public interface IFleetManager : IDevice
     /// <summary>
     /// Brings an empty vehicle to a dock in the start area, and waits until it stands there. The last
     /// report has the name of the vehicle and the place of the dock. The vehicle stays there until
-    /// <see cref="DriveAsync"/>.
+    /// <see cref="DriveAsync"/>, or until <see cref="ReleaseVehicleAsync"/> without a part.
     /// </summary>
     /// <param name="order">The order.</param>
     /// <param name="onReport">Gets each new state of this step, also the last one.</param>

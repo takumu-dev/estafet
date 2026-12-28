@@ -70,6 +70,8 @@ internal sealed class PlanKeeper : IPlanKeeper
         Use(first);
     }
 
+    public bool IsComplete => _arrivals.Count == 0 && _changes.Count == 0;
+
     public void Start(PlannedStep step, TimeSpan now) => _progress.Start(step, now);
 
     public void Report(PlannedStep step, OrderReport report) => _progress.Report(step.Number, report);
@@ -230,7 +232,8 @@ internal sealed class PlanKeeper : IPlanKeeper
     private void Change(string reason, TimeSpan now)
     {
         _changes.Add(reason);
-        _planAfter ??= now;
+        // A change also ends the pause after a search without a plan.
+        _planAfter = _planAfter < now ? _planAfter : now;
     }
 
     private string ReasonFor(FactoryState state, TimeSpan now)

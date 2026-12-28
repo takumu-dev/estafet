@@ -21,6 +21,8 @@ internal sealed class FakePlanKeeper : IPlanKeeper
     /// <summary>All reports that are not the last one of their step.</summary>
     public List<OrderReport> Reports { get; } = [];
 
+    public bool IsComplete { get; set; } = true;
+
     public void Start(PlannedStep step, TimeSpan now) => _active.Add(step);
 
     public void Report(PlannedStep step, OrderReport report) => Reports.Add(report);

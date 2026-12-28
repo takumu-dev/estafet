@@ -10,8 +10,9 @@ internal interface IScheduleOptimizer
     /// <param name="problem">The ways of the parts.</param>
     /// <param name="start">A complete schedule. It can come from a rule or from an earlier plan.</param>
     /// <param name="stability">The cost of each change of an earlier plan, or null without one.</param>
+    /// <param name="timeUsed">How much of the time for the plan was necessary before the search.</param>
     Checked<SearchResult> Improve(
-        PlanningProblem problem, Schedule start, Stability? stability = null);
+        PlanningProblem problem, Schedule start, Stability? stability = null, TimeSpan timeUsed = default);
 }
 
 /// <summary>What a search found.</summary>

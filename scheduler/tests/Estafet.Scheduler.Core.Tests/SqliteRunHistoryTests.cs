@@ -89,6 +89,27 @@ public sealed class SqliteRunHistoryTests : IDisposable
                 """));
     }
 
+    /// <summary>The same run can get different plans the next time, so people must see it.</summary>
+    [Fact]
+    public void The_file_shows_each_search_that_needed_too_much_time()
+    {
+        using (SqliteRunHistory history = new(_folder, Example.Run(), "simulated"))
+        {
+            history.Observe(new PlanMade(
+                Seconds(1),
+                new Plan(1, "start", Seconds(1), []),
+                new PlanQuality(Rejected: 0, Late: 0, Seconds(400)),
+                SimpleRule: null,
+                StoppedByTime: true));
+            history.Observe(new PlanMissed(Seconds(30), "The search needed more than 2 seconds."));
+        }
+
+        Assert.Equal(["1 1"], ReadRows("SELECT number, stopped_by_time FROM plan"));
+        Assert.Equal(
+            ["30 The search needed more than 2 seconds."],
+            ReadRows("SELECT missed_at, reason FROM missed_plan"));
+    }
+
     private static TimeSpan Seconds(double seconds) => TimeSpan.FromSeconds(seconds);
 
     private static ProcessStep Process(int number, string part, string machine, int program) =>

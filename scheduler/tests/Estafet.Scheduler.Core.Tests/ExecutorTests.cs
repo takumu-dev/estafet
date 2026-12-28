@@ -251,6 +251,22 @@ public sealed class ExecutorTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_stop_before_the_last_part_arrives_does_not_complete_the_run()
+    {
+        using CancellationTokenSource stop = new();
+        _keeper.IsComplete = false;
+        _arm.HoldOrders();
+
+        Task<RunEnded> execution = _executor.ExecuteAsync(
+            PlanOf(Move(1, "B1", "rack", "machine")), stop.Token, Cancellation);
+        await WaitForOrdersAsync(_arm);
+        await stop.CancelAsync();
+        _arm.Permit();
+
+        Assert.IsType<RunOutcome.Stopped>((await execution).Outcome);
+    }
+
+    [Fact]
     public async Task A_stop_lets_the_active_order_end_and_starts_no_other()
     {
         using CancellationTokenSource stop = new();
@@ -432,6 +448,22 @@ public sealed class ExecutorTests : IAsyncDisposable
 
         Assert.IsType<RunOutcome.Done>((await execution).Outcome);
         Assert.Equal(2, _fleet.Orders.Count);
+    }
+
+    /// <summary>The web page keeps only the steps that started when a new plan comes.</summary>
+    [Fact]
+    public async Task A_step_has_its_start_event_before_a_new_plan_can_come()
+    {
+        TaskCompletionSource accepts = new();
+        _fleet.Accepts = accepts.Task;
+
+        Task<RunEnded> execution = ExecuteAsync(
+            Transport(1, "B1", TransportTask.BringVehicle, vehicle: 0),
+            Transport(2, "B2", TransportTask.BringVehicle, vehicle: 1));
+
+        Assert.Equal(2, _recorder.Events.OfType<StepStarted>().Count());
+        accepts.SetResult();
+        _ = await execution;
     }
 
     /// <summary>The trip of an empty vehicle needs much time, so it starts before the part is ready.

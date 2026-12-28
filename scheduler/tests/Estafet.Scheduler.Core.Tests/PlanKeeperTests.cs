@@ -172,18 +172,72 @@ public sealed class PlanKeeperTests : IDisposable
     public async Task A_rejected_part_without_a_free_reject_place_ends_the_run()
     {
         (PlanKeeper keeper, Plan plan) = Start(RunWith(parts: 2, rejectPlaces: 0));
-        _ = Do(keeper, plan.Steps[0], Seconds(17));
-        PlannedStep process = plan.Steps[1];
-        keeper.Start(process, Seconds(17));
-        keeper.End(
-            process, new OrderReport(OrderState.Done, Result: PartResult.Rejected), process.End);
-        _ = keeper.Look(process.End);
-        _clock.AdvanceTo(process.End + _moment);
+        RejectFirstPart(keeper, plan);
 
         PlanChange change = await keeper.MakePlanAsync(Cancellation);
 
         Assert.Equal(
             new PlanChange.NotPossible("There is no free reject place for the part B1."), change);
+    }
+
+    [Fact]
+    public async Task A_rejected_part_without_a_free_reject_place_ends_the_run_also_when_other_parts_are_there()
+    {
+        (PlanKeeper keeper, Plan plan) = Start(RunWith(parts: 2, rejectPlaces: 1));
+        RejectFirstPart(keeper, plan);
+        Plan next = await MakePlanAsync(keeper, _clock.Now);
+        MoveStep move = Assert.IsType<MoveStep>(next.Steps.First(step => step.Part == "B1"));
+        Assert.Equal("reject-1", move.To);
+        foreach (PlannedStep step in next.Steps.TakeWhile(step => step is not ProcessStep))
+        {
+            _ = Do(keeper, step, step.End);
+        }
+
+        PlannedStep process = next.Steps.First(step => step is ProcessStep);
+        keeper.Start(process, process.Start);
+        keeper.End(
+            process, new OrderReport(OrderState.Done, Result: PartResult.Rejected), process.End);
+        _ = keeper.Look(process.End);
+        _clock.AdvanceTo(process.End + _moment);
+
+        Assert.Equal(
+            new PlanChange.NotPossible("There is no free reject place for the part B2."),
+            await keeper.MakePlanAsync(Cancellation));
+    }
+
+    [Fact]
+    public async Task A_run_is_not_complete_before_all_parts_arrived_and_have_a_plan()
+    {
+        (PlanKeeper keeper, Plan plan) = Start(WithArrival(RunWith(parts: 2), "B2", Seconds(30)));
+        Assert.False(keeper.IsComplete);
+
+        _ = Do(keeper, plan.Steps[0], Seconds(17));
+        _ = keeper.Look(Seconds(30));
+        Assert.False(keeper.IsComplete);
+        _ = await MakePlanAsync(keeper, Seconds(30) + _moment);
+
+        Assert.True(keeper.IsComplete);
+    }
+
+    /// <summary>The pause is only for a search that would find the same problem again.</summary>
+    [Fact]
+    public async Task A_new_change_does_not_wait_for_the_end_of_the_pause_after_a_slow_search()
+    {
+        _clock.StandsStillForWork = false;
+        (PlanKeeper keeper, Plan plan) =
+            Start(WithArrival(RunWith(parts: 2), "B2", Seconds(1)), _endless);
+        keeper.Start(plan.Steps[0], TimeSpan.Zero);
+        _ = keeper.Look(Seconds(1));
+        _clock.AdvanceTo(Seconds(1) + _moment);
+        Task<PlanChange> search = keeper.MakePlanAsync(Cancellation);
+        await _endless.Started.WaitAsync(Cancellation);
+        _realTime.Advance(PlanKeeper.TimeForPlan);
+        _ = await search;
+
+        keeper.End(
+            plan.Steps[0], new OrderReport(OrderState.Done, Result: PartResult.Rejected), Seconds(3));
+
+        Assert.True(keeper.NeedsPlan(Seconds(3) + _moment));
     }
 
     /// <summary>The devices continue during the search, so nobody can wait for a slow one.</summary>
@@ -241,11 +295,22 @@ public sealed class PlanKeeperTests : IDisposable
         PlanKeeper keeper = new(
             run,
             plan,
-            new PlanUpdater(optimizer ?? new NoOptimizer(), PlanUpdater.StandardCost),
+            new PlanUpdater(optimizer ?? new NoOptimizer(), PlanUpdater.StandardCost, _realTime),
             _clock,
             new RunEventPublisher([_recorder]),
             _realTime);
         return (keeper, plan);
+    }
+
+    private void RejectFirstPart(PlanKeeper keeper, Plan plan)
+    {
+        _ = Do(keeper, plan.Steps[0], Seconds(17));
+        PlannedStep process = plan.Steps[1];
+        keeper.Start(process, Seconds(17));
+        keeper.End(
+            process, new OrderReport(OrderState.Done, Result: PartResult.Rejected), process.End);
+        _ = keeper.Look(process.End);
+        _clock.AdvanceTo(process.End + _moment);
     }
 
     /// <summary>Does a step from its planned start until a time, and returns it with this end.</summary>

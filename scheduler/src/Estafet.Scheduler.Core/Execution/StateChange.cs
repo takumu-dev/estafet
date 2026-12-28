@@ -104,7 +104,9 @@ internal sealed class StateChange
     private void ChangeWork(string part, VehicleTask task, TimeSpan end)
     {
         string vehicle = _carriers[part];
-        VehicleState before = _vehicles[vehicle];
-        _vehicles[vehicle] = before with { FreeAt = end, Work = before.Work! with { Task = task } };
+        if (_vehicles[vehicle] is { Work: VehicleWork work } before)
+        {
+            _vehicles[vehicle] = before with { FreeAt = end, Work = work with { Task = task } };
+        }
     }
 }

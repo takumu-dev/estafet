@@ -48,7 +48,8 @@ internal static class SchedulerApp
                 OptimizerWith(provider, SearchLimits.ForFirstPlan(run.Seed))))
             .AddSingleton(provider => new PlanUpdater(
                 OptimizerWith(provider, SearchLimits.ForNewPlan(run.Seed)),
-                PlanUpdater.StandardCost));
+                PlanUpdater.StandardCost,
+                provider.GetRequiredService<TimeProvider>()));
 
         _ = services
             .AddSingleton<RunView>()

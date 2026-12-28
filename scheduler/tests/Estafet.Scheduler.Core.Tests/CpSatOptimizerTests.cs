@@ -70,6 +70,45 @@ public sealed class CpSatOptimizerTests
         Assert.Equal(warnings, logger.Messages.Count);
     }
 
+    /// <summary>The solver stops a little before its time limit, and not always at the same time.
+    /// </summary>
+    [Theory]
+    [InlineData(10_000, 1.6, true)]
+    [InlineData(0.1, 600, false)]
+    public void Each_search_says_if_the_time_stopped_it(double work, double seconds, bool isStopped)
+    {
+        PlanningProblem problem = ProblemOf(TwelveParts());
+        Schedule start = FollowRule(problem, partsInProcess: 1);
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            SearchLimits limits = SearchLimits.ForNewPlan(seed) with
+            {
+                ImprovementWork = work,
+                TimeLimit = TimeSpan.FromSeconds(seconds),
+            };
+
+            SearchResult result = Assert.IsType<Checked<SearchResult>.Valid>(
+                Optimizer(limits, TimeProvider.System).Improve(problem, start)).Value;
+
+            Assert.True(
+                result.StoppedByTime == isStopped, $"The search with the seed {seed} says it wrong.");
+        }
+    }
+
+    [Fact]
+    public void The_search_does_not_use_the_time_that_the_planner_already_used()
+    {
+        PlanningProblem problem = ProblemOf(TwelveParts());
+        Schedule start = FollowRule(problem, partsInProcess: 1);
+        var limits = SearchLimits.ForNewPlan(1);
+
+        SearchResult result = Assert.IsType<Checked<SearchResult>.Valid>(
+            Optimizer(limits, TimeProvider.System)
+                .Improve(problem, start, timeUsed: limits.TimeLimit)).Value;
+
+        Assert.Equal(new SearchResult(start, StoppedByTime: true), result);
+    }
+
     [Fact]
     public void Without_time_for_the_search_the_start_plan_stays()
     {

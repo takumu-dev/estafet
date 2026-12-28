@@ -118,6 +118,22 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         Assert.True(answer.Confirmation.Worked);
     }
 
+    /// <summary>The scheduler uses real time limits only when the world does not wait for it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_clock_says_if_the_world_waits_for_the_scheduler(bool mustConfirm)
+    {
+        _fake.SentReports = mustConfirm ? new OrderReports { Order = 7, Count = 0 } : null;
+        await StartServerAsync();
+        while (_clock.Now == TimeSpan.Zero)
+        {
+            await LetTimePassAsync(seconds: 1);
+        }
+
+        Assert.Equal(mustConfirm, _clock.StandsStillForWork);
+    }
+
     /// <summary>A report and a time use different connections, so the time can be faster.</summary>
     [Fact]
     public async Task The_scheduler_confirms_a_time_after_all_reports_for_it_arrived()
