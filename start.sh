@@ -12,6 +12,7 @@ Usage: ./start.sh [scenario] [options]
   --seed NUMBER     The start value for all random numbers. Default: 1
   --port NUMBER     The port of the web page on this computer. Default: 8080
   --window          Also opens the 3D window of Gazebo
+  --speed NUMBER    The speed of the 3D world. 1 is real time. Default: 1
   --fast            Calculates the movements, without 3D. A run of one hour needs less than 2 minutes
   --stop-at-end     Stops when the run ends. The exit code is 0 only when all parts are complete
   --name NAME       The name of the run. Runs with different names can be active at the same time
@@ -34,13 +35,15 @@ images=
 # The other options go to the launcher, which writes the files of the run.
 factory=
 seed=1
+speed=
 while [ $# -gt 0 ]; do
   case $1 in
-    --factory | --seed | --port | --name | --images)
+    --factory | --seed | --speed | --port | --name | --images)
       [ $# -ge 2 ] || fail "The option $1 needs a value."
       case $1 in
         --factory) factory=$2 ;;
         --seed) seed=$2 ;;
+        --speed) speed=$2 ;;
         --port) port=$2 ;;
         --name) name=$2 ;;
         --images) images=$2 ;;
@@ -58,6 +61,7 @@ while [ $# -gt 0 ]; do
 done
 
 [ -z "$fast" ] || [ -z "$window" ] || fail "A fast run has no 3D window."
+[ -z "$fast" ] || [ -z "$speed" ] || fail "A fast run has no speed. It is always as fast as possible."
 # With --stop-at-end, the run stops with the first program that ends, and people can close the window.
 [ "$stop_at_end" = false ] || [ -z "$window" ] ||
   fail "The options --stop-at-end and --window are not possible together."
@@ -110,7 +114,7 @@ export ESTAFET_TAG ESTAFET_USER ESTAFET_HISTORY ESTAFET_NUMBERS ESTAFET_STOP_AT_
 docker run --rm --user "$ESTAFET_USER" --network none \
   --volume "$PWD:/estafet:ro" --volume "$folder:/output" "estafet-launcher:$ESTAFET_TAG" \
   "$scenario" ${factory:+--factory "$factory"} --run "$run" --version "$version" --seed "$seed" \
-  ${fast:+--fast} --root /estafet --output /output || {
+  ${fast:+--fast} ${speed:+--speed "$speed"} --root /estafet --output /output || {
   rmdir "$folder"
   exit 1
 }

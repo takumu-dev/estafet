@@ -13,6 +13,8 @@ from estafet_launcher.window_layout import window_layout
 from estafet_launcher.world_model import world_model
 
 _LARGEST_SEED = 2**31 - 1
+# With more speed, the programs of the robots can be too late for the 3D world.
+_LARGEST_SPEED = 5.0
 
 
 def _show(problems: FileProblems) -> int:
@@ -30,6 +32,15 @@ def _seed(text: str) -> int:
     return seed
 
 
+def _speed(text: str) -> float:
+    """Read the speed of the 3D world."""
+    speed = float(text)
+    if not 0 < speed <= _LARGEST_SPEED:
+        message = f"{text} is not more than 0 and not more than {_LARGEST_SPEED:g}"
+        raise argparse.ArgumentTypeError(message)
+    return speed
+
+
 def main(arguments: list[str] | None = None) -> int:
     """Write the files, or show why this is not possible. Return the exit code."""
     parser = argparse.ArgumentParser(prog="estafet-launcher", description=__doc__)
@@ -39,6 +50,9 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--version", required=True, help="the version of the programs")
     parser.add_argument("--seed", type=_seed, default=1, help="the start value for random numbers")
     parser.add_argument("--fast", action="store_true", help="calculate the movements, without 3D")
+    parser.add_argument(
+        "--speed", type=_speed, default=1.0, help="the speed of the 3D world, 1 is real time"
+    )
     parser.add_argument("--root", type=Path, default=Path(), help="the folder of the repository")
     parser.add_argument("--output", type=Path, required=True, help="the folder for the files")
     options = parser.parse_args(arguments)
@@ -64,9 +78,12 @@ def main(arguments: list[str] | None = None) -> int:
     (output / "problems.json").write_text(problems.to_json(), encoding="utf-8")
     if not options.fast:
         detailed = DetailedModels(options.root / "models")
-        (output / "world.sdf").write_text(world_model(run, detailed), encoding="utf-8")
+        (output / "world.sdf").write_text(
+            world_model(run, detailed, options.speed), encoding="utf-8"
+        )
         (output / "window.config").write_text(window_layout(run), encoding="utf-8")
-    (output / "compose.yaml").write_text(compose_file(run, fast=options.fast), encoding="utf-8")
+    speed = None if options.fast else options.speed
+    (output / "compose.yaml").write_text(compose_file(run, speed), encoding="utf-8")
     return 0
 
 

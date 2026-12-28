@@ -5,14 +5,12 @@ import asyncio
 import logging
 import os
 import sys
-import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import grpc
 from estafet_api import clock_pb2_grpc, world_pb2_grpc
-from estafet_common import RunClock
 from estafet_common.problems_file import ProblemsFile, ProblemsFileError, read_problems_file
 from estafet_common.program import READY_FILE, start_log, stop_event
 from estafet_common.run_file import RunFile, RunFileError, read_run_file
@@ -30,6 +28,7 @@ from estafet_world.service import (
     VehicleHardwareService,
     WorldLinkService,
 )
+from estafet_world.speed import SpeedReport
 from estafet_world.steps import SCHEDULER, SteppedClock
 from estafet_world.storage_hardware import StorageHardware
 from estafet_world.world import World
@@ -37,19 +36,8 @@ from estafet_world.world import World
 _LOG = logging.getLogger("world")
 # How long Gazebo can take to load the world, in seconds of real time.
 _LOAD_TIMEOUT = 60.0
-# The time between two reports of the speed, in seconds of real time.
-_REPORT_INTERVAL = 30.0
 # How long a connection can stay open after the stop, in seconds of real time.
 _CLOSE_SECONDS = 1.0
-
-
-async def _report_speed(clock: RunClock) -> None:
-    """Show how fast the simulation is. 1.00 is real time."""
-    while True:
-        real, simulated = time.monotonic(), clock.now
-        await asyncio.sleep(_REPORT_INTERVAL)
-        speed = (clock.now - simulated) / (time.monotonic() - real)
-        _LOG.info("The speed of the 3D world is %.2f.", speed)
 
 
 @asynccontextmanager
@@ -126,9 +114,11 @@ async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Name
             StorageHardwareService(StorageHardware(run.storage_robots, gazebo)), link_server
         )
         async with _serve(options, ClockService(gazebo.clock, _programs(run)), link_server):
-            speed = asyncio.create_task(_report_speed(gazebo.clock))
+            speed = SpeedReport(gazebo.clock, options.speed)
+            reports = asyncio.create_task(speed.repeat())
             await asyncio.wait([stop, stopped], return_when=asyncio.FIRST_COMPLETED)
-            speed.cancel()
+            reports.cancel()
+            speed.show_average()
         if stopped.done():
             _LOG.error("Gazebo stopped with the code %d.", stopped.result())
             return 1
@@ -164,6 +154,7 @@ def main() -> int:
     subcommands = parser.add_subparsers(dest="command", required=True)
     simulate = subcommands.add_parser("simulate", help="start the 3D world")
     simulate.add_argument("--world", type=Path, default=Path("/run/estafet/world.sdf"))
+    simulate.add_argument("--speed", type=float, default=1.0, help="the speed in the world file")
     calculate = subcommands.add_parser("calculate", help="start the fast world without 3D")
     for command in (simulate, calculate):
         command.add_argument("--run-file", type=Path, default=Path("/run/estafet/run.json"))

@@ -278,13 +278,16 @@ def _arm(arm: Arm, detailed: DetailedModel) -> str:
     )
 
 
-def world_model(run: RunFile, detailed: DetailedModels) -> str:
-    """Return the 3D world of a run. An object without a detailed model has its simple shapes."""
+def world_model(run: RunFile, detailed: DetailedModels, speed: float) -> str:
+    """Return the 3D world of a run. An object without a detailed model has its simple shapes.
+
+    The speed is 1 for real time. A slow computer can make the world slower.
+    """
     places = {place.name: place for place in run.places}
     return (
         "<?xml version='1.0'?><sdf version='1.11'><world name='estafet'>"
         f"<physics name='steps' type='ignored'><max_step_size>{STEP_SECONDS:g}</max_step_size>"
-        "<real_time_factor>1</real_time_factor></physics>"
+        f"<real_time_factor>{speed:g}</real_time_factor></physics>"
         + system("physics", "Physics")
         + system("user-commands", "UserCommands")
         + system("scene-broadcaster", "SceneBroadcaster")
