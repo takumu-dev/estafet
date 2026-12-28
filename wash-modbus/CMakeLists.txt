@@ -25,8 +25,8 @@ target_link_libraries(
 estafet_target_conventions(estafet_wash)
 # GCC reports a null pointer inside Asio, where it cannot see that a coroutine always has a thread.
 set_source_files_properties(
-  src/modbus_server.cpp tests/modbus_server_tests.cpp PROPERTIES COMPILE_OPTIONS
-                                                                 -Wno-null-dereference)
+  src/modbus_server.cpp tests/modbus_server_tests.cpp tests/wash_service_tests.cpp
+  PROPERTIES COMPILE_OPTIONS -Wno-null-dereference)
 
 add_executable(estafet_wash_modbus src/main.cpp)
 target_link_libraries(estafet_wash_modbus PRIVATE estafet_wash)

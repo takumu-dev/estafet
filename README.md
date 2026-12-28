@@ -36,8 +36,8 @@ starts and ends. Ctrl+C stops the run. An active movement of an arm ends first.
 The options `--window` and `--fast` are not possible together, and also not
 `--window` and `--stop-at-end`.
 
-In the 3D window, a machine moves its tool or its measuring head while it works, and its
-signal light shows its state:
+In the 3D window, a machine moves its tool, its measuring head or its spray arm while it
+works, and its signal light shows its state:
 
 | Light  | Meaning                                                              |
 | ------ | -------------------------------------------------------------------- |
