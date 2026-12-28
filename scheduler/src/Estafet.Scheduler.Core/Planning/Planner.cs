@@ -37,7 +37,7 @@ internal sealed class Planner(IScheduleOptimizer optimizer)
             error ??= ErrorIn(plans);
             if (CorrectOnes(plans).FirstOrDefault() is Candidate simpleRule)
             {
-                return Improve(sequence, simpleRule);
+                return Improve(sequence, simpleRule, error);
             }
         }
 
@@ -65,7 +65,8 @@ internal sealed class Planner(IScheduleOptimizer optimizer)
     /// <param name="problem">The ways of the parts.</param>
     /// <param name="simpleRule">The plan of the plain rule, with no extra care and with the most parts in
     /// process.</param>
-    private PlanningResult Improve(PlanningProblem problem, Candidate simpleRule)
+    /// <param name="error">What was wrong in an earlier plan, or null without an error.</param>
+    private PlanningResult Improve(PlanningProblem problem, Candidate simpleRule, string? error)
     {
         Checked<Candidate>[] plans = [.. _extraWaits.SelectMany(extra => FollowRule(problem, extra))];
         Candidate start = CorrectOnes(plans).Aggregate(
@@ -74,7 +75,7 @@ internal sealed class Planner(IScheduleOptimizer optimizer)
             .AndThen(schedule => Measure(problem, schedule));
         Candidate best = CorrectOnes([better])
             .FirstOrDefault(plan => plan.Plan.Quality.IsBetterThan(start.Plan.Quality)) ?? start;
-        return new PlanningResult.Found(best.Plan, simpleRule.Plan, ErrorIn([.. plans, better]));
+        return new PlanningResult.Found(best.Plan, simpleRule.Plan, error ?? ErrorIn([.. plans, better]));
     }
 
     private static IEnumerable<Candidate> CorrectOnes(IEnumerable<Checked<Candidate>> plans) =>

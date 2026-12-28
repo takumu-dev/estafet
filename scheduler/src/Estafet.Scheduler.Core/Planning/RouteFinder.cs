@@ -160,8 +160,10 @@ internal static class RouteFinder
                 machines[0].Type,
                 machines,
                 programs,
-                PlanTime.RoundUp(programs.Aggregate(
-                    TimeSpan.Zero, (sum, program) => sum + program.Duration)));
+                PlanTime.RoundUp(TimeOf(programs)));
+
+        private static TimeSpan TimeOf(IReadOnlyList<ProcessProgram> programs) =>
+            programs.Aggregate(TimeSpan.Zero, (sum, program) => sum + program.Duration);
 
         private string? AddEnd()
         {
@@ -316,7 +318,11 @@ internal static class RouteFinder
                     if (found is not null)
                     {
                         yield return new RouteLimit(
-                            from, index, found, !isAfterLimit || last.Programs.Count > 1);
+                            from,
+                            index,
+                            found,
+                            CanStartLater: !isAfterLimit || last.Programs.Count > 1,
+                            PlanTime.RoundDown(TimeOf(last.Programs)));
                     }
                 }
 

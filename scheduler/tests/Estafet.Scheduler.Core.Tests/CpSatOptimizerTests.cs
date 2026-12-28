@@ -4,6 +4,7 @@ using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Runs;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
+using static System.StringComparison;
 
 namespace Estafet.Scheduler.Tests;
 
@@ -53,6 +54,22 @@ public sealed class CpSatOptimizerTests
         Assert.Equal(Plan(run, limits).Best.Steps, Plan(run, limits).Best.Steps);
     }
 
+    /// <summary>A search that the time stops depends on the speed of the computer.</summary>
+    [Theory]
+    [InlineData(0.2, 1)]
+    [InlineData(600, 0)]
+    public void Only_a_search_that_the_time_stops_gives_a_warning(double seconds, int warnings)
+    {
+        PlanningProblem problem = ProblemOf(TwelveParts());
+        SearchLimits limits = new(1, 0.1, 0.1, TimeSpan.FromSeconds(seconds));
+        FakeLogger<CpSatOptimizer> logger = new();
+
+        _ = new CpSatOptimizer(limits, TimeProvider.System, logger)
+            .Improve(problem, FollowRule(problem, partsInProcess: 1));
+
+        Assert.Equal(warnings, logger.Messages.Count);
+    }
+
     [Fact]
     public void Without_time_for_the_search_the_start_plan_stays()
     {
@@ -60,7 +77,25 @@ public sealed class CpSatOptimizerTests
         Schedule start = FollowRule(problem, partsInProcess: 1);
         FakeTimeProvider time = new() { AutoAdvanceAmount = _realLimits.TimeLimit };
 
-        Assert.Same(start, Improve(problem, start, _realLimits, time));
+        FakeLogger<CpSatOptimizer> logger = new();
+
+        Checked<Schedule> result = new CpSatOptimizer(_realLimits, time, logger).Improve(problem, start);
+
+        Assert.Same(start, Assert.IsType<Checked<Schedule>.Valid>(result).Value);
+        Assert.Contains("because the computer is slow", Assert.Single(logger.Messages), Ordinal);
+    }
+
+    /// <summary>The second search has no time to find something itself.</summary>
+    [Fact]
+    public void The_second_search_starts_with_the_result_of_the_first_one()
+    {
+        PlanningProblem problem = ProblemOf(TwelveParts());
+        Schedule start = FollowRule(problem, partsInProcess: 1);
+
+        Schedule better = Improve(
+            problem, start, _limits with { ProofWork = 0.3, ImprovementWork = 0.000001 });
+
+        Assert.True(TimeOf(problem, better) < TimeOf(problem, start));
     }
 
     /// <summary>The start plan does the parts one after the other, and it needs hours.</summary>
@@ -191,8 +226,11 @@ public sealed class CpSatOptimizerTests
     /// <summary>The last machine is slow, so the parts must wait before the first process. But the last
     /// part needs the first machine for a long time, so a solver with an error does the others too early.
     /// </summary>
-    [Fact]
-    public void Two_time_limits_can_come_one_after_the_other()
+    /// <summary>The planner uses full tenths of a second, but a program can end between them.</summary>
+    [Theory]
+    [InlineData(20)]
+    [InlineData(20.04)]
+    public void Two_time_limits_can_come_one_after_the_other(double washSeconds)
     {
         RunFile run = Example.Run(parts: 4, places: 4);
         string[] types = ["cnc", "wash", "inspection"];
@@ -210,7 +248,7 @@ public sealed class CpSatOptimizerTests
             [
                 new ProcessProgram("cnc", 1, TimeSpan.FromSeconds(100)),
                 new ProcessProgram("cnc", 2, TimeSpan.FromSeconds(900)),
-                new ProcessProgram("wash", 1, TimeSpan.FromSeconds(20)),
+                new ProcessProgram("wash", 1, TimeSpan.FromSeconds(washSeconds)),
                 new ProcessProgram("inspection", 1, TimeSpan.FromSeconds(300)),
             ],
             TimeLimits =

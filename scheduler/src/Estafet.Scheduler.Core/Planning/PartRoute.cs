@@ -136,4 +136,7 @@ internal sealed record Stay(string Area, int? First, int? Last)
 /// <param name="CanStartLater">The last program before the limit can start later than possible, while the
 /// part is in the machine. This is not permitted when it is also the first program after a different
 /// limit, because the part would then wait longer for that one.</param>
-internal sealed record RouteLimit(int From, int To, TimeLimit Limit, bool CanStartLater);
+/// <param name="ProcessTime">The time of all programs before the limit. It is not rounded up as at the
+/// stop, so that the part does not wait longer than the planner thinks.</param>
+internal sealed record RouteLimit(
+    int From, int To, TimeLimit Limit, bool CanStartLater, TimeSpan ProcessTime);

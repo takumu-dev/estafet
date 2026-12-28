@@ -39,16 +39,18 @@ internal sealed partial class CpSatOptimizer(
     public Checked<Schedule> Improve(PlanningProblem problem, Schedule start)
     {
         long begin = time.GetTimestamp();
+        bool stoppedByTime = false;
         ScheduleModel model = new(problem, start);
         (CpSolverStatus status, Schedule best) = model.HasAllSequences
-            ? Solve(_proofSettings, limits.ProofWork)
+            ? Solve(model, start, _proofSettings, limits.ProofWork)
             : (CpSolverStatus.Unknown, start);
-        if (status is not CpSolverStatus.Optimal)
+        if (status is CpSolverStatus.Feasible or CpSolverStatus.Unknown)
         {
-            (status, best) = Solve(_improvementSettings, limits.ImprovementWork);
+            (status, best) = Solve(
+                new ScheduleModel(problem, best), best, _improvementSettings, limits.ImprovementWork);
         }
 
-        if (time.GetElapsedTime(begin) >= limits.TimeLimit)
+        if (stoppedByTime)
         {
             LogTimeLimit(limits.TimeLimit.TotalSeconds);
         }
@@ -58,12 +60,14 @@ internal sealed partial class CpSatOptimizer(
             ? new Checked<Schedule>.NotValid($"The solver ended with the result {status}.")
             : new Checked<Schedule>.Valid(best);
 
-        (CpSolverStatus Status, Schedule Schedule) Solve(string settings, double work)
+        (CpSolverStatus Status, Schedule Schedule) Solve(
+            ScheduleModel model, Schedule first, string settings, double work)
         {
             TimeSpan left = limits.TimeLimit - time.GetElapsedTime(begin);
             if (left <= TimeSpan.Zero)
             {
-                return (CpSolverStatus.Unknown, start);
+                stoppedByTime = true;
+                return (CpSolverStatus.Unknown, first);
             }
 
             using CpSolver solver = new()
@@ -82,9 +86,11 @@ internal sealed partial class CpSatOptimizer(
                     """),
             };
             CpSolverStatus result = solver.Solve(model.Model);
+            stoppedByTime |= result is CpSolverStatus.Feasible or CpSolverStatus.Unknown
+                && solver.Response?.DeterministicTime < work;
             return result is CpSolverStatus.Optimal or CpSolverStatus.Feasible
                 ? (result, model.Read(solver))
-                : (result, start);
+                : (result, first);
         }
     }
 

@@ -407,6 +407,18 @@ public sealed class PlannerTests
     }
 
     [Fact]
+    public void Without_a_search_the_run_uses_the_start_plan()
+    {
+        RunFile run = Example.Run();
+
+        PlanningResult.Found plan = Assert.IsType<PlanningResult.Found>(
+            new Planner(new BrokenOptimizer()).MakePlan(run));
+
+        Assert.Equal(Plan(run).Best.Steps, plan.Best.Steps);
+        Assert.Equal("The search is not possible.", plan.Error);
+    }
+
+    [Fact]
     public void A_worse_plan_of_the_optimizer_is_not_used()
     {
         RunFile run = Example.Run();

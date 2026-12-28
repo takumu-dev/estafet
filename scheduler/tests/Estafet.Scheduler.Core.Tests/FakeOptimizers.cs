@@ -17,6 +17,13 @@ internal sealed class WrongOptimizer : IScheduleOptimizer
         FakeSchedules.Change(start, times => new MovementTimes(TimeSpan.Zero, TimeSpan.Zero));
 }
 
+/// <summary>Cannot search.</summary>
+internal sealed class BrokenOptimizer : IScheduleOptimizer
+{
+    public Checked<Schedule> Improve(PlanningProblem problem, Schedule start) =>
+        new Checked<Schedule>.NotValid("The search is not possible.");
+}
+
 /// <summary>Finds a correct plan that starts too late.</summary>
 internal sealed class SlowOptimizer : IScheduleOptimizer
 {

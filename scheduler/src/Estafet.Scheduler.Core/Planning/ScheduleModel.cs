@@ -76,7 +76,7 @@ internal sealed class ScheduleModel
     private static long WaitFor(PartRoute route, ScheduledPart times, RouteLimit limit) =>
         PlanTime.ToUnits(route.ArrivalAt(limit.To, times) - (limit.CanStartLater
             ? times.Movements[limit.From].Leave
-            : route.ArrivalAt(limit.From, times) + route.Stops[limit.From].Duration));
+            : route.ArrivalAt(limit.From, times) + limit.ProcessTime));
 
     private IntVar NewTime(long value) => Known(Model.NewIntVar(0, _horizon, ""), value);
 
@@ -324,7 +324,7 @@ internal sealed class ScheduleModel
         /// later.</summary>
         private Moment ProcessEnd(RouteLimit limit) => limit.CanStartLater
             ? Leave(limit.From)
-            : ArriveEnd(limit.From - 1).After(PlanTime.ToUnits(Route.Stops[limit.From].Duration));
+            : ArriveEnd(limit.From - 1).After(PlanTime.ToUnits(limit.ProcessTime));
 
         private Machine MachineAt(CpSolver solver, ProcessStop process, int stop) =>
             _machines.TryGetValue(stop, out BoolVar[]? choices)
