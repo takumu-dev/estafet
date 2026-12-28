@@ -30,6 +30,33 @@ public sealed class OrderNumbersTests : IDisposable
         }
     }
 
+    /// <summary>Each run has its own scheduler, and they start in the same second.</summary>
+    [Fact]
+    public async Task Runs_at_the_same_time_never_use_the_same_number()
+    {
+        OrderNumbers[] runs =
+            [.. Enumerable.Range(0, 4).Select(_ => Open(new FakeTimeProvider()))];
+
+        int[][] taken = await Task.WhenAll(runs.Select(run => Task.Run(() =>
+            Enumerable.Range(0, 1000).Select(_ => Take(run)).ToArray())));
+
+        Assert.Equal(4000, taken.SelectMany(numbers => numbers).Distinct().Count());
+        Assert.All(taken, numbers => Assert.Equal(numbers.Order(), numbers));
+    }
+
+    [Fact]
+    public void A_file_that_a_different_run_never_releases_gives_the_reason()
+    {
+        using FileStream other = new(
+            FilePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.Contains(
+            "a different run",
+            Assert.IsType<Checked<OrderNumbers>.NotValid>(
+                OrderNumbers.Open(FilePath, new FakeTimeProvider())).Reason,
+            StringComparison.Ordinal);
+    }
+
     /// <summary>A stop can come at each moment, so the file is never behind the numbers.</summary>
     [Fact]
     public void The_file_covers_each_number_before_its_use()
