@@ -228,9 +228,18 @@ def _wash(width: float, depth: float, height: float) -> Shapes:
 
 
 def _wash_lift(height: float) -> Shapes:
-    """Return a long pipe with the motor of the spray arm at its end."""
-    return visual("pipe", cylinder(0.015, 0.62), _STEEL, f"0 0 {height + 1.10:g} 0 0 0") + visual(
-        "motor", cylinder(0.05, 0.07), _MAGENTA, f"0 0 {height + 0.81:g} 0 0 0"
+    """Return a pipe with two guide rods, and the motor of the spray arm at their end.
+
+    They are so long that the beam also holds them when the head is down.
+    """
+    rods = together(
+        visual(f"{side}_rod", cylinder(0.0065, 0.77), _STEEL, f"{x:g} 0 {height + 1.225:g} 0 0 0")
+        for side, x in (("left", -0.036), ("right", 0.036))
+    )
+    return (
+        visual("pipe", cylinder(0.015, 0.87), _STEEL, f"0 0 {height + 1.225:g} 0 0 0")
+        + rods
+        + visual("motor", cylinder(0.05, 0.07), _MAGENTA, f"0 0 {height + 0.81:g} 0 0 0")
     )
 
 
