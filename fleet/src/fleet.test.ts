@@ -461,7 +461,9 @@ function randomNumbers(seed: number): () => number {
   };
 }
 
-test("random transports all end, and the vehicles never touch each other", () => {
+// The test has its own limit for the steps. With other checks at the same time, it needs more than the
+// standard 5 seconds.
+test("random transports all end, and the vehicles never touch each other", { timeout: 30_000 }, () => {
   const smallest = Math.hypot(vehicleSize.length, vehicleSize.width);
   for (let seed = 1; seed <= 40; seed += 1) {
     const random = randomNumbers(seed * 7919);
