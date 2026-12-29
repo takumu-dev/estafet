@@ -128,11 +128,13 @@ public sealed class SchedulerProgramTests : IDisposable
         Assert.Equal(0, await RunToEndAsync(program, TestContext.Current.CancellationToken));
 
         Assert.Equal("done", ReadRun());
+        // The two parts do not wait for each other, so only the order of each part is fixed.
         Assert.Equal(
-            "X1 oven-1 1, Y1 scale-1 1, X1 scale-1 2",
+            "X1 oven-1 1, X1 scale-1 2, Y1 scale-1 1",
             Read(
                 """
-                SELECT group_concat(concat_ws(' ', part, device, program), ', ' ORDER BY started_at)
+                SELECT group_concat(
+                    concat_ws(' ', part, device, program), ', ' ORDER BY part, started_at)
                 FROM process WHERE state = 'done'
                 """));
     }
