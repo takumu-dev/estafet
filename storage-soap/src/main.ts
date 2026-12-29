@@ -1,10 +1,10 @@
 // Starts the program of one storage robot.
 import { writeFileSync } from "node:fs";
-import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { createGrpcTransport } from "@connectrpc/connect-node";
 import { followClock, RunClock } from "@estafet/common/clock";
+import { stopLimits } from "@estafet/common/orders";
 import { loggerOptions, untilStopped } from "@estafet/common/rest";
 import { readSettingsFile } from "@estafet/common/run-file";
 
@@ -14,9 +14,6 @@ import { readSettings } from "./run-file.js";
 import { createServer } from "./server.js";
 import { Storage } from "./storage.js";
 import { WorldAxes, WorldPlaces } from "./world-link.js";
-
-/** How long the active order can continue after the stop, in milliseconds of real time. */
-const orderLimitMs = 30_000;
 
 const { positionals, values: options } = parseArgs({
   allowPositionals: true,
@@ -66,7 +63,7 @@ async function serve(robot: string): Promise<number> {
   server.log.info("The storage robot is ready.");
 
   await stopped;
-  await storage.stop(delay(orderLimitMs, undefined, { ref: false }));
+  await storage.stop(stopLimits);
   await server.close();
   stop.abort();
   await following;

@@ -5,6 +5,7 @@ import {
   type OrderEnd,
   type Refused,
   type StartResult as OrderStartResult,
+  type StopLimits,
   type Work,
 } from "@estafet/common/orders";
 
@@ -107,11 +108,11 @@ export class Storage {
   }
 
   /**
-   * Accepts no more orders, and waits for the active one, so that no order stays open. When `limit`
-   * ends first, the active order is failed.
+   * Accepts no more orders, and waits for the end of the active one and for the question about its last
+   * state.
    */
-  async stop(limit: Promise<unknown>): Promise<void> {
-    await this.#orders.stop(limit);
+  async stop(limits: StopLimits): Promise<void> {
+    await this.#orders.stop(limits);
   }
 
   async #prepare(request: NewStorageOrder): Promise<Work | Refused<Reason>> {
