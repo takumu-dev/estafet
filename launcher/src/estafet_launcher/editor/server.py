@@ -141,6 +141,8 @@ class EditorServer(ThreadingHTTPServer):
     """The web server of the editor."""
 
     daemon_threads = True
+    # A browser opens some connections at the same time. The standard value of 5 can be too small.
+    request_queue_size = 64
 
     def __init__(self, root: Path, page: Path, address: tuple[str, int]) -> None:
         """Use the folder of the repository, the folder of the web page, and an address."""

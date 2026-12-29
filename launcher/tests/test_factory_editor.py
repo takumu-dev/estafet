@@ -69,12 +69,25 @@ class Page:
     def errors(self, factory: object) -> list[tuple[str, list[str]]]:
         return [(error["text"], error["paths"]) for error in self.check(factory)["errors"]]
 
-    def save(self, name: str, factory: object, *, is_new: bool = False) -> tuple[bool, list[str]]:
-        query = """mutation ($name: String!, $factory: FactoryContent!, $isNew: Boolean!) {
-          saveFactory(name: $name, factory: $factory, isNew: $isNew) { isSaved errors { text } }
+    def revision(self, name: str) -> str:
+        query = "query ($name: String!) { factory(name: $name) { revision } }"
+        revision: str = self.ask(query, name=name)["factory"]["revision"]
+        return revision
+
+    def save(
+        self, name: str, factory: object, revision: str | None = None
+    ) -> tuple[bool, list[str]]:
+        """Save a new factory, or a changed one with the revision of its file."""
+        query = """mutation ($name: String!, $factory: FactoryContent!, $revision: String) {
+          saveFactory(name: $name, factory: $factory, revision: $revision) {
+            revision errors { text }
+          }
         }"""
-        result = self.ask(query, name=name, factory=factory, isNew=is_new)["saveFactory"]
-        return result["isSaved"], [error["text"] for error in result["errors"]]
+        result = self.ask(query, name=name, factory=factory, revision=revision)["saveFactory"]
+        errors = [error["text"] for error in result["errors"]]
+        is_saved = result["revision"] is not None
+        assert not is_saved or result["revision"] == self.revision(name)
+        return is_saved, errors
 
 
 @pytest.fixture
@@ -168,6 +181,26 @@ def test_two_devices_with_one_address_are_an_error(page: Page) -> None:
     )
 
 
+def test_two_devices_can_have_one_address_with_different_settings(page: Page) -> None:
+    factory = page.open("standard")
+    second = _device(factory, "machining", "wash-1") | {"name": "wash-2", "settings": {"unit": 2}}
+    _machines(factory).append(second | {"position": [0.7, 6.0]})
+
+    assert not any("address" in text for text, _ in page.errors(factory))
+
+
+def test_a_storage_rack_without_its_planned_time_is_an_error(page: Page) -> None:
+    factory = page.open("standard")
+    del factory["planned_times"]["storage_move"]
+
+    assert page.errors(factory) == [
+        (
+            "The factory has a storage rack, but no planned time for storage_move.",
+            ["$.areas.inspection.storage"],
+        )
+    ]
+
+
 def test_an_error_of_the_fleet_is_at_its_area(page: Page) -> None:
     factory = page.open("standard")
     factory["areas"]["machining"]["docks"].pop()
@@ -214,6 +247,29 @@ def test_a_scenario_that_the_factory_cannot_do_is_no_error(page: Page) -> None:
     assert check["errors"] == []
     assert problems["one-part"] == []
     assert any("does not accept the shape" in problem for problem in problems["full-run"])
+
+
+def test_a_scenario_with_an_error_shows_the_reason(root: Path, page: Page) -> None:
+    path = root / "scenarios/one-part.yaml"
+    problem = "problems:\n  - { part: Z9, step: 1, extra_seconds: 5 }\n"
+    path.write_text(path.read_text(encoding="utf-8") + problem, encoding="utf-8")
+
+    check = page.check(page.open("standard"))
+
+    problems = {scenario["name"]: scenario["problems"] for scenario in check["scenarios"]}
+    assert problems["one-part"] == [
+        "The run has no part Z9, but the scenario has a problem for it."
+    ]
+
+
+def test_the_shape_of_an_object_does_not_depend_on_its_turn(page: Page) -> None:
+    factory = page.open("standard")
+    before = page.check(factory)["objects"]
+    for area in factory["areas"].values():
+        for entry in [*area.get("machines", []), *area["docks"], *area.get("places", [])]:
+            entry["turn"] = 33
+
+    assert page.check(factory)["objects"] == before
 
 
 def test_the_floor_plan_has_the_shape_of_each_object(page: Page) -> None:
@@ -335,7 +391,7 @@ def test_a_saved_factory_has_all_fields_and_starts(root: Path, page: Page) -> No
     _device(factory, "machining", "cnc-1")["settings"] = {"note": "für später: yes", "level": 1.5}
     _device(factory, "machining", "cnc-1")["position"] = [-0.65, 4.0]
 
-    assert page.save("my-factory-2", factory, is_new=True) == (True, [])
+    assert page.save("my-factory-2", factory) == (True, [])
 
     assert page.open("my-factory-2") == factory | {"name": "my-factory-2"}
     assert page.ask("{ factories { name isReadOnly } }")["factories"] == [
@@ -352,7 +408,7 @@ def test_a_factory_with_an_error_is_not_saved(root: Path, page: Page) -> None:
     before = (root / "factories/mine.yaml").read_bytes()
     _machines(factory)[0]["position"] = [0.0, 4.0]
 
-    is_saved, errors = page.save("mine", factory)
+    is_saved, errors = page.save("mine", factory, page.revision("mine"))
 
     assert not is_saved
     assert "The objects arm-1 and cnc-1 touch each other." in errors
@@ -361,18 +417,67 @@ def test_a_factory_with_an_error_is_not_saved(root: Path, page: Page) -> None:
 
 def test_a_new_factory_never_replaces_another_one(root: Path, page: Page) -> None:
     factory = page.open("standard")
-    assert page.save("mine", factory, is_new=True) == (True, [])
+    assert page.save("mine", factory) == (True, [])
     factory["longest_delay"] = 700
 
-    assert page.save("mine", factory, is_new=True) == (
+    assert page.save("mine", factory) == (
         False,
         ["There is already a factory with the name mine."],
     )
     assert page.open("mine")["longest_delay"] == 600
 
-    assert page.save("mine", factory) == (True, [])
+    assert page.save("mine", factory, page.revision("mine")) == (True, [])
     assert page.open("mine")["longest_delay"] == 700
     assert {path.name for path in (root / "factories").iterdir()} == {"mine.yaml", "standard.yaml"}
+
+
+def test_a_save_never_replaces_the_changes_of_a_different_program(root: Path, page: Page) -> None:
+    factory = page.open("standard")
+    assert page.save("mine", factory) == (True, [])
+    old = page.revision("mine")
+    path = root / "factories/mine.yaml"
+    path.write_text(path.read_text().replace("longest_delay: 600", "longest_delay: 900"))
+    changed = (
+        "The file mine.yaml is not the one that you opened, because a different program or page "
+        "changed or removed it. Make a copy to keep your changes."
+    )
+
+    assert page.save("mine", factory, old) == (False, [changed])
+    assert page.open("mine")["longest_delay"] == 900
+
+    path.unlink()
+    assert page.save("mine", factory, old) == (False, [changed])
+    assert not path.exists()
+
+
+def test_a_saved_file_is_easy_to_read(root: Path, page: Page) -> None:
+    assert page.save("mine", page.open("standard")) == (True, [])
+
+    path = root / "factories/mine.yaml"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    # The fields have the sequence of the standard factory, and a position is on one line.
+    assert lines[1:3] == ["version: 1", "name: mine"]
+    assert "position: [0, 4]" in {line.strip() for line in lines}
+    # All programs of a run can read it.
+    assert path.stat().st_mode & 0o777 == 0o644
+
+
+def test_a_number_that_a_browser_would_change_is_a_problem(root: Path, page: Page) -> None:
+    factory = page.open("standard")
+    _device(factory, "machining", "cnc-1")["settings"] = {"serial": [2**53]}
+    text = yaml.safe_dump(factory | {"name": "mine"})
+    (root / "factories/mine.yaml").write_text(text, encoding="utf-8")
+
+    answer = page.ask('{ factory(name: "mine") { content problems } }')["factory"]
+
+    problem = (
+        "mine.yaml has the number 9007199254740992. It is too large for the web page. Use a text "
+        "editor for this file."
+    )
+    assert answer == {
+        "content": None,
+        "problems": [problem],
+    }
 
 
 @pytest.mark.parametrize(
@@ -431,7 +536,7 @@ def test_a_folder_without_write_permission_gives_a_reason(root: Path, page: Page
 
 
 SAVE = json.dumps(
-    {"query": 'mutation { saveFactory(name: "bad", factory: {}) { isSaved } }', "variables": None}
+    {"query": 'mutation { saveFactory(name: "bad", factory: {}) { revision } }', "variables": None}
 )
 
 
@@ -506,3 +611,19 @@ def test_hint_when_a_rejected_part_has_no_place(page: Page) -> None:
         "The factory has no reject place, so a run ends with an error when a part is rejected."
     ]
     assert page.save("no-reject", factory) == (True, [])
+
+
+@pytest.mark.parametrize("plugin", ["nobody", "brontavel"])
+def test_hint_when_the_plugin_of_a_device_is_unknown(root: Path, page: Page, plugin: str) -> None:
+    factory = page.open("standard")
+    _device(factory, "machining", "cnc-1")["plugin"] = plugin
+
+    check = page.check(factory)
+    hint = (
+        f"cnc-1: The editor does not know the plugin {plugin} for a machine. If the scheduler does "
+        "not have it, the run does not start."
+    )
+    assert (check["errors"], check["hints"]) == ([], [hint])
+
+    (root / "plugins" / plugin).mkdir(parents=True)
+    assert page.check(factory)["hints"] == []

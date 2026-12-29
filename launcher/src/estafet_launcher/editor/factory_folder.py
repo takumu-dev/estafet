@@ -1,8 +1,10 @@
 """The folder with the factory files. A name from a web page can never leave it."""
 
+import hashlib
 import os
 import re
 import tempfile
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +25,26 @@ class NotSaved:
     reason: str
 
 
+@dataclass(frozen=True, slots=True)
+class FactoryFile:
+    """What is in a factory file, and which revision of the file it is."""
+
+    revision: str
+    content: dict[str, object] | FileProblems
+
+
+def _revision_of(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def _revision(path: Path) -> str | None:
+    """Return the revision of a file, or None when nobody can read it."""
+    try:
+        return _revision_of(path.read_bytes())
+    except OSError:
+        return None
+
+
 class FactoryFolder:
     """Reads and writes factory files."""
 
@@ -30,17 +52,25 @@ class FactoryFolder:
         """Use a folder that exists."""
         self._folder = folder
         self._api_folder = api_folder
+        # Two pages can save at the same time.
+        self._lock = threading.Lock()
 
     def names(self) -> list[str]:
         """Return the names of all factories."""
         files = (path.stem for path in self._folder.glob("*.yaml") if path.is_file())
         return sorted(name for name in files if _NAME.fullmatch(name))
 
-    def read(self, name: str) -> dict[str, object] | FileProblems | None:
-        """Return the contents of a factory, or None when there is no such factory."""
+    def read(self, name: str) -> FactoryFile | None:
+        """Return a factory, or None when there is no such factory."""
         if name not in self.names():
             return None
-        return read_factory_contents(self._folder / f"{name}.yaml", self._api_folder)
+        path = self._folder / f"{name}.yaml"
+        # When the file changes between the two steps, the revision is the old one, and no page can
+        # save the contents over the new file.
+        revision = _revision(path)
+        if revision is None:
+            return None
+        return FactoryFile(revision, read_factory_contents(path, self._api_folder))
 
     def refusal(self, name: str) -> NotSaved | None:
         """Return why no factory with this name can be saved, or None if it can."""
@@ -53,18 +83,28 @@ class FactoryFolder:
             return NotSaved("Nobody can change the standard factory. Save a copy of it.")
         return None
 
-    def write(self, name: str, text: str, *, is_new: bool) -> NotSaved | None:
-        """Write the text of a factory file. A stop of the program never leaves a half file."""
+    def write(self, name: str, text: str, revision: str | None) -> NotSaved | str:
+        """Write the text of a factory file, and return its new revision.
+
+        Without a revision, the factory is new. In other cases, the file must still have the
+        revision. A stop of the program never leaves a half file.
+        """
         if refusal := self.refusal(name):
             return refusal
         path = self._folder / f"{name}.yaml"
-        try:
-            self._replace(path, text, is_new=is_new)
-        except FileExistsError:
-            return NotSaved(f"There is already a factory with the name {name}.")
-        except OSError as error:
-            return NotSaved(f"The file {path.name} cannot be written: {error.strerror}.")
-        return None
+        with self._lock:
+            if revision is not None and _revision(path) != revision:
+                return NotSaved(
+                    f"The file {path.name} is not the one that you opened, because a different "
+                    "program or page changed or removed it. Make a copy to keep your changes."
+                )
+            try:
+                self._replace(path, text, is_new=revision is None)
+            except FileExistsError:
+                return NotSaved(f"There is already a factory with the name {name}.")
+            except OSError as error:
+                return NotSaved(f"The file {path.name} cannot be written: {error.strerror}.")
+        return _revision_of(text.encode())
 
     def _replace(self, path: Path, text: str, *, is_new: bool) -> None:
         with tempfile.NamedTemporaryFile(

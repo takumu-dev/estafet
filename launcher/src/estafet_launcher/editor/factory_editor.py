@@ -1,7 +1,7 @@
 """What people can do in the visual editor. The checks are those of the start command."""
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import yaml
@@ -27,6 +27,8 @@ from estafet_launcher.problems import FactoryProblem
 _FIRST_LINE = (
     "# The factory editor wrote this file. api/factory-file/factory.schema.json explains it.\n"
 )
+# JavaScript has all whole numbers only up to this one.
+_LARGEST_NUMBER = 2**53 - 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +45,7 @@ class OpenFactory:
 
     name: str
     is_read_only: bool
+    revision: str
     content: dict[str, object] | None
     problems: tuple[str, ...] = ()
 
@@ -75,9 +78,9 @@ class FactoryCheck:
 
 @dataclass(frozen=True, slots=True)
 class SaveResult:
-    """Tells if a factory was saved, and why not."""
+    """The new revision of the file, or why the factory was not saved."""
 
-    is_saved: bool
+    revision: str | None
     errors: tuple[FactoryError, ...] = ()
 
 
@@ -91,6 +94,21 @@ def _text_of(content: object) -> str | None:
     except RecursionError:
         return None
     return _FIRST_LINE + lines
+
+
+def _large_numbers(value: object) -> Iterator[int]:
+    """Find the whole numbers that JavaScript would change."""
+    match value:
+        case dict():
+            for item in value.values():
+                yield from _large_numbers(item)
+        case list():
+            for item in value:
+                yield from _large_numbers(item)
+        case int() if abs(value) > _LARGEST_NUMBER:
+            yield value
+        case _:
+            pass
 
 
 def _error(problem: FactoryProblem, objects: tuple[FloorObject, ...]) -> FactoryError:
@@ -116,13 +134,19 @@ class FactoryEditor:
 
     def open(self, name: str) -> OpenFactory | None:
         """Return one factory, or None when there is no factory with this name."""
-        content = self._factories.read(name)
-        if content is None:
+        file = self._factories.read(name)
+        if file is None:
             return None
-        is_read_only = name == STANDARD_FACTORY
-        if isinstance(content, FileProblems):
-            return OpenFactory(name, is_read_only, None, content.problems)
-        return OpenFactory(name, is_read_only, content)
+        opened = OpenFactory(name, name == STANDARD_FACTORY, file.revision, None)
+        if isinstance(file.content, FileProblems):
+            return replace(opened, problems=file.content.problems)
+        for number in _large_numbers(file.content):
+            problem = (
+                f"{name}.yaml has the number {number}. It is too large for the web page. Use a "
+                "text editor for this file."
+            )
+            return replace(opened, problems=(problem,))
+        return replace(opened, content=file.content)
 
     def products(self) -> tuple[Product, ...]:
         """Return all products that people can put into a factory."""
@@ -133,20 +157,23 @@ class FactoryEditor:
         text = _text_of(content)
         return self._check_text(text)
 
-    def save(self, name: str, content: object, *, is_new: bool) -> SaveResult:
-        """Save a factory under a name, but only without an error."""
+    def save(self, name: str, content: object, revision: str | None) -> SaveResult:
+        """Save a factory under a name, but only without an error.
+
+        The revision is the one of the file that the user changed, or None for a new file.
+        """
         if refusal := self._factories.refusal(name):
-            return SaveResult(is_saved=False, errors=(FactoryError(refusal.reason),))
+            return SaveResult(None, (FactoryError(refusal.reason),))
         # The name in the file is the name of the file.
         named = {**content, "name": name} if isinstance(content, dict) else content
         text = _text_of(named)
         errors = self._check_text(text).errors
         if errors or text is None:
-            return SaveResult(is_saved=False, errors=errors)
-        refused = self._factories.write(name, text, is_new=is_new)
-        if isinstance(refused, NotSaved):
-            return SaveResult(is_saved=False, errors=(FactoryError(refused.reason),))
-        return SaveResult(is_saved=True)
+            return SaveResult(None, errors)
+        saved = self._factories.write(name, text, revision)
+        if isinstance(saved, NotSaved):
+            return SaveResult(None, (FactoryError(saved.reason),))
+        return SaveResult(saved)
 
     def _check_text(self, text: str | None) -> FactoryCheck:
         """Check the text that a save writes, and that the start command then reads."""
@@ -164,14 +191,15 @@ class FactoryEditor:
             wrong_plugins = ()
         equipment = equipment_of(factory, {})
         fleet = fleet_of(factory, equipment)
-        problems = factory_problems(factory, equipment, fleet, DevicePrograms(installed))
+        programs = DevicePrograms(installed)
+        problems = factory_problems(factory, equipment, fleet, programs)
         objects = tuple(floor_objects(factory))
         return FactoryCheck(
             errors=(
                 *(FactoryError(problem) for problem in wrong_plugins),
                 *(_error(problem, objects) for problem in problems),
             ),
-            hints=tuple(factory_hints(equipment)),
+            hints=tuple(factory_hints(factory, equipment, programs)),
             objects=objects,
             scenarios=tuple(self._scenarios(factory, equipment)),
         )

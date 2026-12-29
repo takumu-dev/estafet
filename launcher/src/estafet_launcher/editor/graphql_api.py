@@ -52,9 +52,9 @@ class _Operations:
         *,
         name: str,
         factory: object,
-        isNew: bool,  # noqa: N803 - see the class
+        revision: str | None = None,
     ) -> SaveResult:
-        return self._editor.save(name, factory, is_new=isNew)
+        return self._editor.save(name, factory, revision)
 
 
 def _field(source: object, info: GraphQLResolveInfo[Any], **arguments: object) -> object:

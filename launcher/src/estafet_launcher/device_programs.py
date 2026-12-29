@@ -132,6 +132,11 @@ class DevicePrograms:
         images = self._installed.get(device.plugin, self._standard)
         return images.get((kind, device.vendor, device.model))
 
+    def has_plugin(self, kind: DeviceKind, name: str) -> bool:
+        """Tell if a plugin is in the plugin folder, or in this repository for this kind."""
+        standard = _STANDARD_DEVICES.get(name)
+        return name in self._installed or (standard is not None and standard.kind == kind)
+
     def missing(self, factory: Factory) -> Iterator[FactoryProblem]:
         """Return the devices that the start command cannot simulate."""
         for kind, device in factory.devices:

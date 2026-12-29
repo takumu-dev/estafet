@@ -117,11 +117,21 @@ def factory_problems(
     ]
 
 
-def factory_hints(equipment: Equipment) -> list[str]:
-    """Return what can be a problem in some runs. A run in the factory is possible."""
-    if any(place.type == "reject" for place in equipment.places):
-        return []
-    return ["The factory has no reject place, so a run ends with an error when a part is rejected."]
+def factory_hints(
+    factory: Factory, equipment: Equipment, programs: DevicePrograms
+) -> Iterator[str]:
+    """Find what can be a problem in some runs. The start command does not refuse the factory."""
+    if all(place.type != "reject" for place in equipment.places):
+        yield (
+            "The factory has no reject place, so a run ends with an error when a part is rejected."
+        )
+    for kind, device in factory.devices:
+        # The scheduler can have more plugins than those of the simulated devices.
+        if not programs.has_plugin(kind, device.plugin):
+            yield (
+                f"{device.name}: The editor does not know the plugin {device.plugin} for a {kind}. "
+                "If the scheduler does not have it, the run does not start."
+            )
 
 
 def _programs(scenario: Scenario, parts: Iterable[Part]) -> Iterator[str]:

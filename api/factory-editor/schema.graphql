@@ -24,8 +24,11 @@ type Mutation {
         "Small letters, digits and hyphens. The first character is a letter."
         name: String!
         factory: FactoryContent!
-        "Refuses to replace a factory that exists."
-        isNew: Boolean! = false
+        """
+        The revision of the file that the user changed. The save is refused when the file has a different
+        one now. Without a revision, the factory is new, and the save never replaces a file.
+        """
+        revision: String
     ): SaveResult!
 }
 
@@ -44,6 +47,8 @@ type FactorySummary {
 type Factory {
     name: String!
     isReadOnly: Boolean!
+    "It is different after each change of the file."
+    revision: String!
     "It is null when the editor cannot use the file."
     content: FactoryContent
     "Why the editor cannot use the file, with one sentence for each reason."
@@ -133,7 +138,8 @@ type Product {
 }
 
 type SaveResult {
-    "The factory is saved only when it has no errors."
-    isSaved: Boolean!
+    "The new revision of the file. It is null when the factory is not saved."
+    revision: String
+    "Why the factory is not saved."
     errors: [FactoryError!]!
 }
