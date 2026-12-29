@@ -78,6 +78,10 @@ class World:
         self.real_time = real_time
         self._stub = stub
 
+    async def silent_devices(self) -> list[str]:
+        response = await self._stub.ListSilentDevices(clock_pb2.ListSilentDevicesRequest())
+        return list(response.devices)
+
     async def join(self, name: str) -> Program:
         return await self.send(clock_pb2.FollowRequest(join=clock_pb2.Join(program=name)))
 
@@ -265,3 +269,60 @@ async def test_the_average_step_does_not_include_the_start_of_the_programs(world
 
     assert world.clock.steps == 4
     assert world.clock.average_step == 4
+
+
+async def test_a_device_is_silent_until_it_confirms_the_time(world: World) -> None:
+    arm, machine = await world.join("arm-2"), await world.join("inspection-1")
+    await arm.next()
+    await machine.next()
+    assert await world.silent_devices() == ["arm-2", "inspection-1"]
+
+    await arm.confirm()
+
+    await _until_silent(world, ["inspection-1"])
+
+
+async def test_no_device_is_silent_while_the_scheduler_works(world: World) -> None:
+    arm, machine = await world.join("arm-2"), await world.join("inspection-1")
+    scheduler = await world.join("scheduler")
+    for device in (arm, machine):
+        await device.next()
+        await device.confirm()
+
+    await scheduler.next()
+
+    assert await world.silent_devices() == []
+
+
+async def test_only_a_device_without_a_connection_is_silent_when_the_others_can_wait_for_it(
+    world: World,
+) -> None:
+    arm, machine = await world.join("arm-2"), await world.join("inspection-1")
+    await arm.next()
+    await machine.next()
+    # The arm waits for a message that the machine did not send.
+    await machine.confirm()
+    await _until_silent(world, ["arm-2"])
+
+    machine.call.cancel()
+
+    await _until_silent(world, ["inspection-1"])
+
+
+async def test_a_device_that_connects_again_is_not_the_only_silent_one(world: World) -> None:
+    await world.join("arm-2")
+    machine = await world.join("inspection-1")
+    await machine.next()
+    machine.call.cancel()
+    await _until_silent(world, ["inspection-1"])
+
+    await world.join("inspection-1")
+
+    await _until_silent(world, ["arm-2", "inspection-1"])
+
+
+async def _until_silent(world: World, devices: list[str]) -> None:
+    """Wait until the world knows the new state of its connections."""
+    async with asyncio.timeout(5):
+        while await world.silent_devices() != devices:  # noqa: ASYNC110 - the world has no event
+            await asyncio.sleep(0.01)

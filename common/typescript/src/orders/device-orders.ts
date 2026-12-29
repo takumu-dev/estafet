@@ -1,3 +1,5 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import type { ClockHold, RunClock } from "../clock/run-clock.js";
 
 /** What the scheduler asks for. Each device adds its own data. */
@@ -21,6 +23,26 @@ export interface DeviceNames {
   /** For example "inspection program". */
   readonly program: string;
 }
+
+/**
+ * How long a program that stops can wait. Each function starts one of the times. They are times of
+ * the computer, because the clock of the run can also stop.
+ */
+export interface StopLimits {
+  /** For the end of the active order. */
+  readonly order: () => Promise<unknown>;
+  /** For the question about the last state, from the end of the order. */
+  readonly lastState: () => Promise<unknown>;
+}
+
+/**
+ * The limits of all programs. The scheduler asks one time in each second of the run, and the 3D world
+ * can be slower than real time.
+ */
+export const stopLimits: StopLimits = {
+  order: () => delay(30_000, undefined, { ref: false }),
+  lastState: () => delay(3_000, undefined, { ref: false }),
+};
 
 type State = "accepted" | "running" | "done" | "failed";
 
@@ -64,6 +86,9 @@ export class DeviceOrders<Request extends NewOrder, Result, Reason extends strin
   /** The work of the last order. */
   #work: Promise<void> = Promise.resolve();
   #stops = false;
+  /** The last order that ended, until somebody gets its last state. */
+  #unread: Request["order"] | undefined;
+  #onRead: () => void = () => undefined;
   /** The start before this one. The device looks at one request at a time. */
   #lastStart: Promise<unknown> = Promise.resolve();
 
@@ -94,17 +119,27 @@ export class DeviceOrders<Request extends NewOrder, Result, Reason extends strin
     return start;
   }
 
+  /**
+   * Returns the state of an order for the one who asked for it. After this, `stop` does not wait any
+   * more for somebody who gets the last state, so the program itself must not use this method.
+   */
   get(order: number): Order<Request, Result> | undefined {
-    return this.#orders.get(order);
+    const found = this.#orders.get(order);
+    if (found !== undefined && order === this.#unread) {
+      this.#unread = undefined;
+      this.#onRead();
+    }
+    return found;
   }
 
   /**
-   * Accepts no more orders, and waits for the active one, so that no order stays open. When `limit`
-   * ends first, the active order is failed.
+   * Accepts no more orders, and waits for the active one, so that no order stays open. When its limit
+   * ends first, the active order is failed. Then waits until somebody gets the last state, because
+   * nobody can ask for it after the end of the program.
    */
-  async stop(limit: Promise<unknown>): Promise<void> {
+  async stop(limits: StopLimits): Promise<void> {
     this.#stops = true;
-    await Promise.race([this.#work, limit]);
+    await Promise.race([this.#work, limits.order()]);
     const active = this.#active === undefined ? undefined : this.#orders.get(this.#active);
     if (active !== undefined) {
       this.#end(active, active.acceptedAt, {
@@ -112,13 +147,19 @@ export class DeviceOrders<Request extends NewOrder, Result, Reason extends strin
         failure: `The ${this.#names.program} stopped.`,
       });
     }
+    if (this.#unread !== undefined) {
+      const read = new Promise<void>((resolve) => {
+        this.#onRead = resolve;
+      });
+      await Promise.race([read, limits.lastState()]);
+    }
   }
 
   async #start(
     request: Request,
     prepare: () => Promise<Work<Result> | Refused<Reason | "unavailable">>,
   ): Promise<StartResult<Request, Result, Reason>> {
-    const known = this.#orders.get(request.order);
+    const known = this.get(request.order);
     if (known !== undefined) {
       return { kind: "known", order: known };
     }
@@ -159,6 +200,7 @@ export class DeviceOrders<Request extends NewOrder, Result, Reason extends strin
   #end(request: Request, acceptedAt: number, end: OrderEnd<Result>): void {
     this.#change({ ...request, acceptedAt, ...end, endedAt: this.#clock.now });
     this.#active = undefined;
+    this.#unread = request.order;
   }
 
   #isStopping(): boolean {

@@ -62,6 +62,74 @@ public sealed class ConnectionKeeperTests
     }
 
     [Fact]
+    public async Task An_order_is_failed_when_a_new_connection_has_no_answer_for_30_seconds()
+    {
+        TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<OrderReport> order = FollowOpen(async (number, receive, end) =>
+        {
+            if (number == 1)
+            {
+                receive(_running);
+                return new ConnectionEnd.Lost("away");
+            }
+
+            connected.SetResult();
+            await Task.Delay(Timeout.Infinite, end);
+            return new ConnectionEnd.Ended(_done);
+        });
+        // The second connection starts after a pause.
+        _realTime.Advance(TimeSpan.FromSeconds(1));
+        await connected.Task.WaitAsync(Cancellation);
+        await LetTimePassAsync(order, TimeSpan.FromSeconds(29));
+        Assert.False(order.IsCompleted);
+        _realTime.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(
+            OrderReport.Failed("No answer for 30 seconds after a lost connection: away"), await order);
+        Assert.Equal([_running, await order], _reports);
+    }
+
+    [Fact]
+    public async Task A_device_that_answered_on_the_new_connection_can_work_without_a_limit()
+    {
+        Task<OrderReport> order = FollowOpen(async (number, receive, end) =>
+        {
+            if (number == 2)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(29), _realTime, end);
+            }
+
+            receive(_running);
+            if (number == 1)
+            {
+                return new ConnectionEnd.Lost("away");
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(1000), _realTime, end);
+            return new ConnectionEnd.Ended(_done);
+        });
+        await LetTimePassAsync(order, TimeSpan.FromSeconds(1100));
+
+        Assert.Equal(_done, await order);
+        Assert.Equal(2, _connections);
+    }
+
+    /// <summary>The device does not have the order yet, and the time for this has its own limit.
+    /// </summary>
+    [Fact]
+    public async Task The_first_answer_to_an_order_has_no_limit_here()
+    {
+        Task<OrderReport> order = FollowOpen(async (_, _, end) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(100), _realTime, end);
+            return new ConnectionEnd.Ended(_done);
+        });
+        await LetTimePassAsync(order, TimeSpan.FromSeconds(110));
+
+        Assert.Equal(_done, await order);
+    }
+
+    [Fact]
     public async Task A_device_is_ready_after_its_first_answer()
     {
         int asked = 0;
@@ -99,10 +167,13 @@ public sealed class ConnectionKeeperTests
     }
 
     private Task<OrderReport> Follow(Func<int, Action<OrderReport>, ConnectionEnd> connect) =>
+        FollowOpen((number, receive, _) => Task.FromResult(connect(number, receive)));
+
+    /// <summary>Follows an order over connections that can stay open.</summary>
+    private Task<OrderReport> FollowOpen(
+        Func<int, Action<OrderReport>, CancellationToken, Task<ConnectionEnd>> connect) =>
         new ConnectionKeeper(_realTime).FollowAsync(
-            (receive, _) => Task.FromResult(connect(++_connections, receive)),
-            _reports.Add,
-            Cancellation);
+            (receive, end) => connect(++_connections, receive, end), _reports.Add, Cancellation);
 
     private async Task LetTimePassAsync(Task work, TimeSpan duration)
     {

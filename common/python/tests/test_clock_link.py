@@ -40,6 +40,11 @@ class FakeClock(clock_pb2_grpc.ClockServicer):
                 self.clock_messages.append(await anext(request_iterator))
         self.all_confirmed.set()
 
+    async def ListSilentDevices(
+        self, _request: clock_pb2.ListSilentDevicesRequest, _context: object
+    ) -> clock_pb2.ListSilentDevicesResponse:
+        return clock_pb2.ListSilentDevicesResponse()
+
 
 @pytest.fixture
 def world() -> FakeClock:

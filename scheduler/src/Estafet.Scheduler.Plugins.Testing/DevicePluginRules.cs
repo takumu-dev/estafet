@@ -187,6 +187,26 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
             _realTime.GetUtcNow() - start, _connectionLimit, 2 * _connectionLimit);
     }
 
+    /// <summary>The clock of a fast run stands still until the answer, so only a limit in real time
+    /// can end this wait.</summary>
+    [Fact]
+    public async Task An_order_is_failed_when_the_device_comes_back_without_an_answer()
+    {
+        Task<OrderReport> order = await StartOrderAsync();
+        DateTimeOffset start = _realTime.GetUtcNow();
+        Program.Disconnect();
+        await LetTimePassAsync(order, seconds: 2);
+
+        Program.ReconnectWithoutAnswers();
+
+        await LetTimePassAsync(order, seconds: 500);
+        AssertFailed(await order.WaitAsync(Patience, Cancellation));
+        // A plugin needs some more time to see the problem, and between two tries.
+        Assert.InRange(
+            _realTime.GetUtcNow() - start, _connectionLimit, 2 * _connectionLimit);
+        Assert.Equal(0, _clock.Holds);
+    }
+
     /// <summary>The scheduler does not wait for an order that takes too long.</summary>
     [Fact]
     public async Task An_abort_ends_the_wait_for_an_order()

@@ -2,7 +2,8 @@
 
 import asyncio
 import time
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 # How far the clock moves in one step, in seconds.
@@ -46,6 +47,27 @@ class Follower:
         """Start without a question."""
         self._open: tuple[Question, asyncio.Future[Confirmation]] | None = None
         self._asked = asyncio.Event()
+        # A new connection can start before the end of the lost one is known.
+        self._connections = 0
+
+    @property
+    def is_asked(self) -> bool:
+        """Tell if the clock waits for the program."""
+        return self._open is not None
+
+    @property
+    def is_connected(self) -> bool:
+        """Tell if the program has a connection now."""
+        return self._connections > 0
+
+    @contextmanager
+    def connection(self) -> Iterator[None]:
+        """Know that the program is connected until the end of the block."""
+        self._connections += 1
+        try:
+            yield
+        finally:
+            self._connections -= 1
 
     async def ask(self, question: Question) -> Confirmation:
         """Wait until the program is connected and confirms the time."""
@@ -110,6 +132,17 @@ class SteppedClock:
     def follower(self, program: str) -> Follower | None:
         """Return the program with this name, or None when it is not in the run."""
         return self._scheduler if program == SCHEDULER else self._devices.get(program)
+
+    @property
+    def silent_devices(self) -> tuple[str, ...]:
+        """The devices that stop the clock now.
+
+        A device can wait for a different one that is away, also when the other one confirmed the
+        time. Thus the devices without a connection are the reason, if there are some.
+        """
+        asked = tuple(name for name, device in self._devices.items() if device.is_asked)
+        away = tuple(name for name, device in self._devices.items() if not device.is_connected)
+        return (away or asked) if asked else ()
 
     async def run(self) -> None:
         """Move the clock without an end."""

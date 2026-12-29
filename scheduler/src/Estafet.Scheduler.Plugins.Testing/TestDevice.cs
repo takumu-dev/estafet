@@ -26,6 +26,10 @@ public abstract class TestDevice : IAsyncDisposable
     /// <summary>From now on, the device answers again.</summary>
     public abstract void Reconnect();
 
+    /// <summary>From now on, the device accepts connections again, but it says nothing on them.
+    /// </summary>
+    public abstract void ReconnectWithoutAnswers();
+
     /// <summary>Stops the program of the device.</summary>
     public abstract ValueTask DisposeAsync();
 }

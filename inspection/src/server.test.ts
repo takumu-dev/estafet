@@ -262,19 +262,22 @@ test("unknown orders are not found, and wrong numbers are not valid", async () =
 test("the active order ends before the program stops", async () => {
   await send("POST", "/inspections", order7);
 
-  const stopping = inspections.stop(new Promise(() => undefined));
+  const never = (): Promise<never> => new Promise(() => undefined);
+  const stopping = inspections.stop({ order: never, lastState: never });
   expect((await send("POST", "/inspections", { ...order7, order: 8 })).status).toBe(503);
   await moveClockTo(120);
-  await stopping;
 
+  // The program answers this question before it stops.
   expect((await send("GET", "/inspections/7")).body["state"]).toBe("done");
+  await stopping;
 });
 
 test("an order that does not end is failed when the program stops", async () => {
   await send("POST", "/inspections", order7);
   await moveClockTo(105);
 
-  await inspections.stop(Promise.resolve());
+  const atOnce = (): Promise<void> => Promise.resolve();
+  await inspections.stop({ order: atOnce, lastState: atOnce });
 
   expect((await send("GET", "/inspections/7")).body).toEqual({
     ...order7,

@@ -14,7 +14,8 @@ Usage: ./start.sh [scenario] [options]
   --window          Also opens the 3D window of Gazebo
   --speed NUMBER    The speed of the 3D world, from 1 (real time) to 2. Default: 1
   --fast            Calculates the movements, without 3D. A run of one hour needs less than 2 minutes
-  --stop-at-end     Stops when the run ends. The exit code is 0 only when the run is complete
+  --stop-at-end     Stops when the run ends, or when a device does not answer at the start. The exit
+                    code is 0 only when the run is complete
   --name NAME       The name of the run. Runs with different names can be active at the same time
   --images TAG      Uses the images with this tag, and does not build them
 END
@@ -62,9 +63,6 @@ done
 
 [ -z "$fast" ] || [ -z "$window" ] || fail "A fast run has no 3D window."
 [ -z "$fast" ] || [ -z "$speed" ] || fail "A fast run has no speed. It is always as fast as possible."
-# With --stop-at-end, the run stops with the first program that ends, and people can close the window.
-[ "$stop_at_end" = false ] || [ -z "$window" ] ||
-  fail "The options --stop-at-end and --window are not possible together."
 
 case $name in
   -* | *[!a-z0-9-]*) fail "The name of a run has only small letters, digits and hyphens." ;;
@@ -123,27 +121,39 @@ compose() {
   docker compose --project-name "$project" --file "$folder/compose.yaml" ${window:+--profile window} "$@"
 }
 
+logs=
 stop() {
   trap '' INT TERM
   echo "Stopping. An active order ends first."
   compose down
+  # The programs also write log lines while they stop. After the last one, the log ends by itself.
+  [ -z "$logs" ] || wait "$logs" || true
   echo "The run is in $folder"
+}
+
+fail_start() {
+  compose logs --tail 20 >&2
+  stop
+  exit 1
 }
 trap 'stop; [ "$stop_at_end" = false ] || exit 130; exit 0' INT TERM
 
 if [ "$stop_at_end" = true ]; then
+  # Only the scheduler ends the run. The scheduler notices when another program ends too early, and
+  # people can close the window.
+  compose up --detach 9>&- || fail_start
+  compose logs --follow 9>&- &
+  logs=$!
   result=0
-  # The scheduler is the first program that stops, and its exit code shows the result of the run.
-  compose up --exit-code-from scheduler 9>&- || result=$?
+  # The exit code of the scheduler shows the result of the run. The shell stops the run immediately
+  # after a signal only when the command is in the background.
+  compose wait scheduler >/dev/null 9>&- &
+  wait $! || result=$?
   stop
   exit "$result"
 fi
 
-if ! compose up --detach --wait; then
-  compose logs --tail 20 >&2
-  stop
-  exit 1
-fi
+compose up --detach --wait || fail_start
 echo "The run $run is active. The web page is http://localhost:$port"
 compose logs --follow 9>&- || true
 stop

@@ -14,6 +14,7 @@ public sealed class SimulatedClock : IRunningClock
     private const string _addressSetting = "ClockAddress";
     private const string _standardAddress = "http://world-clock:50052";
     private static readonly TimeSpan _pause = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan _answerLimit = TimeSpan.FromSeconds(5);
     private readonly RunClock _clock;
     private readonly Uri _address;
     private readonly TimeProvider _realTime;
@@ -46,18 +47,20 @@ public sealed class SimulatedClock : IRunningClock
     /// <summary>
     /// Follows the clock of the world, and connects again when the connection stops. Returns the
     /// reason when no time came for too long, also when the connection is open but the world stands
-    /// still. It waits without a limit for the first time, because the 3D world needs time to start.
-    /// The clock of the calculated world goes on only after the scheduler confirms each time.
+    /// still. The first time has a different limit, because the 3D world needs time to start. The clock
+    /// of the calculated world goes on only after the scheduler confirms each time.
     /// </summary>
+    /// <param name="startLimit">How long the first time can need. Without it, there is no limit.</param>
     /// <param name="cancellationToken">Ends the connection.</param>
-    public async Task<string> RunAsync(CancellationToken cancellationToken)
+    public async Task<ClockEnd> RunAsync(TimeSpan? startLimit, CancellationToken cancellationToken)
     {
         using GrpcChannel channel = GrpcConnection.Open(_address);
         Clock.ClockClient client = new(channel);
         long lastTimeAt = _realTime.GetTimestamp();
         // After a lost connection, the world asks for the same time again.
         bool worked = false;
-        while (true)
+        string? lostReason = null;
+        while (lostReason is null)
         {
             string reason = "The clock closed the connection.";
             bool isConfirmed = false;
@@ -99,13 +102,47 @@ public sealed class SimulatedClock : IRunningClock
                 reason = GrpcConnection.ReasonOf(error);
             }
 
-            if (_clock.Now > TimeSpan.Zero
-                && _realTime.GetElapsedTime(lastTimeAt) >= ConnectionKeeper.Limit)
+            TimeSpan? limit = _clock.Now > TimeSpan.Zero ? ConnectionKeeper.Limit : startLimit;
+            if (_realTime.GetElapsedTime(lastTimeAt) >= limit)
             {
-                return $"No connection to the clock of the simulated world: {reason}";
+                lostReason = reason;
             }
+            else
+            {
+                await Task.Delay(_pause, _realTime, cancellationToken);
+            }
+        }
 
-            await Task.Delay(_pause, _realTime, cancellationToken);
+        return await FindSilentDeviceAsync(client, cancellationToken)
+            ?? new ClockEnd($"No connection to the clock of the simulated world: {lostReason}");
+    }
+
+    /// <summary>Asks the world which device stops the clock. The world is possibly the problem, so there
+    /// can be no answer.</summary>
+    private async Task<ClockEnd?> FindSilentDeviceAsync(
+        Clock.ClockClient client, CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource limit = new(_answerLimit, _realTime);
+        using var either =
+            CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellationToken);
+        try
+        {
+            ListSilentDevicesResponse answer = await client.ListSilentDevicesAsync(
+                new ListSilentDevicesRequest(), cancellationToken: either.Token);
+            return answer.Devices switch
+            {
+                [] => null,
+                [string device] => new ClockEnd(
+                    $"The program of {device} does not answer, so the clock stands still.", device),
+                [string device, ..] => new ClockEnd(
+                    "These programs do not answer, so the clock stands still: "
+                    + $"{string.Join(", ", answer.Devices)}.",
+                    device),
+            };
+        }
+        catch (Exception error) when (GrpcConnection.IsProblem(error, cancellationToken))
+        {
+            return null;
         }
     }
 

@@ -150,6 +150,8 @@ internal sealed class TestCnc : TestDevice
 
     public override void Reconnect() => _relay.Repair();
 
+    public override void ReconnectWithoutAnswers() => _relay.RepairWithoutData();
+
     public override async ValueTask DisposeAsync()
     {
         await _relay.DisposeAsync();

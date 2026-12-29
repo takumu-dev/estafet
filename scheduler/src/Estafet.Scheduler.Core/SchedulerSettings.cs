@@ -17,8 +17,8 @@ internal sealed record SchedulerSettings
     /// have more orders than seconds and the devices stay on after the run.</summary>
     public string OrderNumbers { get; init; } = "";
 
-    /// <summary>Stops the program after the run. The exit code then says if all parts are complete.
-    /// </summary>
+    /// <summary>Stops the program after the run. The exit code then says if all parts are complete. The
+    /// run also ends when a device does not answer at the start.</summary>
     public bool StopAtEnd { get; init; }
 
     /// <summary>The Compose file tells Docker to look for this file.</summary>

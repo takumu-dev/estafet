@@ -75,9 +75,22 @@ internal sealed class TestArm
             "move_part", this);
     }
 
+    public override void ReconnectWithoutAnswers()
+    {
+        Answers.Reset();
+        Reconnect();
+    }
+
     public override async ValueTask DisposeAsync()
     {
         Answers.Set();
+        if (_context is not null)
+        {
+            // The library can be in the middle of a goal that waited for the answer, and it needs the
+            // server for this goal. This continues on its thread, so it comes after the goal.
+            await _context.Yield();
+        }
+
         _server?.Dispose();
         _node?.Dispose();
         if (_context is not null)

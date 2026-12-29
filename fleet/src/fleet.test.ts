@@ -298,7 +298,10 @@ test("the transport fails when the program of its vehicle starts again", () => {
 
   vehicles.report("vehicle-1", { order: "", isIdle: true });
 
-  expect(stateOf(7)).toMatchObject({ state: "failed", failure: "The vehicle lost its order." });
+  expect(stateOf(7)).toMatchObject({
+    state: "failed",
+    failure: "The vehicle vehicle-1 lost its order.",
+  });
 });
 
 test("all transports fail when no vehicle can work", () => {
@@ -306,24 +309,26 @@ test("all transports fail when no vehicle can work", () => {
   fleet.start(toMachining);
   fleet.start({ ...toInspection, order: 9 });
 
-  fleet.onLost("vehicle-1", "The vehicle lost its connection.");
-  fleet.onLost("vehicle-2", "The vehicle lost its connection.");
+  fleet.onLost("vehicle-1", "The vehicle vehicle-1 lost its connection.");
+  fleet.onLost("vehicle-2", "The vehicle vehicle-2 lost its connection.");
 
   expect(stateOf(9)).toMatchObject({
     state: "failed",
-    failure: "No vehicle can work. The vehicle lost its connection.",
+    failure:
+      "No vehicle can work. The vehicle vehicle-1 lost its connection. The vehicle vehicle-2 lost its connection.",
   });
 });
 
 test("a transport fails when it starts after all vehicles are lost", () => {
-  fleet.onLost("vehicle-1", "The vehicle lost its connection.");
-  fleet.onLost("vehicle-2", "The vehicle lost its connection.");
+  fleet.onLost("vehicle-1", "The vehicle vehicle-1 lost its connection.");
+  fleet.onLost("vehicle-2", "The vehicle vehicle-2 lost its connection.");
 
   fleet.start(toInspection);
 
   expect(stateOf(7)).toMatchObject({
     state: "failed",
-    failure: "No vehicle can work. The vehicle lost its connection.",
+    failure:
+      "No vehicle can work. The vehicle vehicle-1 lost its connection. The vehicle vehicle-2 lost its connection.",
   });
 });
 
@@ -545,12 +550,12 @@ test("no vehicle moves when one of them never sent its state", () => {
   vehicles.report("vehicle-2");
   fleet.start(toInspection);
 
-  fleet.onLost("vehicle-1", "The vehicle is not connected.");
+  fleet.onLost("vehicle-1", "The vehicle vehicle-1 is not connected.");
 
   // Nobody knows where the vehicle is, so another one could hit it.
   expect(stateOf(7)).toMatchObject({
     state: "failed",
-    failure: "No vehicle can work. The vehicle is not connected.",
+    failure: "No vehicle can work. The vehicle vehicle-1 is not connected.",
   });
   expect(vehicles.orders).toEqual([]);
 });
@@ -561,7 +566,7 @@ test("a failed transport has an expected arrival only when its vehicle is on the
   const { expectedArrival } = { expectedArrival: undefined, ...stateOf(9) };
   expect(expectedArrival).toBeGreaterThan(10);
 
-  fleet.onLost("vehicle-2", "The vehicle lost its connection.");
+  fleet.onLost("vehicle-2", "The vehicle vehicle-2 lost its connection.");
   // This vehicle is in its dock, but it has a part on its tray, which must be empty.
   vehicles.vehicle("vehicle-1").load = "X1";
   advanceUntil(7, "failed");

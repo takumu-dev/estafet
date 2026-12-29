@@ -77,7 +77,7 @@ export class MqttVehicleLink implements VehicleLink {
     });
     client.on("close", this.#onClosed);
     for (const peer of this.#peers.values()) {
-      this.#expectAnswer(peer, "The vehicle is not connected.");
+      this.#expectAnswer(peer, `The vehicle ${peer.name} is not connected.`);
       await client.subscribeAsync(`${peer.topic}/connection`, { qos: 1 });
       await client.subscribeAsync(`${peer.topic}/state`, { qos: 0 });
     }
@@ -148,7 +148,7 @@ export class MqttVehicleLink implements VehicleLink {
     peer.stopRepeat?.();
     peer.isReceived = isReceived;
     peer.stopRepeat = this.#timer.every(REPEAT_MS, publish);
-    this.#expectAnswer(peer, "The vehicle does not answer.");
+    this.#expectAnswer(peer, `The vehicle ${peer.name} does not answer.`);
     publish();
   }
 
@@ -182,7 +182,7 @@ export class MqttVehicleLink implements VehicleLink {
         this.#onConnected(peer);
       } else {
         warn(`The vehicle ${peer.name} has no connection.`);
-        this.#expectAnswer(peer, "The vehicle lost its connection.");
+        this.#expectAnswer(peer, `The vehicle ${peer.name} lost its connection.`);
       }
     }
     hold.release();
@@ -194,7 +194,7 @@ export class MqttVehicleLink implements VehicleLink {
       this.#send(peer, "instantActions", stateRequestMessage, () => true);
     } else {
       // The link sends an other message again and again, and the answer is also a state.
-      this.#expectAnswer(peer, "The vehicle does not answer.");
+      this.#expectAnswer(peer, `The vehicle ${peer.name} does not answer.`);
     }
   }
 

@@ -26,8 +26,10 @@ public interface IRunningClock : IRunClock
     void CountReport(int order);
 
     /// <summary>Keeps the clock going.</summary>
+    /// <param name="startLimit">How long the first time can need, on the clock of the computer. Without
+    /// it, the clock waits without a limit.</param>
     /// <param name="cancellationToken">Ends the work with an
     /// <see cref="OperationCanceledException"/>.</param>
-    /// <returns>Why the clock can show no more times. The run then ends with this error.</returns>
-    Task<string> RunAsync(CancellationToken cancellationToken);
+    /// <returns>Why the clock can show no more times.</returns>
+    Task<ClockEnd> RunAsync(TimeSpan? startLimit, CancellationToken cancellationToken);
 }

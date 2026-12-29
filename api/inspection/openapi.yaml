@@ -5,6 +5,11 @@ info:
     The API of a machine that inspects one part at a time. An arm puts the part into the machine
     before the start, and takes it out after the end. All times are in seconds on the clock of the
     run.
+
+
+    When its program stops, the machine ends the active order first. It then answers for a maximum of
+    3 more seconds, so that a client can read the last state. A client that asks at least each 2
+    seconds does not miss it.
   version: "1"
 paths:
   /inspections:

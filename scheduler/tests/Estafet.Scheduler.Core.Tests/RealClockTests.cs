@@ -76,7 +76,7 @@ public sealed class RealClockTests
     public async Task The_clock_goes_on_until_the_scheduler_stops_it()
     {
         using CancellationTokenSource stop = new();
-        Task<string> running = _clock.RunAsync(stop.Token);
+        Task<ClockEnd> running = _clock.RunAsync(TimeSpan.FromMinutes(1), stop.Token);
 
         _realTime.Advance(TimeSpan.FromDays(40));
         await Task.Delay(20, Cancellation);

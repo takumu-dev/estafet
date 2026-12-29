@@ -35,8 +35,9 @@ public sealed class RealClock(TimeProvider realTime) : IRunningClock
     }
 
     /// <summary>The computer keeps this clock going, so this work only waits for its end.</summary>
+    /// <param name="startLimit">Has no effect, because this clock shows a time immediately.</param>
     /// <param name="cancellationToken">Ends the wait.</param>
-    public async Task<string> RunAsync(CancellationToken cancellationToken)
+    public async Task<ClockEnd> RunAsync(TimeSpan? startLimit, CancellationToken cancellationToken)
     {
         await Task.Delay(Timeout.InfiniteTimeSpan, realTime, cancellationToken);
         throw new UnreachableException("A wait without a limit ended.");

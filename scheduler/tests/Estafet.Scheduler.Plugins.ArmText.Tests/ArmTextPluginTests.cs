@@ -83,6 +83,8 @@ public sealed class ArmTextPluginTests : ArmPluginRules<ArmTextPlugin>
 
         public override void Reconnect() => _server.Reconnect();
 
+        public override void ReconnectWithoutAnswers() => _server.ReconnectWithoutAnswers();
+
         public override ValueTask DisposeAsync() => _server.DisposeAsync();
 
         private string Answer(string request) => request switch

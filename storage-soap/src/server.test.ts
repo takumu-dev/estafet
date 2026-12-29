@@ -337,6 +337,24 @@ test("a mistake in the program gives a fault without its details", async () => {
   expect(answer.body).not.toContain("A mistake.");
 });
 
+test("the active move ends, and the scheduler gets its last state, before the program stops", async () => {
+  await send("Store", example("store"));
+
+  const never = (): Promise<never> => new Promise(() => undefined);
+  const stopping = storage.stop({ order: never, lastState: never });
+  expect(await refusal("Store", example("store").replace("<order>", "<order>1"))).toEqual([
+    "unavailable",
+    "The program of the storage robot stops.",
+  ]);
+  clock.advanceTo(25);
+
+  // The program answers this question before it stops.
+  expect(meaning((await send("GetOrder", example("get-order"))).body)).toBe(
+    meaning(example("done")),
+  );
+  await stopping;
+});
+
 test("a different address does not exist", async () => {
   expect((await fetch(address.replace("/storage", "/other"))).status).toBe(404);
   // Without the question ?wsdl, there is nothing to read.

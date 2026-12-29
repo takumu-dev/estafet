@@ -31,7 +31,8 @@ pull request.
 
 `scripts/check-runs.sh` does each scenario with all programs as a
 [fast run](README.md#fast-runs). It fails if a run has a wrong end, or if a clock
-step needs more than 15 ms on average.
+step needs more than 15 ms on average. It also does two runs with a missing or stopped
+device, which must end with an error that names the device.
 
 The tests of the ROS 2 plugin need the libraries of ROS 2. `scripts/check-csharp.sh`
 runs them in the image of the scheduler, and `dotnet test` skips them on a computer
@@ -46,6 +47,8 @@ one with 12 parts. A change of a program or of the factory also needs runs in 3D
 | ------------------------ | ------------------------------------------------------------------------------- |
 | A program or the factory | The short scenarios that use the change, for example `./start.sh bay --speed 2` |
 | The grip of an arm       | The test with 20 picks, see [below](#work-on-one-program)                       |
+| `start.sh`               | `./start.sh --window --stop-at-end`, and close the window during the run        |
+| The stop of a program    | `scripts/check-failed-device.sh last-move local`, after a `./start.sh`          |
 | The locks of the parts   | The test with 20 picks, and `storage`, `washing` and `two-areas` in 3D          |
 | A release                | `./start.sh full-run` in 3D, at the speed of the real factory                   |
 

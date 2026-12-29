@@ -21,13 +21,13 @@ public sealed class SimulatedClockTests : IAsyncDisposable
     private readonly FakeClock _fake = new();
     private readonly SimulatedClock _clock;
     private readonly int _port = FindFreePort();
-    private readonly Task<string> _running;
+    private readonly Task<ClockEnd> _running;
     private WebApplication? _server;
 
     public SimulatedClockTests()
     {
         _clock = new SimulatedClock(new Uri($"http://127.0.0.1:{_port}"), _realTime);
-        _running = _clock.RunAsync(_stop.Token);
+        _running = _clock.RunAsync(startLimit: null, _stop.Token);
     }
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -82,6 +82,48 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         await WaitForTimeAsync(1);
 
         await AssertClockEndsAsync();
+    }
+
+    /// <summary>People must see which device has a problem.</summary>
+    [Theory]
+    [InlineData("The program of arm-2 does not answer, so the clock stands still.", "arm-2")]
+    [InlineData(
+        "These programs do not answer, so the clock stands still: arm-2, wash-1.", "arm-2", "wash-1")]
+    public async Task The_clock_ends_with_the_name_of_the_device_that_the_world_waits_for(
+        string reason, params string[] devices)
+    {
+        _fake.SilentDevices = devices;
+        await StartServerAsync();
+        await WaitForTimeAsync(1);
+
+        await LetTimePassAsync(seconds: 500);
+
+        Assert.Equal(
+            new ClockEnd(reason, "arm-2"),
+            await _running.WaitAsync(TimeSpan.FromSeconds(10), Cancellation));
+    }
+
+    [Fact]
+    public async Task The_clock_also_ends_when_the_world_does_not_say_what_it_waits_for()
+    {
+        _fake.IsSilent = true;
+        await StartServerAsync();
+        await WaitForTimeAsync(1);
+
+        await AssertClockEndsAsync();
+    }
+
+    [Fact]
+    public async Task The_clock_ends_when_the_first_time_does_not_come_before_the_limit()
+    {
+        SimulatedClock clock = new(new Uri($"http://127.0.0.1:{_port}"), _realTime);
+        Task<ClockEnd> running = clock.RunAsync(TimeSpan.FromSeconds(120), _stop.Token);
+
+        await LetTimePassAsync(seconds: 119);
+        Assert.False(running.IsCompleted, "The clock ended too early.");
+        await LetTimePassAsync(seconds: 5);
+
+        Assert.Null((await running.WaitAsync(TimeSpan.FromSeconds(10), Cancellation)).Device);
     }
 
     [Fact]
@@ -204,10 +246,10 @@ public sealed class SimulatedClockTests : IAsyncDisposable
     {
         await LetTimePassAsync(seconds: 500);
 
+        ClockEnd end = await _running.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
         Assert.StartsWith(
-            "No connection to the clock of the simulated world: ",
-            await _running.WaitAsync(TimeSpan.FromSeconds(10), Cancellation),
-            StringComparison.Ordinal);
+            "No connection to the clock of the simulated world: ", end.Reason, StringComparison.Ordinal);
+        Assert.Null(end.Device);
     }
 
     private static int FindFreePort()
@@ -303,6 +345,13 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         /// <summary>Cuts the connection, as a program that stops suddenly does.</summary>
         public Action Abort { get; private set; } = () => { };
 
+        /// <summary>The devices that did not confirm the time.</summary>
+        public IReadOnlyList<string> SilentDevices { get; set; } = [];
+
+        /// <summary>The program stands still, so it does not answer the question about the devices.
+        /// </summary>
+        public bool IsSilent { get; set; }
+
         public Channel<FollowRequest> Requests { get; } =
             Channel.CreateUnbounded<FollowRequest>();
 
@@ -336,6 +385,17 @@ public sealed class SimulatedClockTests : IAsyncDisposable
             }
 
             await end;
+        }
+
+        public override async Task<ListSilentDevicesResponse> ListSilentDevices(
+            ListSilentDevicesRequest request, ServerCallContext context)
+        {
+            if (IsSilent)
+            {
+                await Task.Delay(Timeout.Infinite, context.CancellationToken);
+            }
+
+            return new ListSilentDevicesResponse { Devices = { SilentDevices } };
         }
 
         private async Task<bool> ReadAnswerAsync(

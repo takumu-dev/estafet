@@ -1,10 +1,10 @@
 // Starts the program of one inspection machine.
 import { writeFileSync } from "node:fs";
-import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { createGrpcTransport } from "@connectrpc/connect-node";
 import { followClock, RunClock } from "@estafet/common/clock";
+import { stopLimits } from "@estafet/common/orders";
 import { loggerOptions, untilStopped } from "@estafet/common/rest";
 import { readSettingsFile } from "@estafet/common/run-file";
 
@@ -12,9 +12,6 @@ import { Inspections } from "./inspections.js";
 import { readSettings } from "./run-file.js";
 import { createServer } from "./server.js";
 import { WorldPartPlace, WorldStateDisplay } from "./world-link.js";
-
-/** How long the active order can continue after the stop, in milliseconds of real time. */
-const orderLimitMs = 30_000;
 
 const { positionals, values: options } = parseArgs({
   allowPositionals: true,
@@ -64,7 +61,7 @@ async function serve(machine: string): Promise<number> {
   server.log.info("The inspection machine is ready.");
 
   await stopped;
-  await inspections.stop(delay(orderLimitMs, undefined, { ref: false }));
+  await inspections.stop(stopLimits);
   await server.close();
   stop.abort();
   await Promise.all([following, displaying]);

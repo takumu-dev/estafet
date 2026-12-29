@@ -258,7 +258,7 @@ test("a failed transport has the expected arrival of a vehicle that stopped on i
   await send("POST", "/transports", order7);
   await send("POST", "/transports", { ...order7, order: 8 });
 
-  fleet.onLost("vehicle-2", "The vehicle lost its connection.");
+  fleet.onLost("vehicle-2", "The vehicle vehicle-2 lost its connection.");
 
   const { body } = await send("GET", "/transports/8");
   expect(body).toMatchObject({ state: "failed", vehicle: "vehicle-2" });
