@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Simulated devices of a plugin",
+  "description": "The file simulated-devices.yaml in the folder of a plugin, for example plugins/acme/. It says which Docker image simulates each product. The start command starts these images. It never downloads one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["devices"],
+  "properties": {
+    "devices": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "vendor", "model", "image"],
+        "properties": {
+          "kind": {
+            "description": "The kind of device. One product can have only one kind.",
+            "enum": ["arm", "machine", "storage robot", "fleet manager"]
+          },
+          "vendor": { "$ref": "#/$defs/product_name" },
+          "model": { "$ref": "#/$defs/product_name" },
+          "image": {
+            "description": "The name of a Docker image on this computer, for example acme-eye:1.0.",
+            "type": "string",
+            "pattern": "^[a-z0-9][a-zA-Z0-9._/:@-]*$"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "product_name": { "type": "string", "pattern": "^\\S(.*\\S)?$", "maxLength": 40 }
+  }
+}

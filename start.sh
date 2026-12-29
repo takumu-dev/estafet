@@ -99,15 +99,16 @@ fi
 run=$(date +%Y%m%d-%H%M%S)-${name:-$scenario}
 folder=$PWD/runs/$run
 # All runs share the order numbers, because a device can remember the orders of an earlier run.
-mkdir -p "$folder" runs/.order-numbers
+mkdir -p "$folder" runs/.order-numbers plugins
 
 ESTAFET_TAG=$images
 ESTAFET_USER=$(id -u):$(id -g)
 ESTAFET_HISTORY=$folder
 ESTAFET_NUMBERS=$PWD/runs/.order-numbers
+ESTAFET_PLUGINS=$PWD/plugins
 ESTAFET_STOP_AT_END=$stop_at_end
 ESTAFET_PORT=$port
-export ESTAFET_TAG ESTAFET_USER ESTAFET_HISTORY ESTAFET_NUMBERS ESTAFET_STOP_AT_END ESTAFET_PORT
+export ESTAFET_TAG ESTAFET_USER ESTAFET_HISTORY ESTAFET_NUMBERS ESTAFET_PLUGINS ESTAFET_STOP_AT_END ESTAFET_PORT
 
 docker run --rm --user "$ESTAFET_USER" --network none \
   --volume "$PWD:/estafet:ro" --volume "$folder:/output" "estafet-launcher:$ESTAFET_TAG" \
@@ -120,6 +121,13 @@ docker run --rm --user "$ESTAFET_USER" --network none \
 compose() {
   docker compose --project-name "$project" --file "$folder/compose.yaml" ${window:+--profile window} "$@"
 }
+
+# The run saves the ID of each image, because a name can get a new image later.
+compose config --images | sort -u | while read -r image; do
+  docker image inspect --format "{{.Id}}  $image" "$image" 2>/dev/null >>"$folder/images.txt" ||
+    fail "The Docker image $image is not on this computer. Build it, or get it from the people who \
+made the plugin. The start command downloads nothing."
+done || exit 1
 
 logs=
 stop() {

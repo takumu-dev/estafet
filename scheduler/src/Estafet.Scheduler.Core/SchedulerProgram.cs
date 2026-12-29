@@ -1,5 +1,6 @@
 using Estafet.Scheduler.Clocks;
 using Estafet.Scheduler.Devices;
+using Estafet.Scheduler.Devices.Installed;
 using Estafet.Scheduler.Execution;
 using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Runs;
@@ -12,7 +13,8 @@ public static class SchedulerProgram
 {
     /// <summary>Does one run, and stops after a signal of the user.</summary>
     /// <param name="args">The settings, for example <c>--RunFile=run.json</c>.</param>
-    /// <param name="plugins">The plugins that a factory can use.</param>
+    /// <param name="plugins">The plugins that are built together with the scheduler. A factory can
+    /// also use those in the folder of the setting <c>Plugins</c>.</param>
     /// <param name="clocks">The clocks that the setting <c>Clock</c> can select.</param>
     /// <param name="cancellationToken">Stops the scheduler, as a signal of the user does.</param>
     /// <returns>The exit code. It is not 0 when the run file or a setting is not correct, or when a run
@@ -43,15 +45,21 @@ public static class SchedulerProgram
                 return await FailAsync($"The run file is not valid: {reason}");
             case Checked<RunFile>.Valid(RunFile run):
                 return (
+                    new PluginFolder(settings.Plugins).Load(
+                        run.Devices.Select(device => device.Plugin), plugins),
                     SelectClock(settings.Clock, clocks, builder.Configuration, realTime),
                     OrderNumbers.Open(settings.OrderNumbers, realTime)) switch
                 {
-                    (Checked<IRunningClock>.Valid(IRunningClock clock),
+                    (Checked<IReadOnlyList<IDevicePlugin>>.Valid(var installed),
+                        Checked<IRunningClock>.Valid(IRunningClock clock),
                         Checked<OrderNumbers>.Valid(OrderNumbers numbers)) => await RunAsync(
-                            builder, run, plugins, clock, numbers, realTime, cancellationToken),
-                    (Checked<IRunningClock>.NotValid(string reason), _) =>
+                            builder, run, [.. plugins, .. installed], clock, numbers, realTime,
+                            cancellationToken),
+                    (Checked<IReadOnlyList<IDevicePlugin>>.NotValid(string reason), _, _) =>
+                        await FailAsync(reason),
+                    (_, Checked<IRunningClock>.NotValid(string reason), _) =>
                         await FailAsync($"The settings are not valid: {reason}"),
-                    (_, Checked<OrderNumbers>.NotValid(string reason)) =>
+                    (_, _, Checked<OrderNumbers>.NotValid(string reason)) =>
                         await FailAsync($"The settings are not valid: OrderNumbers: {reason}"),
                     _ => throw new InvalidOperationException("The result of the settings is unknown."),
                 };

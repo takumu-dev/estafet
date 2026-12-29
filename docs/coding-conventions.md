@@ -69,7 +69,9 @@ of a test counts.
   exception is a plugin for a full standard that many vendors obey. The kinds of
   devices have separate lists of products, so the scheduler refuses an arm in the
   place of a machine. If two products have different APIs, the plugin has one
-  adapter for each API, and the product selects it. A plugin uses only the interface project
+  adapter for each API, and the product selects it. The plugins of this repository are
+  built together with the scheduler. All others come from the folder `plugins/`, each one
+  with its own copies of its libraries. A plugin uses only the interface project
   `Estafet.Scheduler.Plugins`, and for gRPC, REST or plain TCP also the common
   rules for connections in `Estafet.Scheduler.GrpcConnections`,
   `Estafet.Scheduler.RestConnections` or `Estafet.Scheduler.TcpConnections`. The

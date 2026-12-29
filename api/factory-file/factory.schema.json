@@ -92,7 +92,7 @@
     },
     "product_name": { "type": "string", "pattern": "^\\S(.*\\S)?$", "maxLength": 40 },
     "plugin": {
-      "description": "The part of the scheduler that knows the devices of this vendor, for example ostrimek. Most plugins have the name of the vendor in small letters. The scheduler shows the names of its plugins when this name is unknown.",
+      "description": "The part of the scheduler that knows the devices of this vendor, for example ostrimek. Most plugins have the name of the vendor in small letters. A plugin that is not a part of Estafet has a folder with this name in plugins/. The scheduler shows the names of its plugins when this name is unknown.",
       "$ref": "#/$defs/name"
     },
     "vendor": {

@@ -31,8 +31,8 @@ pull request.
 
 `scripts/check-runs.sh` does each scenario with all programs as a
 [fast run](README.md#fast-runs). It fails if a run has a wrong end, or if a clock
-step needs more than 15 ms on average. It also does two runs with a missing or stopped
-device, which must end with an error that names the device.
+step needs more than 15 ms on average. It also does runs with a missing or stopped
+device, or without the Docker image of a device, which must end with an error that names it.
 
 The tests of the ROS 2 plugin need the libraries of ROS 2. `scripts/check-csharp.sh`
 runs them in the image of the scheduler, and `dotnet test` skips them on a computer
@@ -109,6 +109,53 @@ Good examples are the plugins with [gRPC](scheduler/src/Estafet.Scheduler.Plugin
    select the program. The program follows the clock with `Follow` in
    [`api/clock/clock.proto`](api/clock/clock.proto), and confirms each time when
    its work for this time is complete.
+
+### Use a plugin without a new build of the scheduler
+
+A plugin can also stay outside this repository. Do only steps 1 and 2 above. Then:
+
+1. Publish the plugin into the plugin folder. The folder must have the name of the plugin:
+
+   ```sh
+   dotnet publish <project of the plugin> --output plugins/acme
+   ```
+
+   The scheduler needs all these files, also the one with the end `.deps.json`. The project must
+   have only one public class that implements a plugin interface, with a constructor without
+   parameters. The plugin uses its own copies of its libraries, so it can have a different version
+   of a library than the scheduler or another plugin. Only `Estafet.Scheduler.Plugins`
+   always comes from the scheduler. A copy in the folder has no effect.
+
+2. Write the Docker images that simulate the devices into
+   `plugins/acme/simulated-devices.yaml`. The
+   [schema](api/plugin-folder/simulated-devices.schema.json) explains each field:
+
+   ```yaml
+   devices:
+     - { kind: machine, vendor: Acme, model: Eye 1, image: "acme-eye:1.0" }
+   ```
+
+   Without this file, the plugin can only use the simulated devices of this repository.
+
+The plugin and its libraries must be built for the version of the plugin interface that the scheduler
+has, see [versions](docs/versioning.md). If not, the scheduler stops at the start and names the file.
+
+A plugin can also have libraries in machine code. They can be in its folder, for example those of a
+NuGet package, or in the image of the scheduler, as those of ROS 2. Such a library must be for the
+Linux of this image, Ubuntu.
+
+The image of a simulated device starts in the same way as the programs of this repository:
+
+- The first argument is the name of the device from the factory file. In a fast run, an arm and a
+  storage robot also get `--planned-moves`.
+- It finds the run file at `/run/estafet/run.json`, the clock at `world-clock:50052` and the
+  hardware of the device at `world-link:50051`.
+- When it is ready, it makes the file `/tmp/ready`. Docker looks for it with the command `test`, so
+  the image must have this command.
+- It must follow the clock with `Follow` in [`api/clock/clock.proto`](api/clock/clock.proto), and
+  use its name from the factory file. It confirms each time when its work for this time is
+  complete. A fast run waits until each device follows the clock.
+- It has the user number of the person who starts the run, and it can write only in `/tmp`.
 
 A report can have the times that the device gives. The scheduler uses them only with
 the simulated clock, because all simulated devices use the same clock. A real device
@@ -204,11 +251,12 @@ scheduler can also use the clock of the computer, and then it needs only the
 devices in the run file:
 
 ```sh
-mkdir -p history
+mkdir -p history plugins
 docker run --rm --init --stop-timeout 40 --user "$(id -u):$(id -g)" \
   --publish 127.0.0.1:8080:8080 \
   --volume "$PWD/run.json:/run/estafet/run.json:ro" \
   --volume "$PWD/history:/var/lib/estafet" \
+  --volume "$PWD/plugins:/opt/estafet-plugins:ro" \
   estafet-scheduler:local --Clock=real
 ```
 

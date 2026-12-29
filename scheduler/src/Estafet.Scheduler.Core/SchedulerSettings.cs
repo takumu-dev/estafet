@@ -6,6 +6,10 @@ internal sealed record SchedulerSettings
 {
     public string RunFile { get; init; } = "/run/estafet/run.json";
 
+    /// <summary>The folder with the plugins that are not built together with the scheduler. Each
+    /// one has its own folder there.</summary>
+    public string Plugins { get; init; } = "/opt/estafet-plugins";
+
     /// <summary>The folder for the saved runs.</summary>
     public string History { get; init; } = "/var/lib/estafet";
 

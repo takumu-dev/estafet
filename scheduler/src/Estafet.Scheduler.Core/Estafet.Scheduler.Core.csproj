@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Estafet.Scheduler.Core.Tests" />
+    <InternalsVisibleTo Include="Estafet.Scheduler.Plugins.Brontavel.Tests" />
     <InternalsVisibleTo Include="Estafet.Scheduler.Tests" />
   </ItemGroup>
 </Project>

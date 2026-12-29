@@ -44,3 +44,6 @@ node_modules/
 
 # The saved runs
 runs/
+
+# The plugins that a user copied here
+/plugins/

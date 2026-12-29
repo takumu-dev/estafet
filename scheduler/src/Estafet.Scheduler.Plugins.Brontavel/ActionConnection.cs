@@ -90,9 +90,15 @@ internal sealed class ActionConnection<TAction, TGoal, TResult, TFeedback> : IAs
                 await _client.SendGoalAsync(goal, noAnswer.Token);
             onAccepted();
             ActionResult<TResult> end = await sent.GetResultWithStatusAsync(away.Token);
-            return end is { Status: ActionGoalStatus.Succeeded, Result: TResult result }
-                ? new GoalEnd<TResult>.Succeeded(result)
-                : new GoalEnd<TResult>.Aborted();
+            return end switch
+            {
+                { Status: ActionGoalStatus.Succeeded, Result: TResult result } =>
+                    new GoalEnd<TResult>.Succeeded(result),
+                // The server that accepted the goal stopped, or a new one is in its place.
+                { Status: ActionGoalStatus.Unknown } =>
+                    new GoalEnd<TResult>.Lost($"The server of the action {_name} forgot the goal."),
+                _ => new GoalEnd<TResult>.Aborted(),
+            };
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

@@ -20,7 +20,7 @@ trap 'exit 130' INT TERM
 scripts/build-images.sh "$images" world-fast
 
 # These runs wait most of their time, so they start first and use little of the processors.
-for case in missing stopped; do
+for case in missing no-image stopped; do
   set -- "$@" "scripts/check-failed-device.sh $case $images"
 done
 for file in scenarios/*.yaml; do

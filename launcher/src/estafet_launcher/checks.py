@@ -7,7 +7,7 @@ from itertools import combinations
 from estafet_common.arm_kinematics import reaches
 from estafet_common.run_file import PlaceType, RunFile
 
-from estafet_launcher.device_programs import devices_without_program
+from estafet_launcher.device_programs import DevicePrograms
 from estafet_launcher.footprints import footprints, rows
 from estafet_launcher.input_files import Factory, Scenario
 from estafet_launcher.machine_models import MACHINE_MODELS
@@ -115,11 +115,13 @@ def _ways(factory: Factory, scenario: Scenario, run: RunFile) -> Iterator[str]:
             )
 
 
-def find_problems(factory: Factory, scenario: Scenario, run: RunFile) -> list[str]:
+def find_problems(
+    factory: Factory, scenario: Scenario, run: RunFile, programs: DevicePrograms
+) -> list[str]:
     """Return why a run is not possible. The list is empty when the run can start."""
     return [
         *_names(run),
-        *devices_without_program(run),
+        *programs.missing(run),
         *_models(run),
         *_layout(run),
         *_programs(scenario, run),

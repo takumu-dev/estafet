@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Estafet.Scheduler.Clocks;
 using Estafet.Scheduler.Plugins;
 using Microsoft.Data.Sqlite;
@@ -140,17 +141,9 @@ public sealed class SchedulerProgramTests : IDisposable
     public async Task One_plugin_for_an_arm_and_a_machine_of_the_same_vendor_completes_a_run()
     {
         FakeVendorPlugin acme = new();
-        string file = Path.Combine(_folder, "run.json");
-        string text = await File.ReadAllTextAsync(Example.RunFilePath, Cancellation);
-        await File.WriteAllTextAsync(
-            file,
-            text.Replace("\"ostrimek\"", "\"acme\"", StringComparison.Ordinal)
-                .Replace("\"okulavo\"", "\"acme\"", StringComparison.Ordinal)
-                .Replace("\"Ostrimek\"", "\"Acme\"", StringComparison.Ordinal)
-                .Replace("\"Okulavo\"", "\"Acme\"", StringComparison.Ordinal)
-                .Replace("\"T6\"", "\"Arm 1\"", StringComparison.Ordinal)
-                .Replace("\"S2\"", "\"Eye 1\"", StringComparison.Ordinal),
-            Cancellation);
+        string file = await WriteRunFileAsync(
+            ("\"ostrimek\"", "\"acme\""), ("\"Ostrimek\"", "\"Acme\""), ("\"T6\"", "\"Arm 1\""),
+            ("\"okulavo\"", "\"acme\""), ("\"Okulavo\"", "\"Acme\""), ("\"S2\"", "\"Eye 1\""));
 
         Task<int> program = StartAsync(file, [acme], "real", "--StopAtEnd=true");
 
@@ -161,12 +154,61 @@ public sealed class SchedulerProgramTests : IDisposable
             acme.Devices.Select(device => $"{device.Name} {device.Orders.Count}"));
     }
 
+    /// <summary>The scheduler has no reference to this plugin. It finds the published files, also
+    /// the one in machine code.</summary>
+    [Fact(Timeout = 60_000)]
+    public async Task A_plugin_from_the_plugin_folder_completes_a_run()
+    {
+        string plugins = Path.Combine(AppContext.BaseDirectory, "plugins");
+        string file = await WriteRunFileAsync(
+            ("\"okulavo\"", "\"acme\""), ("\"Okulavo\"", "\"Acme\""), ("\"S2\"", "\"Eye 1\""));
+
+        Task<int> program = StartAsync(
+            file, [_arms], "real", "--StopAtEnd=true",
+            $"--Plugins={plugins}");
+
+        Assert.Equal(0, await RunToEndAsync(program, TestContext.Current.CancellationToken));
+        Assert.Equal("done", ReadRun());
+        // The scheduler has its own copy of this library, and the plugin must not use it.
+        using var process = Process.GetCurrentProcess();
+        Assert.Contains(
+            process.Modules.Cast<ProcessModule>(),
+            module => module.FileName.StartsWith(
+                    Path.Combine(plugins, "acme"), StringComparison.Ordinal)
+                && module.ModuleName.Contains("e_sqlite3", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_plugin_that_cannot_be_used_stops_the_start()
+    {
+        _ = Directory.CreateDirectory(Path.Combine(_folder, "plugins", "okulavo"));
+
+        string errors = await ReadErrorsAsync(
+            () => StartAsync("real", $"--Plugins={Path.Combine(_folder, "plugins")}"));
+
+        Assert.StartsWith(
+            "There are two plugins with the name okulavo", errors, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task An_unknown_clock_stops_the_start_with_one_sentence()
     {
         string errors = await ReadErrorsAsync(() => StartAsync("sun"));
 
         Assert.Equal("The settings are not valid: There is no clock \"sun\", only real.", errors);
+    }
+
+    /// <summary>Writes the example with some changes.</summary>
+    private async Task<string> WriteRunFileAsync(params (string Old, string Changed)[] changes)
+    {
+        string text = await File.ReadAllTextAsync(Example.RunFilePath, Cancellation);
+        string file = Path.Combine(_folder, "run.json");
+        await File.WriteAllTextAsync(
+            file,
+            changes.Aggregate(text, (current, change) =>
+                current.Replace(change.Old, change.Changed, StringComparison.Ordinal)),
+            Cancellation);
+        return file;
     }
 
     /// <summary>Returns the error text of a start that must fail.</summary>

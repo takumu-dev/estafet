@@ -74,7 +74,9 @@ models are not real. The start command checks the file, and explains each error 
 sentence.
 
 Each run has a folder in `runs/`, with a SQLite file of its plan and its orders,
-and with all data that is necessary to do the run again. The view `process` in this file
+and with all data that is necessary to do the run again. The folder does
+not have a copy of the programs: it has the ID of each Docker image, and the checksums of each
+[plugin from other people](#plugins-from-other-people). The view `process` in this file
 has the start, the end and the state of each process, and the time since the last process of the
 same part. For example, this is the time between the cut and the wash:
 
@@ -233,6 +235,29 @@ arrivals:
 | `rejected-part` | An inspection rejects a part                                              |
 | `changes`       | The parts of `full-run`, with late steps, new parts and one rejected part |
 
+## Plugins from other people
+
+The scheduler can use a plugin that is not a part of Estafet, without a new build. So a factory
+can also have devices of other vendors.
+
+> [!WARNING]
+> A plugin has all rights of the scheduler. It can read and change all data of your runs, and
+> speak to all devices. Use only plugins from people whom you trust.
+
+1. Copy the files of the plugin into a folder in `plugins/`. The folder has the name of the
+   plugin, for example `plugins/acme/`. Copy the files, because a link to a different folder
+   does not operate.
+2. Get or build the Docker images that simulate the devices. The file
+   `plugins/acme/simulated-devices.yaml` has their names. The start command never downloads an
+   image.
+3. Write the vendor, the model and the plugin into your factory file.
+
+The start command loads only the plugins that the factory file names, and shows a warning for each
+one. If the scheduler cannot use a plugin, the start stops with the reason, for example that the
+plugin is for a different version of the plugin interface. A plugin cannot replace one of Estafet with the
+same name. The type of a machine must be `cnc`, `inspection` or `wash`, because only these have a
+model for the 3D world.
+
 ## Security
 
 No program is open to other computers. Only the web page has a port, and only
@@ -291,7 +316,8 @@ devices until now. See
 The scheduler knows no device API itself. A plugin translates the orders for the
 devices of one vendor, and the factory file says which plugin each device uses. Thus a
 new vendor needs [a new plugin](CONTRIBUTING.md#support-a-new-device), and no
-change of the planner or of the other plugins.
+change of the planner or of the other plugins. The plugin can be a part of Estafet, or
+[come from other people](#plugins-from-other-people).
 
 ## Repository
 
@@ -309,6 +335,7 @@ change of the planner or of the other plugins.
 | `inspection/`   | The program of an inspection machine with a REST API, in TypeScript                                            |
 | `launcher/`     | Makes the 3D world and the list of programs from the factory file                                              |
 | `models/`       | How all objects look in the 3D world: Blender projects and the exported models                                 |
+| `plugins/`      | The [plugins from other people](#plugins-from-other-people). Git ignores this folder                           |
 | `scenarios/`    | The scenario files: the parts of a run and their steps                                                         |
 | `scheduler/`    | The scheduler with its GraphQL API, in C#                                                                      |
 | `scripts/`      | The checks                                                                                                     |

@@ -12,6 +12,8 @@ import yaml
 from estafet_common.run_file import EndPlaceType, Material, Shape, TimeLimit, VehicleTrip
 from jsonschema import Draft202012Validator
 
+from estafet_launcher.device_programs import SimulatedDevice
+
 
 @dataclass(frozen=True, slots=True)
 class FileProblems:
@@ -220,6 +222,14 @@ class Scenario:
     problems: tuple[ProblemEntry, ...] = ()
 
 
+@dataclass(frozen=True, slots=True)
+class SimulatedDevices:
+    """The contents of the file with the simulated devices of a plugin, and its full text."""
+
+    text: str
+    devices: tuple[SimulatedDevice, ...]
+
+
 # A larger number has more digits than a float can keep.
 _WHOLE_NUMBER_LIMIT = 2**53
 
@@ -318,3 +328,9 @@ def read_factory(path: Path, api_folder: Path) -> Factory | FileProblems:
 def read_scenario(path: Path, api_folder: Path) -> Scenario | FileProblems:
     """Read a scenario file."""
     return _read(path, api_folder / "scenario-file/scenario.schema.json", Scenario)
+
+
+def read_simulated_devices(path: Path, api_folder: Path) -> SimulatedDevices | FileProblems:
+    """Read the file with the simulated devices of a plugin."""
+    schema_path = api_folder / "plugin-folder/simulated-devices.schema.json"
+    return _read(path, schema_path, SimulatedDevices)
