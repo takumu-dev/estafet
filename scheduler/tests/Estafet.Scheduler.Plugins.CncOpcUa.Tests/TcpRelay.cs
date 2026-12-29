@@ -12,6 +12,7 @@ internal sealed class TcpRelay : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _work;
     private CancellationTokenSource _cut = new();
+    private bool _losesData;
 
     /// <summary>Opens the port for the clients.</summary>
     /// <param name="findServerPort">Finds the port of the server when the relay has its own one.
@@ -47,6 +48,17 @@ internal sealed class TcpRelay : IAsyncDisposable
         }
     }
 
+    /// <summary>From now on, the clients can connect, but no data goes through.</summary>
+    public void RepairWithoutData()
+    {
+        lock (_lock)
+        {
+            _losesData = true;
+        }
+
+        Repair();
+    }
+
     public async ValueTask DisposeAsync()
     {
         Cut();
@@ -66,18 +78,27 @@ internal sealed class TcpRelay : IAsyncDisposable
             {
                 TcpClient client = await _listener.AcceptTcpClientAsync(_stop.Token);
                 CancellationToken cut;
+                bool losesData;
                 lock (_lock)
                 {
                     cut = _cut.Token;
+                    losesData = _losesData;
                 }
 
-                connections.Add(ConnectAsync(client, cut));
+                connections.Add(losesData ? HoldAsync(client, cut) : ConnectAsync(client, cut));
             }
         }
         catch (OperationCanceledException)
         {
             await Task.WhenAll(connections);
         }
+    }
+
+    private static async Task HoldAsync(TcpClient client, CancellationToken cut)
+    {
+        using TcpClient near = client;
+        await Task.Delay(Timeout.Infinite, cut)
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     private async Task ConnectAsync(TcpClient client, CancellationToken cut)

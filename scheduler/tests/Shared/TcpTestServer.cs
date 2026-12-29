@@ -16,6 +16,7 @@ internal abstract class TcpTestServer<TRequest> : IAsyncDisposable
     private readonly Task _work;
     private TcpClient? _client;
     private bool _isAway;
+    private bool _isSilent;
 
     protected TcpTestServer()
     {
@@ -51,6 +52,16 @@ internal abstract class TcpTestServer<TRequest> : IAsyncDisposable
     {
         lock (_lock)
         {
+            _isAway = false;
+        }
+    }
+
+    /// <summary>From now on, the server reads the requests and does not answer them.</summary>
+    public void ReconnectWithoutAnswers()
+    {
+        lock (_lock)
+        {
+            _isSilent = true;
             _isAway = false;
         }
     }
@@ -111,9 +122,16 @@ internal abstract class TcpTestServer<TRequest> : IAsyncDisposable
             NetworkStream stream = connection.GetStream();
             while (!IsAway() && await ReadAsync(stream, _stop.Token) is TRequest request)
             {
+                bool isSilent;
                 lock (_lock)
                 {
                     _requests.Add(request);
+                    isSilent = _isSilent;
+                }
+
+                if (isSilent)
+                {
+                    continue;
                 }
 
                 if (Answer(request) is not byte[] answer)

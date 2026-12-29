@@ -16,6 +16,7 @@ internal abstract class WebTestDevice : TestDevice
     private CancellationTokenSource _connections = new();
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _isAway;
+    private bool _isSilent;
     private WebApplication? _server;
 
     public override string Address => _server?.Urls.Single().TrimEnd('/')
@@ -59,14 +60,21 @@ internal abstract class WebTestDevice : TestDevice
         _ = _server.Use(async (context, next) =>
         {
             CancellationToken cut;
+            bool isSilent;
             lock (_lock)
             {
                 cut = _connections.Token;
+                isSilent = _isSilent;
             }
 
             // An abort before the start of the request is also possible.
             await using CancellationTokenRegistration onCut = cut.Register(context.Abort);
-            if (!cut.IsCancellationRequested)
+            if (isSilent)
+            {
+                await Task.Delay(Timeout.Infinite, context.RequestAborted)
+                    .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+            else if (!cut.IsCancellationRequested)
             {
                 await next(context);
             }
@@ -107,6 +115,16 @@ internal abstract class WebTestDevice : TestDevice
                 _connections = new();
             }
         }
+    }
+
+    public override void ReconnectWithoutAnswers()
+    {
+        lock (_lock)
+        {
+            _isSilent = true;
+        }
+
+        Reconnect();
     }
 
     public override async ValueTask DisposeAsync()
