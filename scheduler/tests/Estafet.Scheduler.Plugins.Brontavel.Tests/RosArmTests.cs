@@ -110,6 +110,30 @@ public sealed class RosArmTests : IAsyncLifetime
         Assert.Equal([7, 7], Program.OrderNumbers);
     }
 
+    /// <summary>The new program does not know the goal that the old one accepted, so it cannot say how
+    /// the goal ended.</summary>
+    [Fact]
+    public async Task An_arm_that_starts_again_after_it_accepted_an_order_gets_the_order_again()
+    {
+        bool isNew = false;
+
+        OrderReport last = await Tested.MoveAsync(_order, StartArmAgain, Cancellation)
+            .WaitAsync(_patience, Cancellation);
+
+        Assert.Equal(new OrderReport(OrderState.Done, _start, _end), last);
+        Assert.Equal([7, 7], Program.OrderNumbers);
+
+        void StartArmAgain(OrderReport report)
+        {
+            if (!isNew)
+            {
+                isNew = true;
+                Program.StartAgain();
+                Program.Show(OrderState.Done);
+            }
+        }
+    }
+
     [Fact]
     public async Task An_aborted_goal_is_a_failed_order()
     {

@@ -113,7 +113,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
         Program.Reconnect();
 
-        await LetTimePassAsync(ready, seconds: 100);
+        await LetTimePassAfterReconnectAsync(ready);
         await ready.WaitAsync(Patience, Cancellation);
     }
 
@@ -173,12 +173,13 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
         Task<OrderReport> order = await StartOrderAsync();
         Program.Disconnect();
         await LetTimePassAsync(order, seconds: 5);
-        Assert.False(order.IsCompleted, "The order ended with the connection.");
+        Assert.False(
+            order.IsCompleted, $"The order ended with the connection. Last report: {Reports()[^1]}");
         Program.Show(OrderState.Done);
 
         Program.Reconnect();
 
-        await LetTimePassAsync(order, seconds: 100);
+        await LetTimePassAfterReconnectAsync(order);
         OrderReport last = await order.WaitAsync(Patience, Cancellation);
         Assert.Equal(OrderState.Done, last.State);
         AssertOneLastReport(last);
@@ -305,13 +306,21 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
     }
 
     /// <summary>Moves the time of the computer for the plugin, until the work ends.</summary>
-    private async Task LetTimePassAsync(Task work, int seconds)
+    private Task LetTimePassAsync(Task work, int seconds) =>
+        // A slow computer needs real time for each new connection.
+        LetTimePassAsync(work, seconds, TimeSpan.FromMilliseconds(20));
+
+    /// <summary>Moves the time slowly. A busy computer can need some real seconds until a device
+    /// answers again, and the plugin must not come to its limit before that.</summary>
+    private Task LetTimePassAfterReconnectAsync(Task work) =>
+        LetTimePassAsync(work, seconds: 100, TimeSpan.FromMilliseconds(200));
+
+    private async Task LetTimePassAsync(Task work, int seconds, TimeSpan realTime)
     {
         for (int second = 0; second < seconds && !work.IsCompleted; second++)
         {
             _realTime.Advance(TimeSpan.FromSeconds(1));
-            // A slow computer needs real time for each new connection.
-            await Task.Delay(20, Cancellation);
+            await Task.Delay(realTime, Cancellation);
         }
     }
 }

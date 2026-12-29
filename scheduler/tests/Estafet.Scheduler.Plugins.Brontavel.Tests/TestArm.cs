@@ -75,6 +75,18 @@ internal sealed class TestArm
             "move_part", this);
     }
 
+    /// <summary>Starts a new program, which knows no goal, and then stops the old one.</summary>
+    public void StartAgain()
+    {
+        (IActionServer? server, IRclNode? node, RclContext? context) = (_server, _node, _context);
+        Reconnect();
+        // The programs need some time to find the new one.
+        Thread.Sleep(500);
+        server?.Dispose();
+        node?.Dispose();
+        context?.Dispose();
+    }
+
     public override void ReconnectWithoutAnswers()
     {
         Answers.Reset();

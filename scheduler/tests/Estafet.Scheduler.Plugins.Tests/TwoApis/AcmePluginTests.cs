@@ -12,19 +12,42 @@ namespace Estafet.Scheduler.Plugins.Tests.TwoApis;
 /// </summary>
 public sealed class TextMachineTests : MachinePluginRules<AcmePlugin>
 {
+    /// <summary>On a busy computer, a device can need some seconds until it answers again.</summary>
+    [Fact]
+    public async Task The_standard_tests_wait_for_a_slow_device()
+    {
+        await using SlowDeviceRules rules = new();
+        await rules.InitializeAsync();
+
+        await rules.The_device_is_ready_when_it_answers();
+        await rules.An_order_continues_with_the_same_number_after_a_lost_connection();
+    }
+
     protected override DeviceProduct Product => AcmePlugin.TextMachine;
 
     protected override Task<TestDevice> StartDeviceAsync() =>
         Task.FromResult<TestDevice>(new TextDevice());
 
+    private sealed class SlowDeviceRules : MachinePluginRules<AcmePlugin>
+    {
+        protected override DeviceProduct Product => AcmePlugin.TextMachine;
+
+        protected override Task<TestDevice> StartDeviceAsync() =>
+            Task.FromResult<TestDevice>(new TextDevice(startTime: TimeSpan.FromSeconds(3)));
+    }
+
     private sealed class TextDevice : TestDevice
     {
         private readonly TextServer _server;
+        private readonly TimeSpan _startTime;
         private volatile OrderState _state = OrderState.Accepted;
         private volatile bool _refusesOrders;
 
-        public TextDevice() => _server = new TextServer(
-            () => _refusesOrders ? OrderState.Failed : _state);
+        public TextDevice(TimeSpan startTime = default)
+        {
+            _startTime = startTime;
+            _server = new TextServer(() => _refusesOrders ? OrderState.Failed : _state);
+        }
 
         public override string Address =>
             string.Create(CultureInfo.InvariantCulture, $"tcp://127.0.0.1:{_server.Port}");
@@ -42,11 +65,21 @@ public sealed class TextMachineTests : MachinePluginRules<AcmePlugin>
 
         public override void Disconnect() => _server.Disconnect();
 
-        public override void Reconnect() => _server.Reconnect();
+        public override void Reconnect() => _ = ReconnectAsync();
 
         public override void ReconnectWithoutAnswers() => _server.ReconnectWithoutAnswers();
 
         public override ValueTask DisposeAsync() => _server.DisposeAsync();
+
+        private async Task ReconnectAsync()
+        {
+            if (_startTime > TimeSpan.Zero)
+            {
+                await Task.Delay(_startTime);
+            }
+
+            _server.Reconnect();
+        }
     }
 
     private sealed class TextServer(Func<OrderState> state) : TcpTestServer<string>
