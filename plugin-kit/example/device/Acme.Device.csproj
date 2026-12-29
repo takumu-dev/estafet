@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="Estafet.Scheduler.GrpcConnections" />
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <Protobuf Include="../../../api/clock/clock.proto" GrpcServices="Client" Access="Internal" />
+    <Protobuf Include="../../../api/world/world.proto" GrpcServices="Client" Access="Internal" />
+  </ItemGroup>
+</Project>

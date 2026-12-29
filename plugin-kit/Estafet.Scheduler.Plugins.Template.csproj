@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The template is the example plugin with a different name. "dotnet new" replaces the name. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageType>Template</PackageType>
+    <Description>The project template for a plugin of the Estafet scheduler.</Description>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- The names of some files start with a dot. -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <!-- There is no code. -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The results of a build, and the files of an editor. -->
+    <NotInTemplate>example/**/bin/**;example/**/obj/**;example/**/build/**;example/**/TestResults/**;example/**/.idea/**;example/**/.vs/**;example/**/.vscode/**;example/**/*.user</NotInTemplate>
+    <PackageVersions>$(BaseIntermediateOutputPath)Directory.Packages.props</PackageVersions>
+  </PropertyGroup>
+  <ItemGroup>
+    <None
+      Include="example/**"
+      Exclude="$(NotInTemplate);example/Directory.Packages.props"
+      Pack="true"
+      PackagePath="content/estafet-plugin/"
+    />
+    <None Include="$(PackageVersions)" Pack="true" PackagePath="content/estafet-plugin/" />
+    <None Include="../api/world/world.proto" Pack="true" PackagePath="content/estafet-plugin/device/" />
+    <None Include="../api/clock/clock.proto" Pack="true" PackagePath="content/estafet-plugin/device/" />
+  </ItemGroup>
+  <!-- A plugin outside this repository cannot read the VERSION file, so it gets the version itself. -->
+  <Target Name="WritePackageVersions" BeforeTargets="GenerateNuspec">
+    <PropertyGroup>
+      <WithFile>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)example/Directory.Packages.props'))</WithFile>
+      <WithVersion>$([System.Text.RegularExpressions.Regex]::Replace($(WithFile), '(?&lt;=&lt;EstafetVersion&gt;).*(?=&lt;/)', '$(Version)'))</WithVersion>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(PackageVersions)" Lines="$(WithVersion)" Overwrite="true" />
+  </Target>
+</Project>

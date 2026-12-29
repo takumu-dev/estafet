@@ -74,92 +74,33 @@ small differences of the times. Do no other work on the computer during such a r
 
 ## Support a new device
 
-The scheduler has one plugin for each vendor, also if the vendor makes different kinds
-of devices. The only exception is a plugin for a full standard that many vendors obey.
-Good examples are the plugins with [gRPC](scheduler/src/Estafet.Scheduler.Plugins.Ostrimek),
-[ROS 2](scheduler/src/Estafet.Scheduler.Plugins.Brontavel),
-[OPC UA](scheduler/src/Estafet.Scheduler.Plugins.Frasmark),
-[REST](scheduler/src/Estafet.Scheduler.Plugins.Okulavo),
-[REST with events](scheduler/src/Estafet.Scheduler.Plugins.Trolvanti),
-[SOAP](scheduler/src/Estafet.Scheduler.Plugins.Stavrack),
-[Modbus TCP](scheduler/src/Estafet.Scheduler.Plugins.Spulvana) and
-[text over TCP](scheduler/src/Estafet.Scheduler.Plugins.Grumholt).
+The scheduler has one plugin for each vendor. The [guide](docs/plugin-guide.md) explains how
+to write one, from the template to the first run. A plugin can stay outside this repository.
+Then you change nothing here, and the scheduler loads the plugin from the folder `plugins/`.
 
-1. Make a project that uses only `Estafet.Scheduler.Plugins`, and for an API with gRPC,
-   REST or plain TCP also `Estafet.Scheduler.GrpcConnections`,
-   `Estafet.Scheduler.RestConnections` or `Estafet.Scheduler.TcpConnections`. Its public class
-   has the name of the vendor as the name of the plugin, with small letters, and with
-   hyphens in place of spaces. It implements
-   `IArmPlugin`, `IMachinePlugin`, `IStorageRobotPlugin` or `IFleetManagerPlugin`, or
-   more than one of them. Each interface has its own list of products (vendor and model).
-   If two products have different APIs, write one adapter for each API and select it with
-   `DeviceEntry.Product`.
-2. Make a test project with a class that inherits `ArmPluginRules`,
-   `MachinePluginRules`, `StorageRobotPluginRules` or `FleetManagerPluginRules` from
-   `Estafet.Scheduler.Plugins.Testing`. The class only starts a small server that behaves
-   as the device. The rules then test, for example, a lost connection. Make one such class
-   for each kind of device and for each API. The rules use the first product of the list, and
-   the class can give a different one in `Product`.
-   If the plugin asks the device again and again, take a hold of the clock
-   (`IRunClock.Hold`) for the questions, and wait with this hold. The clock of a
-   fast run then stands still during each question.
-3. Add the plugin to `BuiltInPlugins.cs` in `scheduler/src/Estafet.Scheduler`.
-4. To simulate the device, add a program to the `Dockerfile` and to `docker-bake.hcl`,
+A plugin that becomes a part of Estafet needs these steps:
+
+1. Put its project into `scheduler/src/`, and its tests into `scheduler/tests/`. Use
+   the projects of the kit in place of its packages. Good examples are the plugins with
+   [gRPC](scheduler/src/Estafet.Scheduler.Plugins.Ostrimek),
+   [ROS 2](scheduler/src/Estafet.Scheduler.Plugins.Brontavel),
+   [OPC UA](scheduler/src/Estafet.Scheduler.Plugins.Frasmark),
+   [REST](scheduler/src/Estafet.Scheduler.Plugins.Okulavo),
+   [REST with events](scheduler/src/Estafet.Scheduler.Plugins.Trolvanti),
+   [SOAP](scheduler/src/Estafet.Scheduler.Plugins.Stavrack),
+   [Modbus TCP](scheduler/src/Estafet.Scheduler.Plugins.Spulvana) and
+   [text over TCP](scheduler/src/Estafet.Scheduler.Plugins.Grumholt).
+2. Add the plugin to `BuiltInPlugins.cs` in `scheduler/src/Estafet.Scheduler`.
+3. Add the program that simulates the device to the `Dockerfile` and to `docker-bake.hcl`,
    and its name to `device_programs.py` in `launcher/`. There, the vendor and the model
-   select the program. The program follows the clock with `Follow` in
-   [`api/clock/clock.proto`](api/clock/clock.proto), and confirms each time when
-   its work for this time is complete.
+   select the program.
 
-### Use a plugin without a new build of the scheduler
+### Change the plugin development kit
 
-A plugin can also stay outside this repository. Do only steps 1 and 2 above. Then:
-
-1. Publish the plugin into the plugin folder. The folder must have the name of the plugin:
-
-   ```sh
-   dotnet publish <project of the plugin> --output plugins/acme
-   ```
-
-   The scheduler needs all these files, also the one with the end `.deps.json`. The project must
-   have only one public class that implements a plugin interface, with a constructor without
-   parameters. The plugin uses its own copies of its libraries, so it can have a different version
-   of a library than the scheduler or another plugin. Only `Estafet.Scheduler.Plugins`
-   always comes from the scheduler. A copy in the folder has no effect.
-
-2. Write the Docker images that simulate the devices into
-   `plugins/acme/simulated-devices.yaml`. The
-   [schema](api/plugin-folder/simulated-devices.schema.json) explains each field:
-
-   ```yaml
-   devices:
-     - { kind: machine, vendor: Acme, model: Eye 1, image: "acme-eye:1.0" }
-   ```
-
-   Without this file, the plugin can only use the simulated devices of this repository.
-
-The plugin and its libraries must be built for the version of the plugin interface that the scheduler
-has, see [versions](docs/versioning.md). If not, the scheduler stops at the start and names the file.
-
-A plugin can also have libraries in machine code. They can be in its folder, for example those of a
-NuGet package, or in the image of the scheduler, as those of ROS 2. Such a library must be for the
-Linux of this image, Ubuntu.
-
-The image of a simulated device starts in the same way as the programs of this repository:
-
-- The first argument is the name of the device from the factory file. In a fast run, an arm and a
-  storage robot also get `--planned-moves`.
-- It finds the run file at `/run/estafet/run.json`, the clock at `world-clock:50052` and the
-  hardware of the device at `world-link:50051`.
-- When it is ready, it makes the file `/tmp/ready`. Docker looks for it with the command `test`, so
-  the image must have this command.
-- It must follow the clock with `Follow` in [`api/clock/clock.proto`](api/clock/clock.proto), and
-  use its name from the factory file. It confirms each time when its work for this time is
-  complete. A fast run waits until each device follows the clock.
-- It has the user number of the person who starts the run, and it can write only in `/tmp`.
-
-A report can have the times that the device gives. The scheduler uses them only with
-the simulated clock, because all simulated devices use the same clock. A real device
-has its own clock, so the scheduler then uses the time when it got the report.
+The example plugin in [`plugin-kit/example/`](plugin-kit/example) is also the template: `dotnet new`
+copies it and replaces the name `Acme`. So a change of the example changes each new plugin.
+`scripts/build-plugin-kit.sh` makes the packages, and `scripts/check-plugin-kit.sh` does the steps of
+the guide with them.
 
 ### Add a new type of machine
 

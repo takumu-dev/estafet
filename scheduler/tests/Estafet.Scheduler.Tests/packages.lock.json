@@ -1143,7 +1143,7 @@
       "estafet.scheduler.core": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "Google.OrTools": "[9.15.6755, )",
           "HotChocolate.AspNetCore": "[16.8.3, )",
           "Microsoft.Data.Sqlite": "[10.0.16, )"
@@ -1161,14 +1161,14 @@
       "estafet.scheduler.plugins.brontavel": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "Rcl.NET": "[3.0.1, )"
         }
       },
       "estafet.scheduler.plugins.frasmark": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "OPCFoundation.NetStandard.Opc.Ua.Client": "[2.0.4, )",
           "OPCFoundation.NetStandard.Opc.Ua.ISA95": "[2.0.4, )"
         }
@@ -1176,14 +1176,14 @@
       "estafet.scheduler.plugins.grumholt": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "Estafet.Scheduler.TcpConnections": "[0.0.0, )"
         }
       },
       "estafet.scheduler.plugins.okulavo": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "Estafet.Scheduler.RestConnections": "[0.0.0, )"
         }
       },
@@ -1191,7 +1191,7 @@
         "type": "Project",
         "dependencies": {
           "Estafet.Scheduler.GrpcConnections": "[0.0.0, )",
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "Google.Protobuf": "[3.37.1, )",
           "Grpc.Net.Client": "[2.85.0, )"
         }
@@ -1199,20 +1199,20 @@
       "estafet.scheduler.plugins.spulvana": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "Estafet.Scheduler.TcpConnections": "[0.0.0, )"
         }
       },
       "estafet.scheduler.plugins.stavrack": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )"
+          "Estafet.Scheduler.Plugins": "[0.7.0, )"
         }
       },
       "estafet.scheduler.plugins.testing": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "Microsoft.Extensions.TimeProvider.Testing": "[10.11.1, )",
           "xunit.v3.assert": "[4.0.4, )",
           "xunit.v3.extensibility.core": "[4.0.4, )"
@@ -1221,14 +1221,14 @@
       "estafet.scheduler.plugins.trolvanti": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "Estafet.Scheduler.RestConnections": "[0.0.0, )"
         }
       },
       "estafet.scheduler.restconnections": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )"
+          "Estafet.Scheduler.Plugins": "[0.7.0, )"
         }
       },
       "estafet.scheduler.tcpconnections": {

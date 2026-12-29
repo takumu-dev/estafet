@@ -47,7 +47,13 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         _program = await StartDeviceAsync();
-        _device = Assert.IsType<Checked<TDevice>.Valid>(Connect(_program.Address, "{}")).Value;
+        Checked<TDevice> device = Connect(_program.Address, "{}");
+        if (device is Checked<TDevice>.NotValid(string reason))
+        {
+            Assert.Fail($"The plugin refused the test device: {reason}");
+        }
+
+        _device = Assert.IsType<Checked<TDevice>.Valid>(device).Value;
     }
 
     /// <summary>Closes the connection and stops the device program.</summary>

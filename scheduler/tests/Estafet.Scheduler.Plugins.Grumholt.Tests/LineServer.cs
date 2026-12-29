@@ -1,5 +1,5 @@
 using System.Text;
-using Estafet.Scheduler.Plugins.Tests;
+using Estafet.Scheduler.Plugins.Testing;
 
 namespace Estafet.Scheduler.Plugins.Grumholt.Tests;
 

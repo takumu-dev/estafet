@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- A library with tests, not a test program. The tests of each plugin use it. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>The standard tests for each device plugin of the Estafet scheduler.</Description>
+  </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="xunit.v3.assert" />
     <PackageReference Include="xunit.v3.extensibility.core" />

@@ -1,7 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Estafet.Scheduler.Plugins.Testing;
-using Estafet.Scheduler.Plugins.Tests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -67,11 +66,6 @@ public sealed class OkulavoPluginTests : MachinePluginRules<OkulavoPlugin>
 
     private sealed class TestMachine : WebTestDevice
     {
-        protected override void AddServices(WebApplicationBuilder builder)
-        {
-            // The API needs no services.
-        }
-
         protected override void MapApi(WebApplication server)
         {
             _ = server.MapPost("/inspections", (JsonObject body) =>

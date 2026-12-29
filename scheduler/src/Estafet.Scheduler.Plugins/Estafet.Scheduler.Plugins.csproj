@@ -1,10 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>The interface between the Estafet scheduler and its device plugins.</Description>
     <!--
       The version of the plugin interface. The compiler writes it into each plugin, so the scheduler
       can see for which version a plugin was built. See docs/versioning.md.
     -->
-    <AssemblyVersion>0.7.0.0</AssemblyVersion>
+    <PackageVersion>0.7.0</PackageVersion>
+    <AssemblyVersion>$(PackageVersion).0</AssemblyVersion>
   </PropertyGroup>
   <!-- No packages: each plugin selects its own packages, and they must not meet others here. -->
 </Project>

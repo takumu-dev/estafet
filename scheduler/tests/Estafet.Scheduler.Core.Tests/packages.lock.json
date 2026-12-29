@@ -659,7 +659,7 @@
       "estafet.scheduler.core": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "Google.OrTools": "[9.15.6755, )",
           "HotChocolate.AspNetCore": "[16.8.3, )",
           "Microsoft.Data.Sqlite": "[10.0.16, )"
@@ -671,7 +671,7 @@
       "estafet.scheduler.plugins.testing": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "Microsoft.Extensions.TimeProvider.Testing": "[10.11.1, )",
           "xunit.v3.assert": "[4.0.4, )",
           "xunit.v3.extensibility.core": "[4.0.4, )"

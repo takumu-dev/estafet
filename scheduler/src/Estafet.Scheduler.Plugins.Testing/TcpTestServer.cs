@@ -1,12 +1,12 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace Estafet.Scheduler.Plugins.Tests;
+namespace Estafet.Scheduler.Plugins.Testing;
 
 /// <summary>A TCP server on this computer that has one answer for each request. The connections are real
 /// ones, because their errors are an important part of the tests.</summary>
 /// <typeparam name="TRequest">The form of a request.</typeparam>
-internal abstract class TcpTestServer<TRequest> : IAsyncDisposable
+public abstract class TcpTestServer<TRequest> : IAsyncDisposable
     where TRequest : class
 {
     private readonly Lock _lock = new();
@@ -18,16 +18,20 @@ internal abstract class TcpTestServer<TRequest> : IAsyncDisposable
     private bool _isAway;
     private bool _isSilent;
 
+    /// <summary>Starts the server on a free port.</summary>
     protected TcpTestServer()
     {
         _listener.Start();
         _work = AcceptAsync();
     }
 
+    /// <summary>The port on this computer.</summary>
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
+    /// <summary>How many connections the server had, also the present one.</summary>
     public int Connections { get; private set; }
 
+    /// <summary>All requests, also those without an answer.</summary>
     public IReadOnlyList<TRequest> Requests
     {
         get
@@ -39,6 +43,7 @@ internal abstract class TcpTestServer<TRequest> : IAsyncDisposable
         }
     }
 
+    /// <summary>Closes the connection. From now on, the server closes each new one.</summary>
     public void Disconnect()
     {
         lock (_lock)
@@ -48,6 +53,7 @@ internal abstract class TcpTestServer<TRequest> : IAsyncDisposable
         }
     }
 
+    /// <summary>From now on, the server answers again.</summary>
     public void Reconnect()
     {
         lock (_lock)
@@ -66,6 +72,7 @@ internal abstract class TcpTestServer<TRequest> : IAsyncDisposable
         }
     }
 
+    /// <summary>Stops the server.</summary>
     public async ValueTask DisposeAsync()
     {
         Disconnect();
@@ -73,12 +80,16 @@ internal abstract class TcpTestServer<TRequest> : IAsyncDisposable
         await _work;
         _listener.Dispose();
         _stop.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     /// <summary>Reads the next request, or returns null when the client closed the connection.</summary>
+    /// <param name="stream">The connection.</param>
+    /// <param name="cancellationToken">Ends the wait when the server stops.</param>
     protected abstract Task<TRequest?> ReadAsync(Stream stream, CancellationToken cancellationToken);
 
     /// <summary>Returns exactly the bytes to send. Null closes the connection.</summary>
+    /// <param name="request">The request.</param>
     protected abstract byte[]? Answer(TRequest request);
 
     private bool IsAway()

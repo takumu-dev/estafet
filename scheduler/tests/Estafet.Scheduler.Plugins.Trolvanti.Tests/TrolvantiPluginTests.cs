@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using Estafet.Scheduler.Plugins.Testing;
-using Estafet.Scheduler.Plugins.Tests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -25,11 +24,6 @@ public sealed class TrolvantiPluginTests : FleetManagerPluginRules<TrolvantiPlug
         private static readonly string[] _release = ["unloaded", "unloaded", "completed"];
         private readonly HashSet<string> _done = [];
         private string[] _step = _bring;
-
-        protected override void AddServices(WebApplicationBuilder builder)
-        {
-            // The API needs no services.
-        }
 
         protected override void MapApi(WebApplication server)
         {

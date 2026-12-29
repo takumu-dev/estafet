@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "The Estafet authors",
+  "classifications": ["Estafet", "Plugin"],
+  "identity": "Estafet.Scheduler.Plugins.Template",
+  "name": "Plugin for the Estafet scheduler",
+  "description": "A plugin for the devices of one vendor, with the standard tests and a simulated device",
+  "shortName": "estafet-plugin",
+  "sourceName": "Acme",
+  "preferNameDirectory": true,
+  "tags": { "language": "C#", "type": "solution" },
+  "symbols": {
+    "kit": {
+      "type": "parameter",
+      "datatype": "text",
+      "isRequired": true,
+      "description": "The full path of the folder with the packages of the plugin development kit",
+      "replaces": "../../build/plugin-kit"
+    },
+    "clockApi": {
+      "type": "generated",
+      "generator": "constant",
+      "parameters": { "value": "clock.proto" },
+      "replaces": "../../../api/clock/clock.proto"
+    },
+    "worldApi": {
+      "type": "generated",
+      "generator": "constant",
+      "parameters": { "value": "world.proto" },
+      "replaces": "../../../api/world/world.proto"
+    }
+  }
+}

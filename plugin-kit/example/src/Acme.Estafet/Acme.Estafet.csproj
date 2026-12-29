@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Lets the Estafet scheduler use the devices of Acme.</Description>
+    <PackageTags>estafet-plugin</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Estafet.Scheduler.Plugins" />
+    <PackageReference Include="Estafet.Scheduler.RestConnections" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Update="simulated-devices.yaml" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

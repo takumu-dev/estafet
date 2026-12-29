@@ -1,10 +1,12 @@
 #!/bin/sh
 # Does one scenario with all programs, as fast as possible and without the 3D world.
 #   scripts/check-run.sh bay check-1    the scenario "bay", with the images that have the tag "check-1"
+#   scripts/check-run.sh bay check-1 other    the same with the factory file factories/other.yaml
 set -eu
 cd "$(dirname "$0")/.."
 scenario=$1
 images=$2
+factory=${3:-}
 
 # With this average, a run of 65 minutes (7,800 clock steps) needs less than 2 minutes.
 step_limit_ms=15
@@ -42,8 +44,8 @@ trap 'exit 130' INT TERM
 do_run() {
   result=0
   # Port 0 is a free port of the computer.
-  ./start.sh "$scenario" --fast --stop-at-end --port 0 --images "$images" --name "$name" \
-    >"$log" 2>&1 || result=$?
+  ./start.sh "$scenario" ${factory:+--factory "$factory"} --fast --stop-at-end --port 0 \
+    --images "$images" --name "$name" >"$log" 2>&1 || result=$?
   if [ "$result" -ne 0 ] || ! grep -q "$expected" "$log"; then
     tail -n 50 "$log" >&2
     fail "$scenario ended with the code $result, and not with the code 0 and: $expected"

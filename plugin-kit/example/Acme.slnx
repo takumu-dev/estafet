@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="device/Acme.Device.csproj" />
+  <Project Path="src/Acme.Estafet/Acme.Estafet.csproj" />
+  <Project Path="tests/Acme.Estafet.Tests/Acme.Estafet.Tests.csproj" />
+</Solution>
