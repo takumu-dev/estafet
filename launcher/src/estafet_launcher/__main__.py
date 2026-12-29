@@ -2,12 +2,15 @@
 
 import argparse
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 from estafet_launcher.combine import RunLabel, combine
 from estafet_launcher.compose_file import compose_file
 from estafet_launcher.detailed_models import DetailedModels
+from estafet_launcher.device_programs import DevicePrograms
 from estafet_launcher.input_files import FileProblems, read_factory, read_scenario
+from estafet_launcher.installed_plugins import checksums, installed_plugins
 from estafet_launcher.planned_problems import planned_problems
 from estafet_launcher.window_layout import window_layout
 from estafet_launcher.world_model import world_model
@@ -23,6 +26,15 @@ def _show(problems: FileProblems) -> int:
     for problem in problems.problems:
         print(problem, file=sys.stderr)  # noqa: T201 - this is the output of the command
     return 1
+
+
+def _warn(plugins: Iterable[str]) -> None:
+    for plugin in plugins:
+        print(  # noqa: T201 - this is the output of the command
+            f"Warning: The plugin {plugin} is not a part of Estafet, and it has all rights of the "
+            "scheduler. Use only plugins from people whom you trust.",
+            file=sys.stderr,
+        )
 
 
 def _seed(text: str) -> int:
@@ -67,15 +79,23 @@ def main(arguments: list[str] | None = None) -> int:
     factory = read_factory(options.root / f"factories/{factory_name}.yaml", api_folder)
     if isinstance(factory, FileProblems):
         return _show(factory)
-    run = combine(RunLabel(options.run, options.version, options.seed), factory, scenario)
+    plugin_folder = options.root / "plugins"
+    installed = installed_plugins(plugin_folder, factory, api_folder)
+    if isinstance(installed, FileProblems):
+        return _show(installed)
+    programs = DevicePrograms(installed)
+    run = combine(RunLabel(options.run, options.version, options.seed), factory, scenario, programs)
     if isinstance(run, FileProblems):
         return _show(run)
     problems = planned_problems(scenario, run)
     if isinstance(problems, FileProblems):
         return _show(problems)
 
+    _warn(installed)
     output: Path = options.output
     output.mkdir(parents=True, exist_ok=True)
+    if installed:
+        (output / "plugins.txt").write_text(checksums(plugin_folder, installed), encoding="utf-8")
     (output / "run.json").write_text(run.to_json(), encoding="utf-8")
     (output / "problems.json").write_text(problems.to_json(), encoding="utf-8")
     if not options.fast:
@@ -85,7 +105,7 @@ def main(arguments: list[str] | None = None) -> int:
         )
         (output / "window.config").write_text(window_layout(run), encoding="utf-8")
     speed = None if options.fast else options.speed
-    (output / "compose.yaml").write_text(compose_file(run, speed), encoding="utf-8")
+    (output / "compose.yaml").write_text(compose_file(run, programs, speed), encoding="utf-8")
     return 0
 
 

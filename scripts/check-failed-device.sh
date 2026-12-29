@@ -1,6 +1,7 @@
 #!/bin/sh
 # Does a run with a device that has a problem. The run must end with an error that names this device.
 #   scripts/check-failed-device.sh missing check-1     a device is not at its address
+#   scripts/check-failed-device.sh no-image check-1    a plugin names a Docker image that is not there
 #   scripts/check-failed-device.sh stopped check-1     the program of a device stops during the run
 #   scripts/check-failed-device.sh last-move check-1   the storage robot stops during a move in 3D. It
 #                                                      ends this move, and the scheduler gets the result
@@ -14,11 +15,13 @@ name=$images-$case
 log=$(mktemp)
 # The launcher finds a factory file from the folder "factories".
 factory=runs/$name.yaml
+plugin=plugins/$name
 run=
 clean_up() {
   # The start command removes the containers of the run.
   [ -z "$run" ] || { kill -s TERM "$run" 2>/dev/null && wait "$run"; } || true
-  rm -f "$log" "$factory" "runs/.lock-$name"
+  rm -f "$log" "$factory" "runs/.lock-$name" "$plugin/simulated-devices.yaml"
+  [ ! -d "$plugin" ] || rmdir "$plugin"
 }
 trap clean_up EXIT
 trap 'exit 130' INT TERM
@@ -39,6 +42,14 @@ case $case in
   missing)
     set -- one-part --fast --factory "../runs/$name"
     expected="The run failed\. inspection-1: .* http://inspection-9:8080 did not answer in 60 seconds"
+    ;;
+  no-image)
+    mkdir -p "$plugin"
+    echo "devices: [{ kind: machine, vendor: Acme, model: Eye, image: estafet-none:$images }]" \
+      >"$plugin/simulated-devices.yaml"
+    sed "s/Okulavo/Acme/; s/model: S2/model: Eye/; s/okulavo/$name/" factories/standard.yaml >"$factory"
+    set -- one-part --fast --factory "../runs/$name"
+    expected="The Docker image estafet-none:$images is not on this computer"
     ;;
   stopped)
     set -- full-run --fast
@@ -77,4 +88,4 @@ run=
 for text in "$expected_step" "$expected"; do
   grep -q "$text" "$log" || fail "The log does not have: $text"
 done
-echo "$case: $(sed -n 's/.*"message":"\(The run failed.*\)"}.*/\1/p' "$log")"
+echo "$case: $(grep -o "$expected[^\"]*" "$log" | tail -n 1)"

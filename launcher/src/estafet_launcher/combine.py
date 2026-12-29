@@ -19,6 +19,7 @@ from estafet_common.vehicle_shape import TRAY_HEIGHT
 
 from estafet_launcher.arrivals import arrival_times
 from estafet_launcher.checks import find_problems
+from estafet_launcher.device_programs import DevicePrograms
 from estafet_launcher.fleet import dock_name, fleet_of
 from estafet_launcher.footprints import Footprint, footprints
 from estafet_launcher.input_files import (
@@ -248,7 +249,9 @@ def _fleet(
     return fleet_of(factory, factory.fleet_manager, places, objects)
 
 
-def combine(label: RunLabel, factory: Factory, scenario: Scenario) -> RunFile | FileProblems:
+def combine(
+    label: RunLabel, factory: Factory, scenario: Scenario, programs: DevicePrograms
+) -> RunFile | FileProblems:
     """Return the data of the run, or the reasons why the two files do not fit together."""
     places = [place for name, area in factory.areas.items() for place in _places(name, area)]
     parts = _parts(scenario, factory, places)
@@ -291,5 +294,5 @@ def combine(label: RunLabel, factory: Factory, scenario: Scenario) -> RunFile | 
         obstacles=tuple(Obstacle(item.name, item.corners) for item in objects),
         fleet=fleet,
     )
-    problems = find_problems(factory, scenario, run)
+    problems = find_problems(factory, scenario, run, programs)
     return FileProblems(tuple(problems)) if problems else run

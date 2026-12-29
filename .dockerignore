@@ -1,6 +1,7 @@
 .git/
 build/
 runs/
+plugins/
 **/.venv/
 **/node_modules/
 **/dist/

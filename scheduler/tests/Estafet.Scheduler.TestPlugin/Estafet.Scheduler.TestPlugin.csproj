@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A plugin for the plugin folder. The tests do not refer to it: they load the published files. -->
+  <PropertyGroup>
+    <!-- Tests need no XML comments. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- A package with a library in machine code, because a plugin can bring such libraries. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <ProjectReference Include="../../src/Estafet.Scheduler.Plugins/Estafet.Scheduler.Plugins.csproj" />
+  </ItemGroup>
+</Project>

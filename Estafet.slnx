@@ -20,6 +20,7 @@
     <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Trolvanti/Estafet.Scheduler.Plugins.Trolvanti.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.RestConnections/Estafet.Scheduler.RestConnections.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.TcpConnections/Estafet.Scheduler.TcpConnections.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.TestPlugin/Estafet.Scheduler.TestPlugin.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Tests/Estafet.Scheduler.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Clocks.Simulated.Tests/Estafet.Scheduler.Clocks.Simulated.Tests.csproj" />
     <Project Path="scheduler/tests/Estafet.Scheduler.Core.Tests/Estafet.Scheduler.Core.Tests.csproj" />

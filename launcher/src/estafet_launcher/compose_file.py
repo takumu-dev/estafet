@@ -4,7 +4,7 @@ import yaml
 from estafet_common.program import READY_FILE
 from estafet_common.run_file import Fleet, RunFile
 
-from estafet_launcher.device_programs import device_programs
+from estafet_launcher.device_programs import DevicePrograms, standard_image
 
 type _Service = dict[str, object]
 
@@ -33,9 +33,11 @@ def _after(*services: str) -> dict[str, object]:
     return {name: {"condition": "service_started"} for name in services}
 
 
-def _service(program: str, networks: object, *, command: list[str] | None = None) -> _Service:
+def _service(image: str, networks: object, *, command: list[str] | None = None) -> _Service:
     service: _Service = {
-        "image": f"estafet-{program}:${{ESTAFET_TAG:?}}",
+        "image": image,
+        # The start command says which image is missing. It never downloads one.
+        "pull_policy": "never",
         "user": _USER,
         "networks": networks,
         "volumes": [_RUN_FILE_VOLUME],
@@ -53,14 +55,14 @@ def _service(program: str, networks: object, *, command: list[str] | None = None
 
 def _calculated_world() -> _Service:
     """Return the world without 3D. It needs no graphics processor."""
-    service = _service("world-fast", _WORLD_NETWORKS, command=["calculate"])
+    service = _service(standard_image("world-fast"), _WORLD_NETWORKS, command=["calculate"])
     service["volumes"] = [_RUN_FILE_VOLUME, _PROBLEMS_FILE_VOLUME]
     return service
 
 
 def _world(speed: float) -> _Service:
     command = ["simulate", "--speed", f"{speed:g}"]
-    service = _service("world", _WORLD_NETWORKS, command=command)
+    service = _service(standard_image("world"), _WORLD_NETWORKS, command=command)
     service["volumes"] = [
         _RUN_FILE_VOLUME,
         _PROBLEMS_FILE_VOLUME,
@@ -73,7 +75,7 @@ def _world(speed: float) -> _Service:
 
 def _window() -> _Service:
     """Return the Gazebo window. It is in the network of the world, where Gazebo sends its data."""
-    service = _service("world", None, command=["window"])
+    service = _service(standard_image("world"), None, command=["window"])
     del service["networks"]
     service["network_mode"] = "service:world"
     service["profiles"] = ["window"]
@@ -90,8 +92,8 @@ def _window() -> _Service:
     return service
 
 
-def _device(program: str, *command: str) -> _Service:
-    service = _service(program, ["devices", "link"], command=[*command])
+def _device(image: str, *command: str) -> _Service:
+    service = _service(image, ["devices", "link"], command=[*command])
     service["depends_on"] = _after("world")
     service["stop_grace_period"] = _STOP_TIME
     return service
@@ -99,7 +101,7 @@ def _device(program: str, *command: str) -> _Service:
 
 def _vehicle_broker() -> _Service:
     """Return the program that gives the messages of the fleet manager to the vehicles."""
-    service = _service(_BROKER, ["vehicles"])
+    service = _service(standard_image(_BROKER), ["vehicles"])
     # The image has no program that makes the ready file. The other programs connect again.
     del service["healthcheck"]
     service["volumes"] = []
@@ -109,37 +111,38 @@ def _vehicle_broker() -> _Service:
 
 
 def _vehicle(name: str, *options: str) -> _Service:
-    service = _device("vehicle", name, *options)
+    service = _device(standard_image("vehicle"), name, *options)
     service["networks"] = ["devices", "link", "vehicles"]
     service["depends_on"] = _after("world", _BROKER)
     return service
 
 
-def _fleet_manager(program: str, fleet: Fleet) -> _Service:
+def _fleet_manager(image: str, fleet: Fleet) -> _Service:
     # Not on the network "link": the fleet manager knows only what the vehicles tell it.
-    service = _device(program, fleet.manager.name)
+    service = _device(image, fleet.manager.name)
     service["networks"] = ["devices", "vehicles"]
     # The fleet manager stops first, so that the vehicles can end their transports.
     service["depends_on"] = _after("world", _BROKER, *(item.name for item in fleet.vehicles))
     return service
 
 
-def _fleet(programs: dict[str, str], fleet: Fleet | None, *options: str) -> dict[str, _Service]:
+def _fleet(images: dict[str, str], fleet: Fleet | None, *options: str) -> dict[str, _Service]:
     if fleet is None:
         return {}
     vehicles = {vehicle.name: _vehicle(vehicle.name, *options) for vehicle in fleet.vehicles}
     return {
         _BROKER: _vehicle_broker(),
         **vehicles,
-        fleet.manager.name: _fleet_manager(programs[fleet.manager.name], fleet),
+        fleet.manager.name: _fleet_manager(images[fleet.manager.name], fleet),
     }
 
 
 def _scheduler(devices: list[str]) -> _Service:
     # Not on the network "link": the scheduler uses only the APIs of the devices and the clock.
-    service = _service("scheduler", ["devices"])
+    service = _service(standard_image("scheduler"), ["devices"])
     service["volumes"] = [
         _RUN_FILE_VOLUME,
+        "${ESTAFET_PLUGINS:?}:/opt/estafet-plugins:ro",
         "${ESTAFET_HISTORY:?}:/var/lib/estafet",
         "${ESTAFET_NUMBERS:?}:/var/lib/estafet-numbers",
     ]
@@ -153,7 +156,7 @@ def _scheduler(devices: list[str]) -> _Service:
     return service
 
 
-def compose_file(run: RunFile, speed: float | None) -> str:
+def compose_file(run: RunFile, programs: DevicePrograms, speed: float | None) -> str:
     """Return the text of the Compose file for a run.
 
     A fast run has no 3D world and no window, and thus no speed.
@@ -162,16 +165,15 @@ def compose_file(run: RunFile, speed: float | None) -> str:
         world, moves = {"world": _calculated_world()}, ["--planned-moves"]
     else:
         world, moves = {"world": _world(speed), "window": _window()}, []
-    programs = device_programs(run)
-    devices = {arm.name: _device(programs[arm.name], arm.name, *moves) for arm in run.arms}
+    images = programs.images(run)
+    devices = {arm.name: _device(images[arm.name], arm.name, *moves) for arm in run.arms}
     devices |= {
-        machine.name: _device(programs[machine.name], machine.name) for machine in run.machines
+        machine.name: _device(images[machine.name], machine.name) for machine in run.machines
     }
     devices |= {
-        robot.name: _device(programs[robot.name], robot.name, *moves)
-        for robot in run.storage_robots
+        robot.name: _device(images[robot.name], robot.name, *moves) for robot in run.storage_robots
     }
-    devices |= _fleet(programs, run.fleet, *moves)
+    devices |= _fleet(images, run.fleet, *moves)
     services = {**world, **devices, "scheduler": _scheduler(list(devices))}
     # Docker connects an internal network only to the containers on it.
     networks = {"devices": {}, "link": {"internal": True}, "vehicles": {"internal": True}}
