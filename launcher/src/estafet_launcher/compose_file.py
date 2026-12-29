@@ -1,10 +1,12 @@
 """Writes the Docker Compose file that starts one program for each device."""
 
+from collections.abc import Mapping
+
 import yaml
 from estafet_common.program import READY_FILE
 from estafet_common.run_file import Fleet, RunFile
 
-from estafet_launcher.device_programs import DevicePrograms, standard_image
+from estafet_launcher.device_programs import standard_image
 
 type _Service = dict[str, object]
 
@@ -126,7 +128,7 @@ def _fleet_manager(image: str, fleet: Fleet) -> _Service:
     return service
 
 
-def _fleet(images: dict[str, str], fleet: Fleet | None, *options: str) -> dict[str, _Service]:
+def _fleet(images: Mapping[str, str], fleet: Fleet | None, *options: str) -> dict[str, _Service]:
     if fleet is None:
         return {}
     vehicles = {vehicle.name: _vehicle(vehicle.name, *options) for vehicle in fleet.vehicles}
@@ -156,16 +158,16 @@ def _scheduler(devices: list[str]) -> _Service:
     return service
 
 
-def compose_file(run: RunFile, programs: DevicePrograms, speed: float | None) -> str:
+def compose_file(run: RunFile, images: Mapping[str, str], speed: float | None) -> str:
     """Return the text of the Compose file for a run.
 
-    A fast run has no 3D world and no window, and thus no speed.
+    The images are those of the devices, by the name of the device. A fast run has no 3D world and
+    no window, and thus no speed.
     """
     if speed is None:
         world, moves = {"world": _calculated_world()}, ["--planned-moves"]
     else:
         world, moves = {"world": _world(speed), "window": _window()}, []
-    images = programs.images(run)
     devices = {arm.name: _device(images[arm.name], arm.name, *moves) for arm in run.arms}
     devices |= {
         machine.name: _device(images[machine.name], machine.name) for machine in run.machines

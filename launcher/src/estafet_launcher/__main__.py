@@ -87,7 +87,7 @@ def main(arguments: list[str] | None = None) -> int:
     run = combine(RunLabel(options.run, options.version, options.seed), factory, scenario, programs)
     if isinstance(run, FileProblems):
         return _show(run)
-    problems = planned_problems(scenario, run)
+    problems = planned_problems(scenario, run.parts)
     if isinstance(problems, FileProblems):
         return _show(problems)
 
@@ -105,7 +105,9 @@ def main(arguments: list[str] | None = None) -> int:
         )
         (output / "window.config").write_text(window_layout(run), encoding="utf-8")
     speed = None if options.fast else options.speed
-    (output / "compose.yaml").write_text(compose_file(run, programs, speed), encoding="utf-8")
+    (output / "compose.yaml").write_text(
+        compose_file(run, programs.images(factory), speed), encoding="utf-8"
+    )
     return 0
 
 

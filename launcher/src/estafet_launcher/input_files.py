@@ -5,14 +5,12 @@ import math
 from collections.abc import Hashable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal, cast, override
+from typing import Any, Literal, Protocol, cast, override
 
 import msgspec
 import yaml
 from estafet_common.run_file import EndPlaceType, Material, Shape, TimeLimit, VehicleTrip
-from jsonschema import Draft202012Validator
-
-from estafet_launcher.device_programs import SimulatedDevice
+from jsonschema import Draft202012Validator, ValidationError
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +18,37 @@ class FileProblems:
     """Why the files cannot be used, with one sentence for each problem."""
 
     problems: tuple[str, ...]
+
+
+type DeviceKind = Literal["arm", "machine", "storage robot", "fleet manager"]
+
+
+class Device(Protocol):
+    """What the scheduler needs to speak to a device of any kind."""
+
+    @property
+    def name(self) -> str:
+        """The name of the device in the factory."""
+
+    @property
+    def plugin(self) -> str:
+        """The part of the scheduler that knows the device."""
+
+    @property
+    def vendor(self) -> str:
+        """The company that makes the device."""
+
+    @property
+    def model(self) -> str:
+        """The name that the vendor gives to this type of device."""
+
+    @property
+    def address(self) -> str:
+        """Where the scheduler finds the device."""
+
+    @property
+    def settings(self) -> dict[str, object]:
+        """More settings for the plugin."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,6 +207,17 @@ class Factory:
     vehicles: tuple[VehicleEntry, ...] = ()
     longest_delay: float = 600.0
 
+    @property
+    def devices(self) -> tuple[tuple[DeviceKind, Device], ...]:
+        """All devices with an address, and their kinds. A vehicle has no address."""
+        areas = self.areas.values()
+        return (
+            *(("arm", area.arm) for area in areas),
+            *(("machine", machine) for area in areas for machine in area.machines),
+            *(("storage robot", area.storage.robot) for area in areas if area.storage),
+            *((("fleet manager", self.fleet_manager),) if self.fleet_manager else ()),
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class RouteEntry:
@@ -220,6 +260,26 @@ class Scenario:
     time_limits: tuple[TimeLimit, ...] = ()
     arrivals: tuple[ArrivalEntry, ...] = ()
     problems: tuple[ProblemEntry, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class SimulatedDevice:
+    """The Docker image that simulates one product.
+
+    With a type and an address, people can select the product in the visual editor.
+    """
+
+    kind: DeviceKind
+    vendor: str
+    model: str
+    image: str
+    type: str | None = None
+    """What the device does. Only a machine has it."""
+    address: str | None = None
+    """The address of the simulated device, with {name} or {ros_name} in the place of its name.
+
+    A name in ROS has no hyphens, so {ros_name} has underscores in their place.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,12 +336,12 @@ def _as_in_json(value: object) -> object:
     return value
 
 
-def _find_odd_values(value: object, position: str = "$") -> Iterator[str]:
+def _find_odd_values(value: object, position: str = "$") -> Iterator[WrongValue]:
     """Find what YAML permits and the other programs do not, such as .nan and two lines."""
     if isinstance(value, float) and not math.isfinite(value):
-        yield f"{position}: {value} is not a finite number"
+        yield WrongValue(position, f"{value} is not a finite number")
     elif isinstance(value, str) and not value.isprintable():
-        yield f"{position}: {value!r} has a character that is not possible in a text"
+        yield WrongValue(position, f"{value!r} has a character that is not possible in a text")
     elif isinstance(value, dict):
         for key, item in value.items():
             yield from _find_odd_values(key, position)
@@ -291,38 +351,95 @@ def _find_odd_values(value: object, position: str = "$") -> Iterator[str]:
             yield from _find_odd_values(item, f"{position}[{index}]")
 
 
-def _read_checked(path: Path, schema_path: Path) -> tuple[str, object] | FileProblems:
-    """Return the text of a file and its contents."""
-    try:
-        text = path.read_text(encoding="utf-8")
-        content = _as_in_json(yaml.load(text, _Loader))  # noqa: S506 - it is a SafeLoader
-    except (OSError, ValueError, RecursionError, yaml.YAMLError) as error:
-        return FileProblems((f"{path.name} cannot be read: {_reason_of(error)}",))
-    if odd := tuple(f"{path.name}, {reason}" for reason in _find_odd_values(content)):
-        return FileProblems(odd)
+@dataclass(frozen=True, slots=True)
+class WrongValue:
+    """A value in the contents of a file that is not correct."""
+
+    path: str
+    """Where the value is, for example $.areas.machining.machines[0].turn."""
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class WrongContents:
+    """Why the contents of a file do not obey their schema."""
+
+    values: tuple[WrongValue, ...]
+
+
+def _path_of(error: ValidationError) -> str:
+    """Return the path in one form for all names. The path of the library has two forms."""
+    steps = (f"[{step}]" if isinstance(step, int) else f".{step}" for step in error.absolute_path)
+    return f"${''.join(steps)}"
+
+
+def _check(content: object, schema_path: Path) -> WrongContents | None:
+    if odd := tuple(_find_odd_values(content)):
+        return WrongContents(odd)
     schema: dict[str, Any] = json.loads(schema_path.read_text(encoding="utf-8"))
     errors = sorted(Draft202012Validator(schema).iter_errors(content), key=lambda e: e.json_path)
     if errors:
+        return WrongContents(tuple(WrongValue(_path_of(error), error.message) for error in errors))
+    return None
+
+
+def _parse(text: str) -> object:
+    return _as_in_json(yaml.load(text, _Loader))  # noqa: S506 - it is a SafeLoader
+
+
+def _read_checked(path: Path, schema_path: Path) -> tuple[str, dict[str, object]] | FileProblems:
+    """Return the text of a file and its contents."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        content = _parse(text)
+    except (OSError, ValueError, RecursionError, yaml.YAMLError) as error:
+        return FileProblems((f"{path.name} cannot be read: {_reason_of(error)}",))
+    wrong = _check(content, schema_path)
+    if wrong is not None:
         return FileProblems(
-            tuple(f"{path.name}, {error.json_path}: {error.message}" for error in errors)
+            tuple(f"{path.name}, {value.path}: {value.text}" for value in wrong.values)
         )
-    return text, content
+    # The schema makes sure that the content is an object.
+    return text, cast("dict[str, object]", content)
+
+
+def _convert[Contents](text: str, content: dict[str, object], contents: type[Contents]) -> Contents:
+    # The schema makes sure that the content has no field "text".
+    return msgspec.convert({**content, "text": text}, contents)
 
 
 def _read[Contents](
     path: Path, schema_path: Path, contents: type[Contents]
 ) -> Contents | FileProblems:
     checked = _read_checked(path, schema_path)
-    if isinstance(checked, FileProblems):
-        return checked
-    text, content = checked
-    # The schema makes sure that the content is an object without a field "text".
-    return msgspec.convert({**cast("dict[str, object]", content), "text": text}, contents)
+    return checked if isinstance(checked, FileProblems) else _convert(*checked, contents)
+
+
+def _factory_schema(api_folder: Path) -> Path:
+    return api_folder / "factory-file/factory.schema.json"
 
 
 def read_factory(path: Path, api_folder: Path) -> Factory | FileProblems:
     """Read a factory file."""
-    return _read(path, api_folder / "factory-file/factory.schema.json", Factory)
+    return _read(path, _factory_schema(api_folder), Factory)
+
+
+def read_factory_contents(path: Path, api_folder: Path) -> dict[str, object] | FileProblems:
+    """Read a factory file, and return all that is in it as the values of JSON."""
+    checked = _read_checked(path, _factory_schema(api_folder))
+    if isinstance(checked, FileProblems):
+        return checked
+    contents: dict[str, object] = msgspec.to_builtins(checked[1])
+    return contents
+
+
+def parse_factory(text: str, api_folder: Path) -> Factory | WrongContents:
+    """Read the text of a factory file that a program wrote, so it is correct YAML."""
+    content = _parse(text)
+    wrong = _check(content, _factory_schema(api_folder))
+    if wrong is not None:
+        return wrong
+    return _convert(text, cast("dict[str, object]", content), Factory)
 
 
 def read_scenario(path: Path, api_folder: Path) -> Scenario | FileProblems:

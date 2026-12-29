@@ -120,6 +120,18 @@ def reaches(x: float, y: float, surface: float) -> bool:
     )
 
 
+def longest_reach(surface: float) -> float:
+    """Return how far from the arm the center of a place on a surface can be."""
+    farthest = min(
+        math.sqrt((UPPER_ARM_LENGTH + FOREARM_LENGTH) ** 2 - above_shoulder**2)
+        for above_shoulder in (
+            surface + height + TOOL_LENGTH - SHOULDER_HEIGHT
+            for height in (GRIP_HEIGHT, TRAVEL_HEIGHT)
+        )
+    )
+    return farthest - PLACE_TOLERANCE
+
+
 def hand_pose(joints: Joints) -> HandPose:
     """Return where the hand is with these joint positions."""
     yaw, shoulder, elbow, wrist, roll = joints
