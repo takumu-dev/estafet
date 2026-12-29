@@ -16,4 +16,5 @@ exec scripts/run-together.sh 2 \
   scripts/check-python.sh \
   scripts/check-runs.sh \
   scripts/check-cpp.sh \
-  scripts/check-csharp.sh
+  scripts/check-csharp.sh \
+  scripts/check-plugin-kit.sh

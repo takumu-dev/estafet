@@ -25,7 +25,14 @@ The compiler writes this version into each plugin, so a plugin always says for
 which version it was built. The version changes only when the interface changes,
 with the same meaning of the numbers as below. The scheduler refuses a plugin whose
 version does not fit. Before 1.0, the first two numbers must be the same. From 1.0, a
-plugin can be for an older version with the same first number.
+plugin can be for an older version with the same first number. The package of the interface
+has the same version, and `plugin-kit/example/Directory.Packages.props` also names it. A correction that
+changes nothing for a plugin changes only the third number.
+
+The other packages of the [plugin development kit](plugin-guide.md) have the version of the product:
+the standard tests, the connection libraries and the template. The scheduler never compares their
+version, because a plugin brings its own copies and the tests stay with the person who wrote them.
+With the version of the interface, a change of the tests would make each present plugin invalid.
 
 Before the first release, the version is `0.0.0`. The first release is `v0.1.0`.
 
@@ -44,6 +51,7 @@ A breaking change is a change that can stop something that a user made or uses:
 - the folder for plugins
 - the commands that users type, and their options
 - the interface for the device plugins of the scheduler
+- the other packages of the plugin development kit
 - saved data that a new version cannot read
 
 A change inside a program is not a breaking change.

@@ -252,6 +252,8 @@ can also have devices of other vendors.
    image.
 3. Write the vendor, the model and the plugin into your factory file.
 
+To write a plugin yourself, use the [plugin development kit](docs/plugin-guide.md).
+
 The start command loads only the plugins that the factory file names, and shows a warning for each
 one. If the scheduler cannot use a plugin, the start stops with the reason, for example that the
 plugin is for a different version of the plugin interface. A plugin cannot replace one of Estafet with the
@@ -315,35 +317,36 @@ devices until now. See
 
 The scheduler knows no device API itself. A plugin translates the orders for the
 devices of one vendor, and the factory file says which plugin each device uses. Thus a
-new vendor needs [a new plugin](CONTRIBUTING.md#support-a-new-device), and no
+new vendor needs [a new plugin](docs/plugin-guide.md), and no
 change of the planner or of the other plugins. The plugin can be a part of Estafet, or
 [come from other people](#plugins-from-other-people).
 
 ## Repository
 
-| Folder          | Contents                                                                                                       |
-| --------------- | -------------------------------------------------------------------------------------------------------------- |
-| `api/`          | The [definitions of all APIs](api/README.md)                                                                   |
-| `arm-grpc/`     | The program of an arm with a gRPC API, in Python                                                               |
-| `arm-ros2/`     | The program of an arm with a ROS 2 action, in C++                                                              |
-| `arm-text/`     | The program of an arm with text commands over TCP, in Python                                                   |
-| `cnc-opcua/`    | The program of a CNC machine with an OPC UA API, in Python                                                     |
-| `common/`       | Code that the programs of one language share                                                                   |
-| `docs/`         | Rules for [code](docs/coding-conventions.md), [versions](docs/versioning.md) and [releases](docs/releasing.md) |
-| `factories/`    | The factory files: all objects with their positions                                                            |
-| `fleet/`        | The fleet manager with a REST API, in TypeScript                                                               |
-| `inspection/`   | The program of an inspection machine with a REST API, in TypeScript                                            |
-| `launcher/`     | Makes the 3D world and the list of programs from the factory file                                              |
-| `models/`       | How all objects look in the 3D world: Blender projects and the exported models                                 |
-| `plugins/`      | The [plugins from other people](#plugins-from-other-people). Git ignores this folder                           |
-| `scenarios/`    | The scenario files: the parts of a run and their steps                                                         |
-| `scheduler/`    | The scheduler with its GraphQL API, in C#                                                                      |
-| `scripts/`      | The checks                                                                                                     |
-| `storage-soap/` | The program of a storage robot with a SOAP 1.1 API, in TypeScript                                              |
-| `vehicle/`      | The program of a vehicle with the VDA 5050 interface, in Python                                                |
-| `wash-modbus/`  | The program of a wash machine with Modbus TCP, in C++                                                          |
-| `web/`          | The web page, in TypeScript with React                                                                         |
-| `world/`        | The world program: it gives the clock and the world link, with Gazebo or with a simple calculation             |
+| Folder          | Contents                                                                                                                                                          |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api/`          | The [definitions of all APIs](api/README.md)                                                                                                                      |
+| `arm-grpc/`     | The program of an arm with a gRPC API, in Python                                                                                                                  |
+| `arm-ros2/`     | The program of an arm with a ROS 2 action, in C++                                                                                                                 |
+| `arm-text/`     | The program of an arm with text commands over TCP, in Python                                                                                                      |
+| `cnc-opcua/`    | The program of a CNC machine with an OPC UA API, in Python                                                                                                        |
+| `common/`       | Code that the programs of one language share                                                                                                                      |
+| `docs/`         | The [guide for plugins](docs/plugin-guide.md), and rules for [code](docs/coding-conventions.md), [versions](docs/versioning.md) and [releases](docs/releasing.md) |
+| `factories/`    | The factory files: all objects with their positions                                                                                                               |
+| `fleet/`        | The fleet manager with a REST API, in TypeScript                                                                                                                  |
+| `inspection/`   | The program of an inspection machine with a REST API, in TypeScript                                                                                               |
+| `launcher/`     | Makes the 3D world and the list of programs from the factory file                                                                                                 |
+| `models/`       | How all objects look in the 3D world: Blender projects and the exported models                                                                                    |
+| `plugin-kit/`   | The example plugin and the template for a new one, see the [guide](docs/plugin-guide.md)                                                                          |
+| `plugins/`      | The [plugins from other people](#plugins-from-other-people). Git ignores this folder                                                                              |
+| `scenarios/`    | The scenario files: the parts of a run and their steps                                                                                                            |
+| `scheduler/`    | The scheduler with its GraphQL API, in C#                                                                                                                         |
+| `scripts/`      | The checks                                                                                                                                                        |
+| `storage-soap/` | The program of a storage robot with a SOAP 1.1 API, in TypeScript                                                                                                 |
+| `vehicle/`      | The program of a vehicle with the VDA 5050 interface, in Python                                                                                                   |
+| `wash-modbus/`  | The program of a wash machine with Modbus TCP, in C++                                                                                                             |
+| `web/`          | The web page, in TypeScript with React                                                                                                                            |
+| `world/`        | The world program: it gives the clock and the world link, with Gazebo or with a simple calculation                                                                |
 
 [How to contribute](CONTRIBUTING.md) lists the tools and the steps for a change.
 [Security](SECURITY.md) says how to report a security problem.

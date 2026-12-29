@@ -11,7 +11,6 @@
     <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Okulavo/Estafet.Scheduler.Plugins.Okulavo.csproj" />
     <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
     <Compile Include="../Shared/ScriptedServer.cs" />
-    <Compile Include="../Shared/WebTestDevice.cs" />
     <None
       Include="../../../api/inspection/examples/*.json"
       LinkBase="inspection"

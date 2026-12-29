@@ -4,6 +4,7 @@ using Estafet.Scheduler.Plugins.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Xunit.Sdk;
 
 namespace Estafet.Scheduler.Plugins.Tests.TwoApis;
 
@@ -23,10 +24,33 @@ public sealed class TextMachineTests : MachinePluginRules<AcmePlugin>
         await rules.An_order_continues_with_the_same_number_after_a_lost_connection();
     }
 
+    /// <summary>The person who writes a plugin must see why no test starts.</summary>
+    [Fact]
+    public async Task The_standard_tests_show_why_the_plugin_refuses_the_test_device()
+    {
+        await using WrongAddressRules rules = new();
+
+        FailException error =
+            await Assert.ThrowsAsync<FailException>(async () => await rules.InitializeAsync());
+
+        Assert.StartsWith(
+            "The plugin refused the test device: The address \"http://",
+            error.Message,
+            StringComparison.Ordinal);
+    }
+
     protected override DeviceProduct Product => AcmePlugin.TextMachine;
 
     protected override Task<TestDevice> StartDeviceAsync() =>
         Task.FromResult<TestDevice>(new TextDevice());
+
+    private sealed class WrongAddressRules : MachinePluginRules<AcmePlugin>
+    {
+        protected override DeviceProduct Product => AcmePlugin.TextMachine;
+
+        protected override Task<TestDevice> StartDeviceAsync() =>
+            Task.FromResult<TestDevice>(new TextDevice(scheme: "http"));
+    }
 
     private sealed class SlowDeviceRules : MachinePluginRules<AcmePlugin>
     {
@@ -40,17 +64,19 @@ public sealed class TextMachineTests : MachinePluginRules<AcmePlugin>
     {
         private readonly TextServer _server;
         private readonly TimeSpan _startTime;
+        private readonly string _scheme;
         private volatile OrderState _state = OrderState.Accepted;
         private volatile bool _refusesOrders;
 
-        public TextDevice(TimeSpan startTime = default)
+        public TextDevice(TimeSpan startTime = default, string scheme = "tcp")
         {
+            _scheme = scheme;
             _startTime = startTime;
             _server = new TextServer(() => _refusesOrders ? OrderState.Failed : _state);
         }
 
         public override string Address =>
-            string.Create(CultureInfo.InvariantCulture, $"tcp://127.0.0.1:{_server.Port}");
+            string.Create(CultureInfo.InvariantCulture, $"{_scheme}://127.0.0.1:{_server.Port}");
 
         public override IReadOnlyList<int> OrderNumbers =>
         [
@@ -120,11 +146,6 @@ public sealed class RestMachineTests : MachinePluginRules<AcmePlugin>
 
     private sealed class RestDevice : WebTestDevice
     {
-        protected override void AddServices(WebApplicationBuilder builder)
-        {
-            // The API needs no services.
-        }
-
         protected override void MapApi(WebApplication server)
         {
             _ = server.MapPost("/orders/{order}", (int order) =>

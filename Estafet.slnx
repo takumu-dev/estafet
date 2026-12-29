@@ -3,6 +3,9 @@
     <Project Path="common/csharp/src/Estafet.Common/Estafet.Common.csproj" />
     <Project Path="common/csharp/tests/Estafet.Common.Tests/Estafet.Common.Tests.csproj" />
   </Folder>
+  <Folder Name="/plugin-kit/">
+    <Project Path="plugin-kit/Estafet.Scheduler.Plugins.Template.csproj" />
+  </Folder>
   <Folder Name="/scheduler/">
     <Project Path="scheduler/src/Estafet.Scheduler/Estafet.Scheduler.csproj" />
     <Project Path="scheduler/src/Estafet.Scheduler.Clocks.Simulated/Estafet.Scheduler.Clocks.Simulated.csproj" />

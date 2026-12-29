@@ -9,7 +9,6 @@
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Spulvana/Estafet.Scheduler.Plugins.Spulvana.csproj" />
     <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
-    <Compile Include="../Shared/TcpTestServer.cs" />
     <None
       Include="../../../api/wash-modbus/examples/*.txt"
       LinkBase="wash-modbus"

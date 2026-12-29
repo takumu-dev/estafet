@@ -25,4 +25,12 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
+
+  <!-- For the packages of the plugin development kit. -->
+  <PropertyGroup>
+    <Authors>The Estafet authors</Authors>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/takumu-dev/estafet</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/takumu-dev/estafet</RepositoryUrl>
+  </PropertyGroup>
 </Project>

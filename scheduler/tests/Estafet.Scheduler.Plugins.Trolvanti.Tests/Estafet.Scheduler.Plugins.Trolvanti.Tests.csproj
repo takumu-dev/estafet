@@ -11,7 +11,6 @@
     <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Trolvanti/Estafet.Scheduler.Plugins.Trolvanti.csproj" />
     <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
     <Compile Include="../Shared/ScriptedServer.cs" />
-    <Compile Include="../Shared/WebTestDevice.cs" />
     <None
       Include="../../../api/fleet/examples/*.json"
       LinkBase="fleet"

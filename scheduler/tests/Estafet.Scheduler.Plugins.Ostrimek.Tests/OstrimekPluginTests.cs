@@ -1,6 +1,5 @@
 using Estafet.Api.Arm.V1;
 using Estafet.Scheduler.Plugins.Testing;
-using Estafet.Scheduler.Plugins.Tests;
 using Grpc.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Server.Kestrel.Core;

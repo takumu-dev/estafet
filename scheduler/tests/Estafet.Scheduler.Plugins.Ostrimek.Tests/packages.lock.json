@@ -151,7 +151,7 @@
         "type": "Project",
         "dependencies": {
           "Estafet.Scheduler.GrpcConnections": "[0.0.0, )",
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "Google.Protobuf": "[3.37.1, )",
           "Grpc.Net.Client": "[2.85.0, )"
         }
@@ -159,7 +159,7 @@
       "estafet.scheduler.plugins.testing": {
         "type": "Project",
         "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins": "[0.7.0, )",
           "Microsoft.Extensions.TimeProvider.Testing": "[10.11.1, )",
           "xunit.v3.assert": "[4.0.4, )",
           "xunit.v3.extensibility.core": "[4.0.4, )"

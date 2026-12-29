@@ -14,7 +14,5 @@
     <!-- One test plugin supports two products with different APIs. -->
     <ProjectReference Include="../../src/Estafet.Scheduler.RestConnections/Estafet.Scheduler.RestConnections.csproj" />
     <ProjectReference Include="../../src/Estafet.Scheduler.TcpConnections/Estafet.Scheduler.TcpConnections.csproj" />
-    <Compile Include="../Shared/TcpTestServer.cs" />
-    <Compile Include="../Shared/WebTestDevice.cs" />
   </ItemGroup>
 </Project>

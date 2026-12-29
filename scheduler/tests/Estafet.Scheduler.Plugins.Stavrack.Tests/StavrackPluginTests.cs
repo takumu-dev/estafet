@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using Estafet.Scheduler.Plugins.Testing;
-using Estafet.Scheduler.Plugins.Tests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -69,11 +68,6 @@ public sealed class StavrackPluginTests : StorageRobotPluginRules<StavrackPlugin
 
     private sealed class TestRobot : WebTestDevice
     {
-        protected override void AddServices(WebApplicationBuilder builder)
-        {
-            // The API needs no services.
-        }
-
         protected override void MapApi(WebApplication server) =>
             _ = server.MapPost("/storage", async (HttpRequest request, CancellationToken cancelled) =>
             {
