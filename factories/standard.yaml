@@ -2,6 +2,8 @@
 version: 1
 name: standard
 planned_times: { arm_move: 17, storage_move: 10, vehicle_trip: { fixed: 5, per_meter: 2.6 } }
+# A step that needs 10 minutes more than planned ends the run with an error.
+longest_delay: 600
 areas:
   inspection:
     arm:

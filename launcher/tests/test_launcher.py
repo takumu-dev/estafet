@@ -133,6 +133,19 @@ def test_the_run_file_has_all_that_is_necessary_to_do_the_run_again(root: Path) 
     assert run.scenario_file == (root / "scenarios/one-part.yaml").read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(
+    ("line", "seconds"),
+    [("longest_delay: 0.5\n", 0.5), ("", 600.0)],
+    ids=["in the file", "standard"],
+)
+def test_the_run_has_the_longest_delay_of_a_step(root: Path, line: str, seconds: float) -> None:
+    _change(root / "factories/standard.yaml", "longest_delay: 600\n", line)
+
+    assert _launch(root) == 0
+
+    assert _run(root).longest_delay == seconds
+
+
 def test_the_scheduler_gets_the_plugin_data_of_each_device_without_a_change(root: Path) -> None:
     _change(
         root / "factories/standard.yaml",
@@ -533,6 +546,9 @@ def test_a_different_factory_can_replace_the_one_in_the_scenario(root: Path) -> 
             ("arm_move: 17", "arm_move: 1.0e+300"),
             "$.planned_times.arm_move",
         ),
+        ("factories/standard.yaml", ("delay: 600", "delay: 0"), "$.longest_delay: 0"),
+        ("factories/standard.yaml", ("delay: 600", "delay: -5"), "$.longest_delay: -5"),
+        ("factories/standard.yaml", ("delay: 600", "delay: 86401"), "$.longest_delay: 86401"),
         ("scenarios/one-part.yaml", ("1: 20", "1: 1.0e+300"), "1e+300 is greater than the maximum"),
         ("scenarios/one-part.yaml", ("1: 20", "99999999999: 20"), "99999999999"),
     ],

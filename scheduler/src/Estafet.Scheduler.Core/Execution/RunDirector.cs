@@ -103,7 +103,13 @@ internal sealed class RunDirector(
                     found.StoppedByTime));
                 events.Publish(new RunStarted(now));
                 PlanKeeper keeper = new(run, plan, updater, clock, events, realTime);
-                Executor executor = new(devices, clock, numbers, events, keeper);
+                Executor executor = new(
+                    devices,
+                    clock,
+                    numbers,
+                    events,
+                    keeper,
+                    new StepLimits(run.LongestDelay, clock, realTime));
                 Task<RunEnded> execution = executor.ExecuteAsync(plan, stop, abort);
                 hold.Dispose();
                 return await execution;

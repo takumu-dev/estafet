@@ -13,6 +13,7 @@
     "factory",
     "scenario",
     "planned_arm_move",
+    "longest_delay",
     "arms",
     "machines",
     "storage_robots",
@@ -50,6 +51,11 @@
     "factory": { "type": "string" },
     "scenario": { "type": "string" },
     "planned_arm_move": { "type": "number", "exclusiveMinimum": 0 },
+    "longest_delay": {
+      "description": "The maximum time of a step is its planned time and this time. When a step needs more, the run ends with an error.",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
     "arms": {
       "type": "array",
       "items": {

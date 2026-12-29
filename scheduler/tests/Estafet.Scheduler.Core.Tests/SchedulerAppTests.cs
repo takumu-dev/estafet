@@ -244,6 +244,45 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_step_that_never_ends_ends_the_run_and_the_page_and_the_saved_run_show_the_reason()
+    {
+        const string reason =
+            "The device inspection-1 did not end step 2 of part B1 in its maximum time of 620 seconds.";
+        _machine.HoldOrders();
+        HttpClient page = await StartAsync();
+        await StartRunAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(20));
+        while (!_recorder.Events.OfType<OrderReported>().Any(report => report.Step.Number == 2))
+        {
+            await Task.Delay(1, Cancellation);
+        }
+
+        _clock.AdvanceTo(TimeSpan.FromSeconds(700));
+        _ = await _recorder.WaitForAsync<RunEnded>();
+
+        JsonElement run = await QueryAsync(
+            page, "{ run { state error { device reason } steps { state failure } } }");
+        Assert.Equal(
+            $$$"""
+            {"run":{"state":"FAILED",
+            "error":{"device":"inspection-1","reason":"{{{reason}}}"},
+            "steps":[{"state":"DONE","failure":null},
+            {"state":"FAILED","failure":"{{{reason}}}"},
+            {"state":"PLANNED","failure":null}]}}
+            """.ReplaceLineEndings(""),
+            run.GetRawText());
+        Assert.Equal(
+            [$"failed|inspection-1|{reason}"],
+            ReadRows("SELECT state || '|' || error_device || '|' || error FROM run"));
+        Assert.Equal(
+            [$"2|failed|{reason}"],
+            ReadRows(
+                """
+                SELECT concat_ws('|', step, state, failure) FROM order_report WHERE state = 'failed'
+                """));
+    }
+
+    [Fact]
     public async Task The_run_ends_with_an_error_when_the_clock_is_away()
     {
         _arm.HoldOrders();

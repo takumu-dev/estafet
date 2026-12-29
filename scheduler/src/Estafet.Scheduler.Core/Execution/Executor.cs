@@ -17,12 +17,14 @@ namespace Estafet.Scheduler.Execution;
 /// <param name="numbers">Gives the numbers of the orders.</param>
 /// <param name="events">Gets the events of the run.</param>
 /// <param name="keeper">Makes the new plans.</param>
+/// <param name="limits">Knows how long each step can take.</param>
 internal sealed class Executor(
     DeviceSet devices,
     IRunningClock clock,
     OrderNumbers numbers,
     RunEventPublisher events,
-    IPlanKeeper keeper)
+    IPlanKeeper keeper,
+    StepLimits limits)
 {
     private readonly ActiveTransports _transports = new();
 
@@ -42,6 +44,10 @@ internal sealed class Executor(
     /// <summary>The first failure of the run. After it, no step starts.</summary>
     private RunOutcome.Failed? _failure;
 
+    /// <summary>The step of the first failure. Two devices can fail at the same time, and the run must
+    /// then always give the same one as the reason.</summary>
+    private (TimeSpan Time, int Number) _failedStep;
+
     /// <summary>Does all steps of a plan, and of the plans after it. The first steps start before the
     /// first wait.</summary>
     /// <param name="plan">The steps, in the sequence of their start.</param>
@@ -53,7 +59,7 @@ internal sealed class Executor(
         using var noMoreSteps = CancellationTokenSource.CreateLinkedTokenSource(stop, abort);
         await using CancellationTokenRegistration onStop =
             noMoreSteps.Token.Register(() => _news.Writer.TryWrite(new News()));
-        OrderSender sender = new(devices, clock, _transports, events);
+        OrderSender sender = new(devices, clock, _transports, events, limits);
         using WakeTimer timer = new(clock, hold => _news.Writer.TryWrite(new News(Hold: hold)));
         Use(plan, []);
         TimeSpan end = clock.Now;
@@ -165,7 +171,12 @@ internal sealed class Executor(
         _ = _active.Remove(step.Number);
         _ = _done.Add(step.Number);
         _transports.End(step, report);
-        _failure ??= FailureOf(step, report);
+        if (FailureOf(step, report) is RunOutcome.Failed failure
+            && (_failure is null || (time, step.Number).CompareTo(_failedStep) < 0))
+        {
+            (_failure, _failedStep) = (failure, (time, step.Number));
+        }
+
         if (report.State is OrderState.Done)
         {
             keeper.End(step, report, time);

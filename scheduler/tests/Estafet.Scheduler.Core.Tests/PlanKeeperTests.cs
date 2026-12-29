@@ -68,6 +68,44 @@ public sealed class PlanKeeperTests : IDisposable
         }
     }
 
+    /// <summary>After its maximum time, the step is failed. So no plan expects a later end.</summary>
+    [Fact]
+    public async Task A_late_step_gets_no_more_time_than_its_maximum()
+    {
+        (PlanKeeper keeper, Plan plan) =
+            Start(RunWith(parts: 1) with { LongestDelay = Seconds(90) });
+        PlannedStep move = Do(keeper, plan.Steps[0], Seconds(17));
+        keeper.Start(plan.Steps[1], move.End);
+        TimeSpan end = plan.Steps[1].End;
+
+        _ = keeper.Look(end + Seconds(5) + _moment);
+        Plan next = await MakePlanAsync(keeper, end + Seconds(6));
+        AssertNear(end + Seconds(60), next.Steps[0].Start);
+        _ = keeper.Look(end + Seconds(60) + _moment);
+        next = await MakePlanAsync(keeper, end + Seconds(61));
+        AssertNear(end + Seconds(90), next.Steps[0].Start);
+
+        Assert.Null(keeper.Look(end + Seconds(62)));
+        Assert.Null(keeper.Look(end + Seconds(90)));
+        Assert.False(keeper.NeedsPlan(end + Seconds(91)));
+    }
+
+    [Fact]
+    public async Task A_device_that_says_a_much_later_end_gets_no_more_time_than_the_maximum()
+    {
+        (PlanKeeper keeper, Plan plan) =
+            Start(RunWith(parts: 1) with { LongestDelay = Seconds(90) });
+        keeper.Start(plan.Steps[0], TimeSpan.Zero);
+
+        keeper.Report(
+            plan.Steps[0], new OrderReport(OrderState.Running, ExpectedEnd: TimeSpan.FromHours(2)));
+        Assert.Equal(Seconds(1) + _moment, keeper.Look(Seconds(1)));
+        Plan next = await MakePlanAsync(keeper, Seconds(2));
+
+        AssertNear(plan.Steps[0].End + Seconds(90), next.Steps[0].Start);
+        Assert.Null(keeper.Look(Seconds(3)));
+    }
+
     [Fact]
     public void A_device_that_says_a_later_end_causes_a_new_plan_immediately()
     {

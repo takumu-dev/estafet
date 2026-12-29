@@ -108,7 +108,9 @@ public sealed class WholeRunTests
             clock,
             events,
             new FakeTimeProvider());
-        Executor executor = new(factory.Devices, clock, Example.OrderNumbers(), events, keeper);
+        Executor executor = new(
+            factory.Devices, clock, Example.OrderNumbers(), events, keeper,
+            new StepLimits(run.LongestDelay, clock, new FakeTimeProvider()));
         Task<RunEnded> execution;
         using (clock.Hold())
         {

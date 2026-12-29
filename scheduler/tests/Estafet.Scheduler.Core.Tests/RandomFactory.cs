@@ -32,6 +32,8 @@ internal sealed class RandomFactory(int seed)
         return example with
         {
             PlannedArmMove = Time(5, 20),
+            // The random delays of these tests are at most 5 times the longest program.
+            LongestDelay = TimeSpan.FromSeconds(1000),
             Arms =
             [
                 .. areas.Select(area => example.Arms[0] with

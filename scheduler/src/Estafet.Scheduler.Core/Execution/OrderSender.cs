@@ -10,8 +10,13 @@ namespace Estafet.Scheduler.Execution;
 /// <param name="clock">The clock of the run.</param>
 /// <param name="transports">Knows where the vehicles are.</param>
 /// <param name="events">Gets the events of the orders.</param>
+/// <param name="limits">Knows how long each step can take.</param>
 internal sealed class OrderSender(
-    DeviceSet devices, IRunningClock clock, ActiveTransports transports, RunEventPublisher events)
+    DeviceSet devices,
+    IRunningClock clock,
+    ActiveTransports transports,
+    RunEventPublisher events,
+    StepLimits limits)
 {
     private readonly OrderSequence _orders = new();
 
@@ -24,57 +29,56 @@ internal sealed class OrderSender(
     public async Task SendAsync(
         int number, PlannedStep step, Action<StepReport> onChange, CancellationToken abort)
     {
-        // The clock stands still until the device has the order, and again from the last report until
-        // the next steps start.
-        IClockHold hold = clock.Hold();
+        OrderProgress progress = new(number, step, clock, events, onChange);
         OrderSequence.Turn turn = _orders.Next(step.Device);
         events.Publish(new StepStarted(clock.Now, number, step));
-        await turn.WaitAsync();
+        bool canSend = await turn.WaitAsync();
+        using StepLimit limit = limits.Start(step);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(abort);
 
         void OnReport(OrderReport report)
         {
-            turn.End();
-            IClockHold earlier = hold;
-            if (report.IsFinal)
+            if (progress.Add(report))
             {
-                hold = clock.Hold();
+                limit.Accept();
+                turn.End(isAnswered: true);
             }
-            else
-            {
-                OrderReport inTimeOfRun = InTimeOfRun(report);
-                events.Publish(new OrderReported(clock.Now, number, step, inTimeOfRun));
-                onChange(new StepReport(step, inTimeOfRun, clock.Now, clock.Hold()));
-            }
-
-            clock.CountReport(number);
-            earlier.Dispose();
         }
 
-        OrderReport last;
-        try
-        {
-            last = await SendOrderAsync(number, step, OnReport, abort);
-        }
-        catch (OperationCanceledException) when (abort.IsCancellationRequested)
-        {
-            last = OrderReport.Failed("The scheduler stopped before the order ended.");
-            OnReport(last);
-        }
-
-        // A device can also end an order without a report before.
-        turn.End();
-        last = InTimeOfRun(last);
-        if (last.EndedAt is TimeSpan endedAt)
-        {
-            // The device can get a time, and end its order, before the scheduler gets this time.
-            await ((Task)hold.WaitUntilAsync(endedAt, abort))
-                .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        }
-
+        Task<OrderReport> order = canSend
+            ? SendOrderAsync(number, step, OnReport, stop.Token)
+            : Task.FromResult(OrderReport.Failed(
+                $"The device {step.Device} did not get step {step.Number} of part {step.Part}, because it "
+                + "did not accept an order before."));
+        (OrderReport last, IClockHold hold) = progress.End(await EndOfAsync(order, limit, abort));
+        // The plugin does not follow the order any more, but the device can continue.
+        await stop.CancelAsync();
+        // The device can end the step too late, and say this before the clock shows it.
+        last = last.EndedAt > limit.End ? limit.NotEnded : last;
         TimeSpan end = last.EndedAt ?? clock.Now;
+        // The device can get a time, and end its order, before the scheduler gets this time.
+        await ((Task)hold.WaitUntilAsync(end, abort))
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
         events.Publish(new OrderReported(clock.Now, number, step, last));
         events.Publish(new StepEnded(end, number, step, last));
         onChange(new StepReport(step, last, end, hold));
+        // The orders that wait for a silent device end after this one, so the run has the first reason.
+        turn.End(isAnswered: canSend && !limit.Reached.IsCompleted);
+    }
+
+    /// <summary>Waits for the end of an order. An order without an end is failed.</summary>
+    private static async Task<OrderReport> EndOfAsync(
+        Task<OrderReport> order, StepLimit limit, CancellationToken abort)
+    {
+        try
+        {
+            return await await Task.WhenAny(order, limit.Reached);
+        }
+        catch (OperationCanceledException) when (abort.IsCancellationRequested)
+        {
+            return OrderReport.Failed("The scheduler stopped before the order ended.");
+        }
     }
 
     private Task<OrderReport> SendOrderAsync(
@@ -122,18 +126,4 @@ internal sealed class OrderSender(
             _ => throw new NotSupportedException($"No device can do the task {step.Task}."),
         };
     }
-
-    /// <summary>Removes the times of a different clock from a report.</summary>
-    private OrderReport InTimeOfRun(OrderReport report) =>
-        clock.DevicesUseIt
-            ? report
-            : report with { AcceptedAt = null, EndedAt = null, ExpectedEnd = null };
 }
-
-/// <summary>A report about a step.</summary>
-/// <param name="Step">The step.</param>
-/// <param name="Report">The report, with times of the run.</param>
-/// <param name="Time">When the device made it.</param>
-/// <param name="Hold">The clock stands still until the receiver used the report.</param>
-internal sealed record StepReport(
-    PlannedStep Step, OrderReport Report, TimeSpan Time, IClockHold Hold);

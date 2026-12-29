@@ -14,7 +14,8 @@ internal sealed class RunProgress
     public static readonly TimeSpan PermittedDelay = TimeSpan.FromSeconds(5);
 
     /// <summary>A device does not say when a late step ends. The plan then uses an end that is this much
-    /// later, and again when this time also passes.</summary>
+    /// later, and again when this time also passes. It never uses an end after the maximum time of the step.
+    /// </summary>
     private static readonly TimeSpan _extraTime = TimeSpan.FromMinutes(1);
 
     private readonly RunFile _run;
@@ -65,7 +66,7 @@ internal sealed class RunProgress
 
     public void Start(PlannedStep step, TimeSpan now)
     {
-        StartedStep started = new(WithRealVehicle(step), now);
+        StartedStep started = new(WithRealVehicle(step), now, step.MaximumTime(_run.LongestDelay));
         _started.Add(started);
         _byNumber.Add(step.Number, started);
         _ = _remaining.RemoveAll(other => other.Number == step.Number);
@@ -106,11 +107,11 @@ internal sealed class RunProgress
         .Where(started => started.EndAt(now) > started.PlannedEnd)
         .MaxBy(started => started.EndAt(now) - started.PlannedEnd)?.Step;
 
-    /// <summary>Returns the next time when a step without a report becomes late, or null when no device
-    /// works.</summary>
+    /// <summary>Returns the next time when a step without a report becomes late, or null when there is no
+    /// such time.</summary>
     public TimeSpan? NextDelay(TimeSpan now) => _started
         .Where(started => started.End is null)
-        .Select(started => (TimeSpan?)started.NextDelay(now))
+        .Select(started => started.NextDelay(now))
         .Min();
 
     private void Exchange(string planned, string real)
@@ -142,8 +143,11 @@ internal sealed class RunProgress
         : step;
 
     /// <summary>A step that a device does now, or did.</summary>
-    private sealed class StartedStep(PlannedStep step, TimeSpan start)
+    private sealed class StartedStep(PlannedStep step, TimeSpan start, TimeSpan maximum)
     {
+        /// <summary>After this time, the step is failed.</summary>
+        private readonly TimeSpan _latestEnd = start + maximum;
+
         public PlannedStep Step { get; set; } = step;
 
         /// <summary>The end that the last plan knew.</summary>
@@ -163,6 +167,22 @@ internal sealed class RunProgress
                 return end;
             }
 
+            TimeSpan expected = EndWithoutLimit(now);
+            return expected < _latestEnd ? expected : PlanTime.Latest(_latestEnd, now);
+        }
+
+        /// <summary>Returns the next time when the known end can change without a report, or null when this
+        /// is not before the latest end.</summary>
+        public TimeSpan? NextDelay(TimeSpan now)
+        {
+            TimeSpan next = now <= ExpectedEnd + PermittedDelay
+                ? ExpectedEnd + PermittedDelay + TimeSpan.FromTicks(1)
+                : EndWithoutLimit(now);
+            return next < _latestEnd ? next : null;
+        }
+
+        private TimeSpan EndWithoutLimit(TimeSpan now)
+        {
             if (now <= ExpectedEnd + PermittedDelay)
             {
                 return now > ExpectedEnd ? now : ExpectedEnd;
@@ -171,9 +191,5 @@ internal sealed class RunProgress
             double count = Math.Floor((now - ExpectedEnd) / _extraTime) + 1;
             return ExpectedEnd + (count * _extraTime);
         }
-
-        public TimeSpan NextDelay(TimeSpan now) => now <= ExpectedEnd + PermittedDelay
-            ? ExpectedEnd + PermittedDelay + TimeSpan.FromTicks(1)
-            : EndAt(now);
     }
 }

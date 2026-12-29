@@ -13,6 +13,7 @@ public sealed class RunFileReaderTests
 
         Assert.Equal(("20261226-120000-example", 1), (run.Run, run.Seed));
         Assert.Equal(TimeSpan.FromSeconds(17), run.PlannedArmMove);
+        Assert.Equal(TimeSpan.FromMinutes(10), run.LongestDelay);
         Arm arm = Assert.Single(run.Arms);
         Assert.Equal(
             ("arm-2", "inspection", "arm-grpc", "Ostrimek", "T6", "http://arm-2:50051", "{}"),
@@ -103,6 +104,7 @@ public sealed class RunFileReaderTests
 
     [Theory]
     [InlineData("\"plugin\": \"arm-grpc\",", "", "plugin")]
+    [InlineData("\"longest_delay\": 600,", "", "longest_delay")]
     [InlineData("\"end_type\": \"waiting\"", "\"end_type\": \"moon\"", "$.parts[0].end_type")]
     [InlineData("\"run\": \"20261226-120000-example\",", "", "run")]
     [InlineData("{", "[", "$")]

@@ -12,6 +12,7 @@ internal sealed record RunFile(
     string Factory,
     string Scenario,
     TimeSpan PlannedArmMove,
+    TimeSpan LongestDelay,
     IReadOnlyList<Arm> Arms,
     IReadOnlyList<Machine> Machines,
     IReadOnlyList<StorageRobot> StorageRobots,

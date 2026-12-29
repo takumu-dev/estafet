@@ -276,6 +276,7 @@ def combine(label: RunLabel, factory: Factory, scenario: Scenario) -> RunFile | 
         factory=factory.name,
         scenario=scenario.name,
         planned_arm_move=factory.planned_times.arm_move,
+        longest_delay=factory.longest_delay,
         arms=arms,
         machines=machines,
         storage_robots=storage_robots,

@@ -33,6 +33,10 @@ internal static class Example
     public static OrderNumbers OrderNumbers() => Assert.IsType<Checked<OrderNumbers>.Valid>(
         Execution.OrderNumbers.Open("", new FakeTimeProvider())).Value;
 
+    /// <summary>No step comes to its maximum time, because this time stands still.</summary>
+    public static StepLimits NoStepLimits() =>
+        new(TimeSpan.FromDays(1), new TestClock(), new FakeTimeProvider());
+
     /// <summary>One part, one arm, one inspection machine and some places.</summary>
     public static RunFile Run(int parts = 1, int places = 3, int stepsPerPart = 1) => new(
         Run: "run-7",
@@ -43,6 +47,7 @@ internal static class Example
         Factory: "standard",
         Scenario: "one-part",
         PlannedArmMove: TimeSpan.FromSeconds(17),
+        LongestDelay: TimeSpan.FromSeconds(600),
         Arms:
         [
             new Arm(

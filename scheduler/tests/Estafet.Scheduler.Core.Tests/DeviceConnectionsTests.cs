@@ -107,7 +107,8 @@ public sealed class DeviceConnectionsTests
                 new WatchedClock(_clock),
                 Example.OrderNumbers(),
                 new RunEventPublisher([]),
-                new FakePlanKeeper())
+                new FakePlanKeeper(),
+                Example.NoStepLimits())
             .ExecuteAsync(plan, Cancellation, Cancellation);
 
         Assert.IsType<RunOutcome.Done>(end.Outcome);
