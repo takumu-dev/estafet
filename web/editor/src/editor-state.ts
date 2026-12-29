@@ -38,11 +38,8 @@ export function startEditing(factory: Factory): EditorState {
 export function reduce(state: EditorState, action: EditorAction): EditorState {
   switch (action.kind) {
     case "change": {
-      const isSameField = action.field !== undefined && action.field === state.field;
-      const history = isSameField
-        ? { ...state.history, present: action.factory }
-        : record(state.history, action.factory);
-      return { ...state, history, field: action.field, selected: action.select ?? state.selected };
+      const { history, field } = changeHistory(state, action.factory, action.field);
+      return { ...state, history, field, selected: action.select ?? state.selected };
     }
     case "select":
       return { ...state, selected: action.path, field: undefined };
@@ -55,6 +52,27 @@ export function reduce(state: EditorState, action: EditorAction): EditorState {
   }
 }
 
+function changeHistory(
+  { history, field: lastField }: EditorState,
+  factory: Factory,
+  field: string | undefined,
+): Pick<EditorState, "history" | "field"> {
+  const last = history.past.at(-1);
+  if (field === undefined || field !== lastField || !last) {
+    return isSame(factory, history.present)
+      ? { history, field: undefined }
+      : { history: record(history, factory), field };
+  }
+  // The user wrote the old value again, or a wrong one, so there is no change that they can undo.
+  return isSame(factory, last)
+    ? { history: { ...undo(history), future: [] }, field: undefined }
+    : { history: { ...history, present: factory }, field };
+}
+
+function isSame(one: Factory, other: Factory): boolean {
+  return one === other || JSON.stringify(one) === JSON.stringify(other);
+}
+
 export function hasChanges(state: EditorState): boolean {
-  return state.history.present !== state.saved;
+  return !isSame(state.history.present, state.saved);
 }

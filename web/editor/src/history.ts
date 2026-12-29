@@ -13,9 +13,6 @@ export function startHistory<State>(present: State): History<State> {
 }
 
 export function record<State>(history: History<State>, next: State): History<State> {
-  if (next === history.present) {
-    return history;
-  }
   return {
     past: [...history.past, history.present].slice(-maximumLength),
     present: next,

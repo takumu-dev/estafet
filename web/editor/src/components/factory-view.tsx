@@ -1,7 +1,14 @@
 import { useEffect, useReducer, useState, type ReactElement } from "react";
 import { add, type Addition, type Surroundings } from "../additions.js";
-import { canRemove, moveTo, moveVehicle, removeObject, turnObject } from "../changes.js";
-import type { EditorSource, FactoryError, FactorySummary } from "../editor-source.js";
+import {
+  canRemove,
+  moveTo,
+  moveVehicle,
+  removeObject,
+  renameObject,
+  turnObject,
+} from "../changes.js";
+import type { EditorSource, FactorySummary } from "../editor-source.js";
 import { hasChanges, reduce, startEditing } from "../editor-state.js";
 import type { Factory, PlannedTimes } from "../factory.js";
 import { objectAt, type FactoryObject } from "../objects.js";
@@ -19,22 +26,26 @@ interface FactoryViewProps {
   summary: FactorySummary;
   /** The factory in the file. */
   factory: Factory;
+  /** The revision of this file. */
+  revision: string;
   products: readonly Product[];
   plannedTimes: Partial<PlannedTimes>;
   /** The page shows the start command from the start, because the factory is a new copy. */
   isNew: boolean;
   onChanges: (hasChanges: boolean) => void;
   onCopied: (name: string) => void;
+  onSaved: () => void;
 }
 
 /** One factory with all that the user can do with it. */
 export function FactoryView(props: FactoryViewProps): ReactElement {
-  const { source, summary, products, plannedTimes, onChanges, onCopied } = props;
+  const { source, summary, products, plannedTimes, onChanges, onCopied, onSaved } = props;
   const { isReadOnly } = summary;
   const [state, dispatch] = useReducer(reduce, props.factory, startEditing);
   const [isCopying, setIsCopying] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(props.isNew);
+  const [revision, setRevision] = useState(props.revision);
   const [refusal, setRefusal] = useState<readonly string[]>([]);
 
   const factory = state.history.present;
@@ -84,13 +95,15 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
     setIsSaving(true);
     setRefusal([]);
     try {
-      const errors = await source.saveFactory(name, factory, isNew);
-      if (errors.length > 0) {
-        setRefusal(errors.map((error: FactoryError) => error.text));
+      const result = await source.saveFactory(name, factory, isNew ? undefined : revision);
+      if (result.kind === "refused") {
+        setRefusal(result.errors.map((error) => error.text));
       } else if (isNew) {
         onCopied(name);
       } else {
         dispatch({ kind: "saved", factory });
+        setRevision(result.revision);
+        onSaved();
         setIsSaved(true);
       }
     } catch (error) {
@@ -100,7 +113,8 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
     }
   };
 
-  const canSave = isChecked && checked.errors.length === 0 && !isSaving;
+  // The program checks the factory again when it saves it, so the user does not wait for the check.
+  const canSave = checked.errors.length === 0 && !isSaving;
   return (
     <>
       <div className="toolbar" role="toolbar" aria-label="Changes">
@@ -221,7 +235,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
             <StartCommand name={summary.name} scenarios={checked.scenarios} />
           )}
           {!isReadOnly && <AddForm factory={factory} products={products} onAdd={addObject} />}
-          {checkedFactory && (
+          {checkedFactory && failure === undefined && (
             <ErrorList
               errors={checked.errors}
               onSelect={(error) => {
@@ -237,6 +251,14 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
               errors={checked.errorsOf(selected)}
               isReadOnly={isReadOnly}
               onChange={change}
+              onRename={(name) => {
+                dispatch({
+                  kind: "change",
+                  factory: renameObject(factory, selected, name, products),
+                  // The path of an area has its name.
+                  select: selected.kind === "area" ? `$.areas.${name}` : selected.path,
+                });
+              }}
               onRemove={() => {
                 remove(selected);
               }}

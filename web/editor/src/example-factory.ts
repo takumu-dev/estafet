@@ -1,4 +1,11 @@
-import type { EditorSource, FactoryCheck, OpenedFactory, Point, Shape } from "./editor-source.js";
+import type {
+  EditorSource,
+  FactoryCheck,
+  OpenedFactory,
+  Point,
+  SaveResult,
+  Shape,
+} from "./editor-source.js";
 import type { Factory } from "./factory.js";
 import { floorObjects, type FloorObject } from "./objects.js";
 import type { Product } from "./products.js";
@@ -157,7 +164,7 @@ export class ExampleSource implements EditorSource {
     const factory = this.factories.get(name);
     return Promise.resolve(
       factory
-        ? { kind: "factory", factory }
+        ? { kind: "factory", factory, revision: JSON.stringify(factory) }
         : { kind: "problems", problems: [`${name}.yaml cannot be read: it is wrong`] },
     );
   }
@@ -166,19 +173,18 @@ export class ExampleSource implements EditorSource {
     return Promise.resolve(exampleCheck(factory));
   }
 
-  saveFactory(
-    name: string,
-    factory: Factory,
-    isNew: boolean,
-  ): ReturnType<EditorSource["saveFactory"]> {
-    if (isNew && this.factories.has(name)) {
-      const text = `There is already a factory with the name ${name}.`;
-      return Promise.resolve([{ text, paths: [] }]);
+  saveFactory(name: string, factory: Factory, revision: string | undefined): Promise<SaveResult> {
+    const file = this.factories.get(name);
+    if (revision !== (file && JSON.stringify(file))) {
+      const text = file ? `The file ${name}.yaml is a different one.` : "There is no such file.";
+      return Promise.resolve({ kind: "refused", errors: [{ text, paths: [] }] });
     }
     const { errors } = exampleCheck(factory);
-    if (errors.length === 0) {
-      this.factories.set(name, { ...factory, name });
+    if (errors.length > 0) {
+      return Promise.resolve({ kind: "refused", errors });
     }
-    return Promise.resolve(errors);
+    const saved = { ...factory, name };
+    this.factories.set(name, saved);
+    return Promise.resolve({ kind: "saved", revision: JSON.stringify(saved) });
   }
 }

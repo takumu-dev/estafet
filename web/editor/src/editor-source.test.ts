@@ -54,14 +54,32 @@ describe("connectEditor", () => {
   it("opens a factory with all its fields, also with those that it does not know", async () => {
     const content = { ...exampleFactory, color: { of: ["the", "floor"] } };
     functions = {
-      factory: ({ name }: { name: string }) => ({ name, isReadOnly: false, content, problems: [] }),
+      factory: ({ name }: { name: string }) => ({
+        name,
+        isReadOnly: false,
+        revision: "r1",
+        content,
+        problems: [],
+      }),
     };
 
-    expect(await source.openFactory("mine")).toEqual({ kind: "factory", factory: content });
+    expect(await source.openFactory("mine")).toEqual({
+      kind: "factory",
+      factory: content,
+      revision: "r1",
+    });
   });
 
   it("tells why it cannot open a factory", async () => {
-    functions = { factory: { name: "mine", isReadOnly: false, content: null, problems: ["No."] } };
+    functions = {
+      factory: {
+        name: "mine",
+        isReadOnly: false,
+        revision: "r1",
+        content: null,
+        problems: ["No."],
+      },
+    };
     expect(await source.openFactory("mine")).toEqual({ kind: "problems", problems: ["No."] });
 
     functions = { factory: null };
@@ -86,17 +104,29 @@ describe("connectEditor", () => {
   });
 
   it("saves a factory, or returns the errors", async () => {
-    let received: unknown;
+    const received: unknown[] = [];
     const errors = [{ text: "It is wrong.", paths: ["$.areas"] }];
+    let answer: unknown = { revision: null, errors };
     functions = {
       saveFactory: (input: unknown) => {
-        received = input;
-        return { isSaved: false, errors };
+        received.push(input);
+        return answer;
       },
     };
 
-    expect(await source.saveFactory("mine", exampleFactory, true)).toEqual(errors);
-    expect(received).toEqual({ name: "mine", factory: exampleFactory, isNew: true });
+    expect(await source.saveFactory("mine", exampleFactory, undefined)).toEqual({
+      kind: "refused",
+      errors,
+    });
+    answer = { revision: "r2", errors: [] };
+    expect(await source.saveFactory("mine", exampleFactory, "r1")).toEqual({
+      kind: "saved",
+      revision: "r2",
+    });
+    expect(received).toEqual([
+      { name: "mine", factory: exampleFactory },
+      { name: "mine", factory: exampleFactory, revision: "r1" },
+    ]);
   });
 
   it("gives the reason of a failed request", async () => {

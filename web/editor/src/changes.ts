@@ -148,12 +148,30 @@ export function renameRobot(
   return changeDevice(factory, object, renameDevice(products, name));
 }
 
+/**
+ * The names that an object cannot get. Two areas, or two docks of one area, with the same name are the
+ * same one for the vehicles. The checks find all other names that are not unique.
+ */
+export function takenNames(factory: Factory, object: FactoryObject): string[] {
+  const names =
+    object.kind === "area"
+      ? Object.keys(factory.areas)
+      : object.kind === "dock"
+        ? (factory.areas[object.area]?.docks ?? []).map((dock) => dock.name)
+        : [];
+  return names.filter((name) => name !== object.name);
+}
+
+/** Gives an object a new name. The factory does not change when the object cannot get the name. */
 export function renameObject(
   factory: Factory,
   object: FactoryObject,
   name: string,
   products: readonly Product[],
 ): Factory {
+  if (takenNames(factory, object).includes(name)) {
+    return factory;
+  }
   switch (object.kind) {
     case "arm":
     case "machine":
@@ -182,10 +200,6 @@ function replaceStart(factory: Factory, from: string, to: string): Factory {
 }
 
 function renameArea(factory: Factory, from: string, to: string): Factory {
-  // Two areas with one name would become one area, and the other one would be lost.
-  if (Object.hasOwn(factory.areas, to)) {
-    return factory;
-  }
   const areas = Object.fromEntries(
     Object.entries(factory.areas).map(([name, area]) => [name === from ? to : name, area]),
   );

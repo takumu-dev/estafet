@@ -186,6 +186,20 @@ describe("a change of the factory", () => {
     expect(Object.keys(both.areas)).toEqual(["machining", "hall"]);
   });
 
+  it("does not give a dock the name of a different dock in its area", () => {
+    const area = exampleFactory.areas["bay"];
+    if (!area) {
+      throw new Error("The example has a bay.");
+    }
+    const docks = [...(area.docks ?? []), { name: "dock-2", position: [0, 1] as [number, number] }];
+    const factory = {
+      ...exampleFactory,
+      areas: { ...exampleFactory.areas, bay: { ...area, docks } },
+    };
+    const dock = find(factory, "$.areas.bay.docks[0]");
+    expect(renameObject(factory, dock, "dock-2", exampleProducts)).toBe(factory);
+  });
+
   it("does not give an area the name of a different area", () => {
     const area = find(exampleFactory, "$.areas.bay");
     expect(renameObject(exampleFactory, area, "machining", exampleProducts)).toBe(exampleFactory);

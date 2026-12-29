@@ -12,6 +12,9 @@ export interface CheckState {
   readonly failure: string | undefined;
 }
 
+/** After this time, the page tries a check again that was not possible. */
+const retryMs = 2000;
+
 /** Checks the factory after each change. */
 export function useCheck(source: EditorSource, factory: Factory): CheckState {
   const [state, setState] = useState<CheckState>({
@@ -36,6 +39,18 @@ export function useCheck(source: EditorSource, factory: Factory): CheckState {
   useEffect(() => {
     check(factory);
   }, [check, factory]);
+  const { failure } = state;
+  useEffect(() => {
+    if (failure === undefined) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      check(factory);
+    }, retryMs);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [check, factory, failure]);
   return state;
 }
 

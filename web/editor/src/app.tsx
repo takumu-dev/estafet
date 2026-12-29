@@ -20,11 +20,19 @@ interface Opened {
   readonly isNew: boolean;
 }
 
+/** Why the last step was not possible. */
+interface Failure {
+  readonly text: string;
+  /** The factory that the page did not open. It is undefined when the page did not start. */
+  readonly factory: { readonly name: string; readonly isNew: boolean } | undefined;
+}
+
 export function App({ source }: { source: EditorSource }): ReactElement {
   const [basics, setBasics] = useState<Basics>();
   const [factories, setFactories] = useState<readonly FactorySummary[]>([]);
   const [opened, setOpened] = useState<Opened>();
-  const [failure, setFailure] = useState<string>();
+  const [failure, setFailure] = useState<Failure>();
+  const [starts, setStarts] = useState(1);
   const [hasChanges, setHasChanges] = useState(false);
 
   const open = useCallback(
@@ -39,7 +47,7 @@ export function App({ source }: { source: EditorSource }): ReactElement {
         setOpened({ summary, content, isNew });
         setFailure(undefined);
       } catch (error) {
-        setFailure(messageOf(error));
+        setFailure({ text: messageOf(error), factory: { name, isNew } });
       }
     },
     [source],
@@ -56,11 +64,11 @@ export function App({ source }: { source: EditorSource }): ReactElement {
         setBasics({ products, plannedTimes });
         await open(standardFactory, false);
       } catch (error) {
-        setFailure(messageOf(error));
+        setFailure({ text: messageOf(error), factory: undefined });
       }
     };
     void start();
-  }, [source, open]);
+  }, [source, open, starts]);
 
   const onCopied = useCallback(
     (name: string) => {
@@ -69,6 +77,16 @@ export function App({ source }: { source: EditorSource }): ReactElement {
     [open],
   );
 
+  const tryAgain = ({ factory }: Failure): void => {
+    if (factory) {
+      void open(factory.name, factory.isNew);
+    } else {
+      setStarts(starts + 1);
+    }
+  };
+
+  // A file with an error has no changes.
+  const isChanged = hasChanges && opened?.content.kind === "factory";
   return (
     <main className="editor-page">
       <header>
@@ -83,7 +101,7 @@ export function App({ source }: { source: EditorSource }): ReactElement {
             }))}
             onChange={(name) => {
               const question = "There are changes that are not saved. Do you want to lose them?";
-              if (!hasChanges || window.confirm(question)) {
+              if (!isChanged || window.confirm(question)) {
                 void open(name, false);
               }
             }}
@@ -91,9 +109,17 @@ export function App({ source }: { source: EditorSource }): ReactElement {
         )}
       </header>
       {failure !== undefined && (
-        <p className="message message-error" role="alert">
-          <strong>The editor does not answer.</strong> {failure}
-        </p>
+        <div className="message message-error" role="alert">
+          <strong>The editor does not answer.</strong> {failure.text}{" "}
+          <button
+            type="button"
+            onClick={() => {
+              tryAgain(failure);
+            }}
+          >
+            Try again
+          </button>
+        </div>
       )}
       {!opened && failure === undefined && <p role="status">The page reads the factories.</p>}
       {basics && opened?.content.kind === "factory" && (
@@ -102,11 +128,15 @@ export function App({ source }: { source: EditorSource }): ReactElement {
           source={source}
           summary={opened.summary}
           factory={opened.content.factory}
+          revision={opened.content.revision}
           products={basics.products}
           plannedTimes={basics.plannedTimes}
           isNew={opened.isNew}
           onChanges={setHasChanges}
           onCopied={onCopied}
+          onSaved={() => {
+            setFailure(undefined);
+          }}
         />
       )}
       {opened?.content.kind === "problems" && (

@@ -7,6 +7,7 @@ import {
   allObjects,
   floorObjects,
   floorObjectsOf,
+  objectAt,
   startOf,
   type AreaObject,
   type FactoryObject,
@@ -29,7 +30,7 @@ const keyMoves: Partial<Record<string, Position>> = {
 
 /** An object that the user moves with the mouse now. */
 interface Drag {
-  readonly object: FactoryObject;
+  readonly path: string;
   readonly pointer: number;
   readonly start: Position;
   /** The movement in metres. It is undefined until the pointer moved more than for a click. */
@@ -54,13 +55,12 @@ export function FloorPlan(props: FloorPlanProps): ReactElement {
   const { factory, checked, selected, isReadOnly } = props;
   const plan = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag>();
+  const dragged = drag && objectAt(factory, drag.path);
   const view = viewBoxOf(factory);
 
   const movementOf = (object: FactoryObject): Position => {
-    const isWithArea = drag?.object.kind === "area" && "area" in object;
-    const isDragged = isWithArea
-      ? object.area === drag.object.name
-      : object.path === drag?.object.path;
+    const isWithArea = dragged?.kind === "area" && "area" in object;
+    const isDragged = isWithArea ? object.area === dragged.name : object.path === dragged?.path;
     return (isDragged ? drag?.by : undefined) ?? [0, 0];
   };
 
@@ -73,12 +73,12 @@ export function FloorPlan(props: FloorPlanProps): ReactElement {
     if (!isReadOnly) {
       plan.current?.setPointerCapture(event.pointerId);
       const start: Position = [event.clientX, event.clientY];
-      setDrag({ object, pointer: event.pointerId, start, by: undefined });
+      setDrag({ path: object.path, pointer: event.pointerId, start, by: undefined });
     }
   };
 
   const move = (event: PointerEvent): void => {
-    if (!drag || !plan.current || event.pointerId !== drag.pointer) {
+    if (!drag || !dragged || !plan.current || event.pointerId !== drag.pointer) {
       return;
     }
     const [startX, startY] = drag.start;
@@ -88,20 +88,20 @@ export function FloorPlan(props: FloorPlanProps): ReactElement {
     }
     const meters = metersPerPixel(view, plan.current.getBoundingClientRect());
     const by: Position = [right * meters, -down * meters];
-    setDrag({ ...drag, by: snapMovement(factory, drag.object, by) });
+    setDrag({ ...drag, by: snapMovement(factory, dragged, by) });
   };
 
   const drop = (): void => {
-    if (drag?.by) {
-      const from = positionOf(factory, drag.object);
+    if (drag?.by && dragged) {
+      const from = positionOf(factory, dragged);
       const to = from && plus(from, drag.by);
-      if (to && drag.object.kind === "vehicle") {
+      if (to && dragged.kind === "vehicle") {
         const dock = nearestDock(factory, to);
         if (dock) {
-          props.onStart(drag.object, dock);
+          props.onStart(dragged, dock);
         }
       } else if (to) {
-        props.onMove(drag.object, to);
+        props.onMove(dragged, to);
       }
     }
     setDrag(undefined);
@@ -121,7 +121,7 @@ export function FloorPlan(props: FloorPlanProps): ReactElement {
       event.preventDefault();
       props.onSelect(object.path);
       props.onMove(object, plus(from, by), "keys");
-    } else if (event.key === "r") {
+    } else if (event.key.toLowerCase() === "r") {
       props.onTurn(object);
     } else if (event.key === "Delete") {
       props.onRemove(object);
@@ -167,6 +167,13 @@ export function FloorPlan(props: FloorPlanProps): ReactElement {
       viewBox={[view.left, -view.bottom - view.height, view.width, view.height].join(" ")}
       role="group"
       aria-label="Floor plan"
+      onPointerDownCapture={() => {
+        // The click selects a different object before a field loses the focus. The new name in the
+        // field would then be lost.
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+      }}
       onPointerDown={() => {
         props.onSelect(undefined);
       }}
@@ -351,6 +358,7 @@ function FloorItem({
   const turn = turnOf(object);
   return (
     <g {...props}>
+      <title>{object.name}</title>
       <g transform={transformOf(position, turn)}>
         {shape && shape.entrance.length > 0 && (
           <polygon className="plan-entrance" points={pointsOf(shape.entrance)} />
@@ -393,6 +401,7 @@ function VehicleItem({
   const turn = turnOf(dock);
   return (
     <g {...props}>
+      <title>{vehicle.name}</title>
       <g transform={`${transformOf(position, turn)} scale(0.8)`}>
         <polygon className="plan-outline" points={pointsOf(outline)} />
       </g>

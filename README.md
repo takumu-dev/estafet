@@ -113,7 +113,8 @@ save, it shows the command that starts the factory. A run that is active does no
 You can also use the keyboard: the arrow keys move the selected object by 5 cm, <kbd>R</kbd> turns it by
 90 degrees, and <kbd>Delete</kbd> removes it.
 
-The editor writes only into the folder `factories/`. It keeps all fields of a file, also those that
+The editor writes only into the folder `factories/`. It does not replace a file that changed after you
+opened it. It keeps all fields of a file, also those that
 it does not show, but not the comments.
 
 ## Plan

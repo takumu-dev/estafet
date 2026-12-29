@@ -32,8 +32,18 @@ export type FactorySummary = z.infer<typeof summarySchema>;
 
 /** A factory, or why the editor cannot use its file. */
 export type OpenedFactory =
-  | { readonly kind: "factory"; readonly factory: Factory }
+  | {
+      readonly kind: "factory";
+      readonly factory: Factory;
+      /** It is different after each change of the file. */
+      readonly revision: string;
+    }
   | { readonly kind: "problems"; readonly problems: readonly string[] };
+
+/** The new revision of the file, or why the factory is not saved. */
+export type SaveResult =
+  | { readonly kind: "saved"; readonly revision: string }
+  | { readonly kind: "refused"; readonly errors: readonly FactoryError[] };
 
 /** The page gets the factories from here, and it does not know the API of the editor. */
 export interface EditorSource {
@@ -41,12 +51,15 @@ export interface EditorSource {
   readProducts(): Promise<Product[]>;
   openFactory(name: string): Promise<OpenedFactory>;
   checkFactory(factory: Factory): Promise<FactoryCheck>;
-  /** Saves a factory without an error. In other cases, it returns the errors and saves nothing. */
-  saveFactory(name: string, factory: Factory, isNew: boolean): Promise<FactoryError[]>;
+  /**
+   * Saves a factory without an error. The revision is the one of the file that the user changed. It
+   * is undefined for a new factory, which never replaces a file.
+   */
+  saveFactory(name: string, factory: Factory, revision: string | undefined): Promise<SaveResult>;
 }
 
 /** The longest time for an answer. The check of a very large factory needs some seconds. */
-const answerMs = 60_000;
+const answerMs = 30_000;
 
 const answerSchema = z.object({
   data: z.unknown(),
@@ -91,16 +104,20 @@ export function connectEditor(url: string): EditorSource {
     async openFactory(name) {
       const schema = z.object({
         factory: z
-          .object({ content: factorySchema.nullable(), problems: z.array(z.string()) })
+          .object({
+            revision: z.string(),
+            content: factorySchema.nullable(),
+            problems: z.array(z.string()),
+          })
           .nullable(),
       });
-      const query = "query ($name: String!) { factory(name: $name) { content problems } }";
+      const query = "query ($name: String!) { factory(name: $name) { revision content problems } }";
       const { factory } = await ask(schema, query, { name });
       if (!factory) {
         return { kind: "problems", problems: [`There is no factory with the name ${name}.`] };
       }
       return factory.content
-        ? { kind: "factory", factory: factory.content }
+        ? { kind: "factory", factory: factory.content, revision: factory.revision }
         : { kind: "problems", problems: factory.problems };
     },
 
@@ -117,17 +134,20 @@ export function connectEditor(url: string): EditorSource {
       return (await ask(schema, query, { factory })).checkFactory;
     },
 
-    async saveFactory(name, factory, isNew) {
+    async saveFactory(name, factory, revision) {
       const schema = z.object({
-        saveFactory: z.object({ isSaved: z.boolean(), errors: z.array(errorSchema) }),
+        saveFactory: z.object({ revision: z.string().nullable(), errors: z.array(errorSchema) }),
       });
-      const query = `mutation ($name: String!, $factory: FactoryContent!, $isNew: Boolean!) {
-        saveFactory(name: $name, factory: $factory, isNew: $isNew) {
-          isSaved
+      const query = `mutation ($name: String!, $factory: FactoryContent!, $revision: String) {
+        saveFactory(name: $name, factory: $factory, revision: $revision) {
+          revision
           errors { text paths }
         }
       }`;
-      return (await ask(schema, query, { name, factory, isNew })).saveFactory.errors;
+      const { saveFactory: result } = await ask(schema, query, { name, factory, revision });
+      return result.revision === null
+        ? { kind: "refused", errors: result.errors }
+        : { kind: "saved", revision: result.revision };
     },
   };
 }

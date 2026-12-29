@@ -91,7 +91,7 @@ describe("the standard factory", () => {
     write(field("Name of the copy"), "other");
     fireEvent.click(button("Save the copy"));
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "There is already a factory with the name other.",
+      "The file other.yaml is a different one.",
     );
 
     write(field("Name of the copy"), "mine");
@@ -185,7 +185,6 @@ describe("a copy", () => {
     select("storage");
 
     write(field("Rows"), "6");
-    write(field("Columns"), "13");
     fireEvent.click(field("Tube"));
     fireEvent.click(field("Steel"));
     fireEvent.click(field("Plastic"));
@@ -199,12 +198,117 @@ describe("a copy", () => {
 
     expect(source.factories.get("mine")?.areas["machining"]?.storage).toMatchObject({
       rows: 6,
-      // The rack cannot have 13 columns.
-      columns: 5,
       robot: {
         accepts: { shapes: ["plate", "block"], materials: ["aluminum"], max_mass: 2.5 },
       },
     });
+  });
+
+  it.each([
+    ["storage", /^Columns/, ["2", "20"], "5", "Use a whole number from 2 to 12."],
+    ["storage", /^Rows/, ["3", "3.5"], "4", "Use a whole number from 2 to 6."],
+    ["wash-1", /^Turn d/, ["72", "720"], "270", "Use a number from -360 to 360."],
+    ["wash-1", /^x/, ["5", "51"], "0.7", "Use a number from -50 to 50."],
+    ["wash-1", /^x/, ["5", ""], "0.7", "Use a number from -50 to 50."],
+    ["arm-1", /^Max width/, ["1", "0"], "0.06", "Use a number from 0.001."],
+  ])(
+    "keeps the old value of %s %s for the wrong number %s",
+    async (name, label, texts, old, rule) => {
+      await openCopy();
+      select(name);
+
+      for (const text of texts) {
+        write(field(label), text);
+      }
+      expect(screen.getByText(rule)).toBeDefined();
+      fireEvent.blur(field(label));
+
+      expect(field(label).value).toBe(old);
+      expect(screen.queryByText(rule)).toBeNull();
+      expect(screen.getByText("All changes are saved.")).toBeDefined();
+    },
+  );
+
+  it("gets the new name of an object also with a click on a different object", async () => {
+    await openCopy();
+    select("wash-1");
+    field("Name").focus();
+    write(field("Name"), "cleaner");
+
+    select("rack");
+
+    expect(screen.getByRole("heading", { name: "Row of places rack" })).toBeDefined();
+    expect(onPlan("cleaner")).toBeDefined();
+  });
+
+  it("keeps an area selected after it gets a new name", async () => {
+    await openCopy();
+    select("bay");
+    write(field("Name"), "hall");
+    fireEvent.blur(field("Name"));
+    expect(screen.getByRole("heading", { name: "Area hall" })).toBeDefined();
+  });
+
+  it("does not accept a second area or a second dock with one name", async () => {
+    await openCopy();
+    const taken = "This name is already in use.";
+    select("bay");
+    write(field("Name"), "machining");
+    expect(screen.getByText(taken)).toBeDefined();
+    fireEvent.blur(field("Name"));
+    expect(field("Name").value).toBe("bay");
+
+    write(field("Object"), "Dock");
+    write(field("Area"), "bay");
+    fireEvent.click(button("Add"));
+    write(field("Name"), "dock-1");
+    expect(screen.getByText(taken)).toBeDefined();
+    // The dock of a different area can have the same name.
+    write(field("Name"), "dock-3");
+    expect(screen.queryByText(taken)).toBeNull();
+  });
+
+  it("can be saved while the editor checks the last change", async () => {
+    await openCopy();
+    drag("wash-1", 10, 0);
+    await waitFor(() => {
+      expect(button("Save").disabled).toBe(false);
+    });
+    drag("wash-1", 10, 0);
+    expect(button("Save").disabled).toBe(false);
+  });
+
+  it("does not replace the changes of a different page", async () => {
+    await openCopy();
+    const mine = source.factories.get("mine") ?? never();
+    drag("wash-1", 10, 0);
+    const newer = { ...mine, longest_delay: 900 };
+    source.factories.set("mine", newer);
+
+    fireEvent.click(button("Save"));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("a different one");
+    expect(source.factories.get("mine")).toBe(newer);
+  });
+
+  it("can be saved again and again", async () => {
+    await openCopy();
+    for (const x of [0.8, 0.9]) {
+      drag("wash-1", 10, 0);
+      fireEvent.click(button("Save"));
+      await screen.findByText("All changes are saved.");
+      expect(source.factories.get("mine")?.areas["machining"]?.machines).toMatchObject([
+        { position: [x, 4] },
+      ]);
+    }
+  });
+
+  it("has no changes when the user brings an object back", async () => {
+    await openCopy();
+    drag("wash-1", 10, 0);
+    drag("wash-1", -10, 0);
+    drag("vehicle-1", 5, 5);
+    expect(await screen.findByText("All changes are saved.")).toBeDefined();
   });
 
   it("gets a new name for an object only when the name is correct", async () => {
@@ -226,7 +330,7 @@ describe("a copy", () => {
     await openCopy();
     fireEvent.keyDown(onPlan("wash-1"), { key: "ArrowRight" });
     fireEvent.keyDown(onPlan("wash-1"), { key: "ArrowUp" });
-    fireEvent.keyDown(onPlan("wash-1"), { key: "r" });
+    fireEvent.keyDown(onPlan("wash-1"), { key: "R" });
     expect([/^x/, /^y/, /^Turn d/].map((name) => field(name).value)).toEqual(["0.75", "4.05", "0"]);
 
     fireEvent.keyDown(onPlan("wash-1"), { key: "Delete" });
@@ -303,26 +407,59 @@ describe("a problem", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("broken.yaml cannot be read");
   });
 
-  it("of the editor program is visible", async () => {
-    vi.spyOn(source, "readProducts").mockRejectedValue(new Error("Failed to fetch"));
-    render(<App source={source} />);
-    expect((await screen.findByRole("alert")).textContent).toContain("Failed to fetch");
+  it("of a factory file does not keep the warning about lost changes", async () => {
+    await openCopy();
+    drag("wash-1", 10, 0);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const open = vi.spyOn(source, "openFactory");
+    open.mockResolvedValueOnce({ kind: "problems", problems: ["It is broken."] });
+    write(screen.getByLabelText("Factory"), "standard");
+    await screen.findByText("It is broken.");
+
+    write(screen.getByLabelText("Factory"), "mine");
+
+    await screen.findByText("All changes are saved.");
+    expect(confirm).toHaveBeenCalledOnce();
   });
 
-  it("of a check is visible, and the factory cannot be saved", async () => {
+  it("of the connection goes away when the user tries it again", async () => {
+    await openCopy();
+    vi.spyOn(source, "openFactory").mockRejectedValueOnce(new Error("Failed to fetch"));
+    write(screen.getByLabelText("Factory"), "standard");
+    expect((await screen.findByRole("alert")).textContent).toContain("Failed to fetch");
+
+    fireEvent.click(button("Try again"));
+
+    expect(await screen.findByText(/Nobody can change the standard factory/)).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("of the editor program is visible", async () => {
+    vi.spyOn(source, "readProducts").mockRejectedValueOnce(new Error("Failed to fetch"));
+    render(<App source={source} />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Failed to fetch");
+
+    fireEvent.click(button("Try again"));
+    expect(await screen.findByText("No errors")).toBeDefined();
+  });
+
+  it("of a check is visible until the check is possible again", async () => {
     await openCopy();
     const check = vi.spyOn(source, "checkFactory").mockRejectedValue(new Error("Failed to fetch"));
     drag("wash-1", 10, 0);
     expect((await screen.findByRole("alert")).textContent).toContain("Failed to fetch");
-    expect(button("Save").disabled).toBe(true);
+    // The old result is not the one of this factory.
+    expect(screen.queryByText("No errors")).toBeNull();
 
-    // The next change checks the factory again.
+    // The page tries it again, and the user does nothing.
     check.mockRestore();
-    drag("wash-1", 10, 0);
-    await waitFor(() => {
-      expect(button("Save").disabled).toBe(false);
-    });
-    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(
+      () => {
+        expect(screen.queryByRole("alert")).toBeNull();
+      },
+      { timeout: 4000 },
+    );
+    expect(screen.getByText("No errors")).toBeDefined();
   });
 
   it("that is only a hint is visible, and does not block the save", async () => {

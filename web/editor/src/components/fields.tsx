@@ -1,23 +1,46 @@
 import { useId, useState, type ReactElement } from "react";
 
-interface NumberFieldProps {
+interface Limits {
+  readonly min?: number;
+  readonly max?: number;
+  readonly isWhole?: boolean;
+}
+
+interface NumberFieldProps extends Limits {
   label: string;
   unit?: string;
   value: number | undefined;
-  min?: number;
-  max?: number;
   step?: number;
   onChange: (value: number) => void;
   /** With it, the field can be empty. Then there is no limit. */
   onEmpty?: () => void;
 }
 
-/** A number that changes the factory while the user writes it. A wrong number changes nothing. */
+/** What the user writes in a field now. */
+interface Draft {
+  readonly text: string;
+  readonly isWrong: boolean;
+  /** The value before the user started to write. */
+  readonly before: number | undefined;
+}
+
+/**
+ * A number that changes the factory while the user writes it. With a wrong number, the factory has the
+ * value from before. If not, 20 columns would become 2, because the user writes this digit first.
+ */
 export function NumberField(props: NumberFieldProps): ReactElement {
   const { label, unit, value, min, max, step = 1, onChange, onEmpty } = props;
   // It is undefined when the user does not write in the field. The field then shows the factory.
-  const [draft, setDraft] = useState<string>();
+  const [draft, setDraft] = useState<Draft>();
   const id = useId();
+  const isWrong = draft?.isWrong ?? false;
+  const change = (next: number | undefined): void => {
+    if (next === undefined) {
+      onEmpty?.();
+    } else {
+      onChange(next);
+    }
+  };
   return (
     <div className="field">
       <label htmlFor={id}>
@@ -27,30 +50,46 @@ export function NumberField(props: NumberFieldProps): ReactElement {
       <input
         id={id}
         type="number"
-        value={draft ?? value ?? ""}
+        value={draft?.text ?? value ?? ""}
         min={min}
         max={max}
         step={step}
         placeholder={onEmpty && "no limit"}
-        onChange={(event) => {
-          const { value: text, valueAsNumber: next } = event.currentTarget;
-          setDraft(text);
-          if (Number.isFinite(next) && isInside(next, min, max)) {
-            onChange(next);
-          } else if (text === "" && !event.currentTarget.validity.badInput) {
-            onEmpty?.();
+        aria-invalid={isWrong}
+        aria-describedby={isWrong ? `${id}-rule` : undefined}
+        onChange={({ currentTarget: input }) => {
+          const before = draft ? draft.before : value;
+          const isEmpty = input.value === "" && !input.validity.badInput;
+          const isCorrect = isEmpty ? onEmpty !== undefined : isAllowed(input.valueAsNumber, props);
+          setDraft({ text: input.value, isWrong: !isCorrect, before });
+          if (!isCorrect) {
+            change(before);
+          } else {
+            change(isEmpty ? undefined : input.valueAsNumber);
           }
         }}
         onBlur={() => {
           setDraft(undefined);
         }}
       />
+      {isWrong && (
+        <p className="field-rule" id={`${id}-rule`}>
+          {numberRule(props)}
+        </p>
+      )}
     </div>
   );
 }
 
-function isInside(value: number, min = -Infinity, max = Infinity): boolean {
-  return value >= min && value <= max;
+function isAllowed(value: number, { min = -Infinity, max = Infinity, isWhole }: Limits): boolean {
+  const isNumber = isWhole ? Number.isInteger(value) : Number.isFinite(value);
+  return isNumber && value >= min && value <= max;
+}
+
+function numberRule({ min, max, isWhole }: Limits): string {
+  const from = min === undefined ? "" : ` from ${String(min)}`;
+  const to = max === undefined ? "" : ` to ${String(max)}`;
+  return `Use a ${isWhole ? "whole " : ""}number${from}${to}.`;
 }
 
 /** The names of the factory file have this form. */
@@ -62,21 +101,32 @@ export function isName(text: string): boolean {
 
 export const nameRule = "Use small letters, digits and hyphens. Start with a letter.";
 
+function nameProblem(name: string, taken: readonly string[]): string | undefined {
+  if (!isName(name)) {
+    return nameRule;
+  }
+  return taken.includes(name) ? "This name is already in use." : undefined;
+}
+
 /** A name. The factory changes when the user leaves the field, because a part of a name is wrong. */
 export function NameField({
   label,
   value,
+  taken = [],
   onChange,
 }: {
   label: string;
   value: string;
+  /** The names that the user cannot select. */
+  taken?: readonly string[];
   onChange: (value: string) => void;
 }): ReactElement {
   const [draft, setDraft] = useState<string>();
   const id = useId();
-  const isWrong = draft !== undefined && !isName(draft);
+  const problem = draft === undefined ? undefined : nameProblem(draft, taken);
+  const isWrong = problem !== undefined;
   const commit = (): void => {
-    if (draft !== undefined && draft !== value && isName(draft)) {
+    if (draft !== undefined && draft !== value && !isWrong) {
       onChange(draft);
     }
     setDraft(undefined);
@@ -104,7 +154,7 @@ export function NameField({
       />
       {isWrong && (
         <p className="field-rule" id={`${id}-rule`}>
-          {nameRule}
+          {problem}
         </p>
       )}
     </div>

@@ -3,12 +3,12 @@ import {
   canRemove,
   moveTo,
   moveVehicle,
-  renameObject,
   renameRobot,
   selectProduct,
   setAccepts,
   setCells,
   setPlaces,
+  takenNames,
   turnObject,
 } from "../changes.js";
 import type { FactoryError } from "../editor-source.js";
@@ -35,12 +35,13 @@ interface ObjectPanelProps {
   isReadOnly: boolean;
   /** `field` is the same for all changes that the user makes in one field in sequence. */
   onChange: (factory: Factory, field?: string) => void;
+  onRename: (name: string) => void;
   onRemove: () => void;
 }
 
 /** All that the user can change at the selected object. */
 export function ObjectPanel(props: ObjectPanelProps): ReactElement {
-  const { factory, object, products, errors, isReadOnly, onChange, onRemove } = props;
+  const { factory, object, products, errors, isReadOnly, onChange, onRename, onRemove } = props;
   const device = deviceOf(object);
   return (
     <section aria-labelledby="object-title">
@@ -57,9 +58,8 @@ export function ObjectPanel(props: ObjectPanelProps): ReactElement {
           key={object.path}
           label="Name"
           value={object.name}
-          onChange={(name) => {
-            onChange(renameObject(factory, object, name, products));
-          }}
+          taken={takenNames(factory, object)}
+          onChange={onRename}
         />
         <ProductField {...props} />
         {object.kind === "vehicle" && (
@@ -88,6 +88,7 @@ export function ObjectPanel(props: ObjectPanelProps): ReactElement {
                 value={object.entry.rows}
                 min={2}
                 max={6}
+                isWhole
                 onChange={(rows) => {
                   onChange(setCells(factory, object, { rows }), "rows");
                 }}
@@ -97,6 +98,7 @@ export function ObjectPanel(props: ObjectPanelProps): ReactElement {
                 value={object.entry.columns}
                 min={2}
                 max={12}
+                isWhole
                 onChange={(columns) => {
                   onChange(setCells(factory, object, { columns }), "columns");
                 }}
@@ -122,6 +124,7 @@ export function ObjectPanel(props: ObjectPanelProps): ReactElement {
               value={object.entry.count}
               min={1}
               max={20}
+              isWhole
               onChange={(count) => {
                 onChange(setPlaces(factory, object, { count }), "count");
               }}
