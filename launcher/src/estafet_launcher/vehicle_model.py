@@ -12,6 +12,7 @@ from estafet_common.vehicle_shape import (
 )
 
 from estafet_launcher.detailed_models import DetailedModel
+from estafet_launcher.part_locks import PartLocks
 from estafet_launcher.shapes import (
     DARK,
     GRAY,
@@ -116,7 +117,7 @@ def _wheel(side: str, sign: int, detailed: DetailedModel) -> str:
     )
 
 
-def vehicle_model(name: str, dock: Place, detailed: DetailedModel) -> str:
+def vehicle_model(name: str, dock: Place, locks: PartLocks, detailed: DetailedModel) -> str:
     """Return a vehicle that stands in a dock."""
     return (
         f"<model name='{name}'><pose>{dock.x:g} {dock.y:g} 0 0 0 {dock.turn:g}</pose>"
@@ -132,5 +133,6 @@ def vehicle_model(name: str, dock: Place, detailed: DetailedModel) -> str:
             f"<topic>/{name}/cmd_vel</topic><odom_topic>/{name}/odometry</odom_topic>"
             f"<tf_topic>/{name}/tf</tf_topic>",
         )
+        + locks.of(name)
         + "</model>"
     )

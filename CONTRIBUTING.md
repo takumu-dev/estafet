@@ -46,6 +46,7 @@ one with 12 parts. A change of a program or of the factory also needs runs in 3D
 | ------------------------ | ------------------------------------------------------------------------------- |
 | A program or the factory | The short scenarios that use the change, for example `./start.sh bay --speed 2` |
 | The grip of an arm       | The test with 20 picks, see [below](#work-on-one-program)                       |
+| The locks of the parts   | The test with 20 picks, and `storage`, `washing` and `two-areas` in 3D          |
 | A release                | `./start.sh full-run` in 3D, at the speed of the real factory                   |
 
 Do not do the scenario `full-run` in 3D for other changes. Only a change that has its

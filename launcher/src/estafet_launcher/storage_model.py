@@ -7,10 +7,12 @@ import math
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
+from estafet_common.part_locks import storage_rack_name
 from estafet_common.run_file import StorageRobot
 from estafet_common.storage_axes import AXIS_NAMES, STAGE_JOINT, START_POSITIONS
 
 from estafet_launcher.detailed_models import DetailedModel
+from estafet_launcher.part_locks import PartLocks
 from estafet_launcher.shapes import (
     DARK,
     GRAY,
@@ -326,19 +328,20 @@ def _axes(rows: int, columns: int) -> Iterable[_Axis]:
     )
 
 
-def storage_model(robot: StorageRobot, detailed: DetailedModel) -> str:
+def storage_model(robot: StorageRobot, locks: PartLocks, detailed: DetailedModel) -> str:
     """Return a storage rack with its transfer places, and the robot in its lane."""
     rows, columns = size_of(robot)
     pose = f"{robot.x:g} {robot.y:g} 0 0 0 {robot.turn:g}"
     table = _piece("transfer", (-REACH, 0, 0), detailed.look("transfer", _table()))
     rack = fixed_model(
-        f"{robot.name}-rack",
+        storage_rack_name(robot.name),
         pose,
         Shapes(),
         table
         + "".join(_cells(rows, columns, detailed))
         + "".join(_rails(rows, columns, detailed))
-        + "".join(_top(rows, columns, detailed)),
+        + "".join(_top(rows, columns, detailed))
+        + locks.of(storage_rack_name(robot.name)),
     )
     axes = tuple(_axes(rows, columns))
     height = START_POSITIONS.height
@@ -362,5 +365,6 @@ def storage_model(robot: StorageRobot, detailed: DetailedModel) -> str:
             "JointStatePublisher",
             f"<topic>/{robot.name}/joint_states</topic>",
         )
+        + locks.of(robot.name, "fork")
         + "</model>"
     )

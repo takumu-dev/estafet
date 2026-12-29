@@ -73,6 +73,11 @@ class StorageRobot(Device):
     # The time of one move between a cell and a transfer place, in seconds.
     planned_move: float
 
+    @property
+    def places(self) -> tuple[str, ...]:
+        """The names of all places that the robot can reach."""
+        return (self.incoming, self.outgoing, *(cell.place for cell in self.cells))
+
 
 @dataclass(frozen=True, slots=True)
 class Place:

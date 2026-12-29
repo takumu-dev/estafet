@@ -4,15 +4,14 @@ import math
 from typing import cast
 
 from estafet_common import RunClock
-from estafet_common.arm_kinematics import REST_JOINTS, Joints
+from estafet_common.arm_kinematics import PLACE_TOLERANCE, REST_JOINTS, Joints
 from estafet_common.run_file import Part, RunFile
 
 from estafet_world.motion import move_smoothly
 from estafet_world.refusals import RobotIsMoving, UnknownName
 from estafet_world.simulation import PartPose, Simulation, VehiclePose
 
-# A part is in a place when its center is not farther away than this, in metres.
-_PLACE_TOLERANCE = 0.05
+# How far the lower side of a part in a place can be from the surface, in metres.
 _HEIGHT_TOLERANCE = 0.02
 
 
@@ -90,6 +89,6 @@ class World:
             pose = self._simulation.part_pose(part.name)
             distance = math.dist((pose.x, pose.y), (place.x, place.y))
             height = pose.z - part.height / 2 - place.z
-            if distance <= _PLACE_TOLERANCE and abs(height) <= _HEIGHT_TOLERANCE:
+            if distance <= PLACE_TOLERANCE and abs(height) <= _HEIGHT_TOLERANCE:
                 return part.name
         return None

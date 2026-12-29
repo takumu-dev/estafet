@@ -2,10 +2,15 @@ syntax = "proto3";
 
 // The world program connects the device programs to the simulated hardware.
 //
-// The world program has two versions. In the 3D world, a part moves only when the fingers of an arm,
-// the tray of a vehicle or the fork of a storage robot carry it. The calculated world has no robots:
-// each part is in a place, and the program of an arm, a vehicle or a storage robot says when the part
-// is in a different one. The scheduler cannot reach these services.
+// The world program has two versions. In the 3D world, a part moves only when an arm, a vehicle or a
+// storage robot carries it. The physics engine moves the robots and calculates all contacts, and a
+// lock keeps each part on the object that holds it: a hand, a fork, a tray or a place. The world
+// program closes and opens the locks. It looks at the force of the fingers and at the real positions,
+// so no program has to ask for a lock. When the fingers close beside a part, the part gets no lock and
+// stays in its place.
+//
+// The calculated world has no robots: each part is in a place, and the program of an arm, a vehicle or
+// a storage robot says when the part is in a different one. The scheduler cannot reach these services.
 //
 // All lengths are in metres, all angles in radians, all forces in newtons, and all times in seconds
 // on the clock of the run. Positions are in the frame of the factory: x and y are the same as in the
@@ -39,7 +44,8 @@ service ArmHardware {
   // one movement at a time: a second call gets FAILED_PRECONDITION.
   rpc MoveJoints(MoveJointsRequest) returns (MoveJointsResponse);
 
-  // Sets the force of each finger. The force stays until the next call.
+  // Sets the force of each finger. The force stays until the next call. The hand holds a part from the
+  // time when the closed fingers touch it in the correct position, until a call opens them.
   rpc SetFingerForce(SetFingerForceRequest) returns (SetFingerForceResponse);
 
   // Reads the real position of a part.

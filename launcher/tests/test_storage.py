@@ -424,7 +424,7 @@ def test_each_axis_can_go_to_all_places(tmp_path: Path, files: Files) -> None:
     cos, sin = math.cos(robot.turn), math.sin(robot.turn)
     # The fork goes a little below the surface, and then a little above it.
     below, above = 0.02, 0.02
-    for name in (robot.incoming, robot.outgoing, *(cell.place for cell in robot.cells)):
+    for name in robot.places:
         x, y = places[name].x - robot.x, places[name].y - robot.y
         assert limits["along"][0] < x * sin - y * cos < limits["along"][1]
         assert limits["reach"][0] < x * cos + y * sin < limits["reach"][1]

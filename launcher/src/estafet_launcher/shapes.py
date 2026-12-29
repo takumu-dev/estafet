@@ -90,11 +90,11 @@ def solid(
     return contact(name, geometry, pose, friction) + visual(name, geometry, color, pose)
 
 
-def fixed_model(name: str, pose: str, shapes: Shapes, links: str = "") -> str:
-    """Return an object that never moves. It can have more links than its body."""
+def fixed_model(name: str, pose: str, shapes: Shapes, more: str = "") -> str:
+    """Return an object that never moves. It can have more than its body: links and systems."""
     return (
         f"<model name='{name}'><static>true</static><pose>{pose}</pose>"
-        f"<link name='body'>{shapes}</link>{links}</model>"
+        f"<link name='body'>{shapes}</link>{more}</model>"
     )
 
 
