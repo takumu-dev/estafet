@@ -18,7 +18,7 @@ export default defineConfig(
     },
   },
   {
-    files: ["web/src/**"],
+    files: ["web/src/**", "web/editor/src/**"],
     extends: [reactHooks.configs.flat.recommended],
   },
   {

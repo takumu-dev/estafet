@@ -83,7 +83,10 @@ class SaveResult:
 def _text_of(content: object) -> str | None:
     """Return the text of the factory file, or None when a value is too deep inside others."""
     try:
-        lines: str = yaml.safe_dump(content, sort_keys=False, allow_unicode=True, width=100)
+        # A list or an object without others in it is on one line, as in the standard factory.
+        lines: str = yaml.safe_dump(
+            content, sort_keys=False, allow_unicode=True, width=100, default_flow_style=None
+        )
     except RecursionError:
         return None
     return _FIRST_LINE + lines

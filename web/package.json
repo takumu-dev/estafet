@@ -1,12 +1,13 @@
 {
   "name": "@estafet/web",
-  "description": "The web page that shows a run",
+  "description": "The web page that shows a run, and the page of the factory editor",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --project tsconfig.json && vite build"
+    "dev:editor": "vite --config vite.editor.config.ts",
+    "build": "tsc --project tsconfig.json && vite build && vite build --config vite.editor.config.ts"
   },
   "dependencies": {
     "graphql": "16.15.0",
