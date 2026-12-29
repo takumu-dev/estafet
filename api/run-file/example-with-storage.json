@@ -12,7 +12,7 @@
     {
       "name": "arm-2",
       "area": "inspection",
-      "plugin": "arm-grpc",
+      "plugin": "ostrimek",
       "vendor": "Ostrimek",
       "model": "T6",
       "address": "http://arm-2:50051",
@@ -27,7 +27,7 @@
       "name": "inspection-1",
       "area": "inspection",
       "type": "inspection",
-      "plugin": "inspection",
+      "plugin": "okulavo",
       "vendor": "Okulavo",
       "model": "S2",
       "address": "http://inspection-1:8080",
@@ -41,7 +41,7 @@
     {
       "name": "storage-robot-1",
       "area": "inspection",
-      "plugin": "storage-soap",
+      "plugin": "stavrack",
       "vendor": "Stavrack",
       "model": "H20",
       "address": "http://storage-robot-1:8080",

@@ -4,6 +4,8 @@ import yaml
 from estafet_common.program import READY_FILE
 from estafet_common.run_file import Fleet, RunFile
 
+from estafet_launcher.device_programs import device_programs
+
 type _Service = dict[str, object]
 
 # In the containers, the run file is always here.
@@ -113,23 +115,23 @@ def _vehicle(name: str, *options: str) -> _Service:
     return service
 
 
-def _fleet_manager(fleet: Fleet) -> _Service:
+def _fleet_manager(program: str, fleet: Fleet) -> _Service:
     # Not on the network "link": the fleet manager knows only what the vehicles tell it.
-    service = _device(fleet.manager.plugin, fleet.manager.name)
+    service = _device(program, fleet.manager.name)
     service["networks"] = ["devices", "vehicles"]
     # The fleet manager stops first, so that the vehicles can end their transports.
     service["depends_on"] = _after("world", _BROKER, *(item.name for item in fleet.vehicles))
     return service
 
 
-def _fleet(fleet: Fleet | None, *options: str) -> dict[str, _Service]:
+def _fleet(programs: dict[str, str], fleet: Fleet | None, *options: str) -> dict[str, _Service]:
     if fleet is None:
         return {}
     vehicles = {vehicle.name: _vehicle(vehicle.name, *options) for vehicle in fleet.vehicles}
     return {
         _BROKER: _vehicle_broker(),
         **vehicles,
-        fleet.manager.name: _fleet_manager(fleet),
+        fleet.manager.name: _fleet_manager(programs[fleet.manager.name], fleet),
     }
 
 
@@ -160,12 +162,16 @@ def compose_file(run: RunFile, speed: float | None) -> str:
         world, moves = {"world": _calculated_world()}, ["--planned-moves"]
     else:
         world, moves = {"world": _world(speed), "window": _window()}, []
-    devices = {arm.name: _device(arm.plugin, arm.name, *moves) for arm in run.arms}
-    devices |= {machine.name: _device(machine.plugin, machine.name) for machine in run.machines}
+    programs = device_programs(run)
+    devices = {arm.name: _device(programs[arm.name], arm.name, *moves) for arm in run.arms}
     devices |= {
-        robot.name: _device(robot.plugin, robot.name, *moves) for robot in run.storage_robots
+        machine.name: _device(programs[machine.name], machine.name) for machine in run.machines
     }
-    devices |= _fleet(run.fleet, *moves)
+    devices |= {
+        robot.name: _device(programs[robot.name], robot.name, *moves)
+        for robot in run.storage_robots
+    }
+    devices |= _fleet(programs, run.fleet, *moves)
     services = {**world, **devices, "scheduler": _scheduler(list(devices))}
     # Docker connects an internal network only to the containers on it.
     networks = {"devices": {}, "link": {"internal": True}, "vehicles": {"internal": True}}

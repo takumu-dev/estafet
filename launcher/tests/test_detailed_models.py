@@ -206,9 +206,7 @@ def test_the_mast_of_the_storage_robot_has_one_piece_for_each_row(root: Path) ->
 
 
 def test_a_device_without_a_detailed_model_has_its_simple_shapes(root: Path) -> None:
-    factory = root / "factories/standard.yaml"
-    text = factory.read_text(encoding="utf-8")
-    factory.write_text(text.replace("model: M5", "model: M6"), encoding="utf-8")
+    shutil.rmtree(root / "models/frasmark-m5")
 
     models = _models(root)
 

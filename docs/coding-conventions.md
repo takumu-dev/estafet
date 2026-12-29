@@ -43,7 +43,7 @@ The five SOLID principles apply to all code:
 
 - **One reason to change.** A module or class has one task. For example, the
   planner makes plans, and it does not send orders.
-- **Open for new parts, closed for changes.** A new type of device is a new
+- **Open for new parts, closed for changes.** A new vendor is a new
   plugin of the scheduler. It does not change the planner, the executor or the
   other plugins.
 - **Each implementation keeps the promise of its interface.** Code that uses an
@@ -64,7 +64,12 @@ of a test counts.
   the simulator. An adapter translates between the two, and only the start of
   the program selects the adapter.
 - **Device plugins.** The adapters of the scheduler for the devices are plugins,
-  and each one is a separate project. A plugin uses only the interface project
+  and each one is a separate project. One plugin supports the devices of one
+  vendor, because one company knows all of them and tests them together. The only
+  exception is a plugin for a full standard that many vendors obey. The kinds of
+  devices have separate lists of products, so the scheduler refuses an arm in the
+  place of a machine. If two products have different APIs, the plugin has one
+  adapter for each API, and the product selects it. A plugin uses only the interface project
   `Estafet.Scheduler.Plugins`, and for gRPC, REST or plain TCP also the common
   rules for connections in `Estafet.Scheduler.GrpcConnections`,
   `Estafet.Scheduler.RestConnections` or `Estafet.Scheduler.TcpConnections`. The

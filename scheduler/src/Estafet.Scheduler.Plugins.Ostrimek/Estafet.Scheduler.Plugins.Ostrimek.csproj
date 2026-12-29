@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
+    <ProjectReference Include="../Estafet.Scheduler.GrpcConnections/Estafet.Scheduler.GrpcConnections.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.Plugins/Estafet.Scheduler.Plugins.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The tests use the server side of this API. -->
+    <Protobuf Include="../../../api/arm-grpc/arm.proto" GrpcServices="Both" Access="Internal" />
+    <InternalsVisibleTo Include="Estafet.Scheduler.Plugins.Ostrimek.Tests" />
+  </ItemGroup>
+</Project>

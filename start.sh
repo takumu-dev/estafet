@@ -124,11 +124,15 @@ compose() {
 logs=
 stop() {
   trap '' INT TERM
+  # The scheduler refuses a wrong file or setting with one sentence, and all its log lines are JSON.
+  # The sentence comes again at the end, because the programs write many lines while they stop.
+  refusal=$(compose logs --no-log-prefix --tail 1 scheduler 2>/dev/null | grep -v '^{' || true)
   echo "Stopping. An active order ends first."
   compose down
   # The programs also write log lines while they stop. After the last one, the log ends by itself.
   [ -z "$logs" ] || wait "$logs" || true
   echo "The run is in $folder"
+  [ -z "$refusal" ] || echo "$refusal" >&2
 }
 
 fail_start() {

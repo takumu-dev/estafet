@@ -7,7 +7,7 @@ internal abstract class FakePlugin(string name, string vendor, string model) : I
 {
     public string Name => name;
 
-    public IReadOnlyList<DeviceProduct> Products { get; } =
+    protected IReadOnlyList<DeviceProduct> Products { get; } =
         [new(vendor, model), new(vendor, model + " Pro")];
 
     /// <summary>What the scheduler said about each device.</summary>
@@ -51,7 +51,9 @@ internal sealed class FakeArmPlugin(
     string name = "test-arm", string vendor = "Acme", string model = "Arm 1")
     : FakePlugin(name, vendor, model), IArmPlugin
 {
-    public Checked<IArm> Connect(DeviceEntry device, PluginServices services) =>
+    public IReadOnlyList<DeviceProduct> Arms => Products;
+
+    public Checked<IArm> ConnectArm(DeviceEntry device, PluginServices services) =>
         Connect<IArm>(device, services, fake => fake);
 }
 
@@ -59,7 +61,9 @@ internal sealed class FakeMachinePlugin(
     string name = "test-machine", string vendor = "Acme", string model = "Eye 1")
     : FakePlugin(name, vendor, model), IMachinePlugin
 {
-    public Checked<IMachine> Connect(DeviceEntry device, PluginServices services) =>
+    public IReadOnlyList<DeviceProduct> Machines => Products;
+
+    public Checked<IMachine> ConnectMachine(DeviceEntry device, PluginServices services) =>
         Connect<IMachine>(device, services, fake => fake);
 }
 
@@ -67,7 +71,10 @@ internal sealed class FakeStoragePlugin(
     string name = "test-storage", string vendor = "Acme", string model = "Rack 1")
     : FakePlugin(name, vendor, model), IStorageRobotPlugin
 {
-    public Checked<IStorageRobot> Connect(DeviceEntry device, PluginServices services) =>
+    public IReadOnlyList<DeviceProduct> StorageRobots => Products;
+
+    public Checked<IStorageRobot> ConnectStorageRobot(
+        DeviceEntry device, PluginServices services) =>
         Connect<IStorageRobot>(device, services, fake => fake);
 }
 
@@ -75,6 +82,25 @@ internal sealed class FakeFleetPlugin(
     string name = "test-fleet", string vendor = "Acme", string model = "Fleet 1")
     : FakePlugin(name, vendor, model), IFleetManagerPlugin
 {
-    public Checked<IFleetManager> Connect(DeviceEntry device, PluginServices services) =>
+    public IReadOnlyList<DeviceProduct> FleetManagers => Products;
+
+    public Checked<IFleetManager> ConnectFleetManager(
+        DeviceEntry device, PluginServices services) =>
         Connect<IFleetManager>(device, services, fake => fake);
+}
+
+/// <summary>A vendor that makes arms and machines. One plugin supports both, and each kind has its
+/// own products.</summary>
+internal sealed class FakeVendorPlugin()
+    : FakePlugin("acme", "Acme", "Arm 1"), IArmPlugin, IMachinePlugin
+{
+    public IReadOnlyList<DeviceProduct> Arms => Products;
+
+    public IReadOnlyList<DeviceProduct> Machines { get; } = [new("Acme", "Eye 1")];
+
+    public Checked<IArm> ConnectArm(DeviceEntry device, PluginServices services) =>
+        Connect<IArm>(device, services, fake => fake);
+
+    public Checked<IMachine> ConnectMachine(DeviceEntry device, PluginServices services) =>
+        Connect<IMachine>(device, services, fake => fake);
 }

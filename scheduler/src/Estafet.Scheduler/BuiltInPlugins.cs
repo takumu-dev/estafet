@@ -1,12 +1,12 @@
 using Estafet.Scheduler.Plugins;
-using Estafet.Scheduler.Plugins.ArmGrpc;
-using Estafet.Scheduler.Plugins.ArmRos2;
-using Estafet.Scheduler.Plugins.ArmText;
-using Estafet.Scheduler.Plugins.CncOpcUa;
-using Estafet.Scheduler.Plugins.Fleet;
-using Estafet.Scheduler.Plugins.Inspection;
-using Estafet.Scheduler.Plugins.StorageSoap;
-using Estafet.Scheduler.Plugins.WashModbus;
+using Estafet.Scheduler.Plugins.Brontavel;
+using Estafet.Scheduler.Plugins.Frasmark;
+using Estafet.Scheduler.Plugins.Grumholt;
+using Estafet.Scheduler.Plugins.Okulavo;
+using Estafet.Scheduler.Plugins.Ostrimek;
+using Estafet.Scheduler.Plugins.Spulvana;
+using Estafet.Scheduler.Plugins.Stavrack;
+using Estafet.Scheduler.Plugins.Trolvanti;
 
 namespace Estafet.Scheduler;
 
@@ -16,13 +16,13 @@ internal static class BuiltInPlugins
 {
     public static IReadOnlyList<IDevicePlugin> All { get; } =
     [
-        new ArmGrpcPlugin(),
-        new ArmRos2Plugin(),
-        new ArmTextPlugin(),
-        new CncOpcUaPlugin(),
-        new FleetPlugin(),
-        new InspectionPlugin(),
-        new StorageSoapPlugin(),
-        new WashModbusPlugin(),
+        new BrontavelPlugin(),
+        new FrasmarkPlugin(),
+        new GrumholtPlugin(),
+        new OkulavoPlugin(),
+        new OstrimekPlugin(),
+        new SpulvanaPlugin(),
+        new StavrackPlugin(),
+        new TrolvantiPlugin(),
     ];
 }

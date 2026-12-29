@@ -288,9 +288,9 @@ This makes the scheduler ready for real devices, but nobody tested it with real
 devices until now. See
 [how to start it without the simulation](CONTRIBUTING.md#start-the-scheduler-without-the-simulation).
 
-The scheduler knows no device API itself. A plugin translates the orders for one
-type of device, and the factory file says which plugin each device uses. Thus a
-new device API needs [a new plugin](CONTRIBUTING.md#support-a-new-device), and no
+The scheduler knows no device API itself. A plugin translates the orders for the
+devices of one vendor, and the factory file says which plugin each device uses. Thus a
+new vendor needs [a new plugin](CONTRIBUTING.md#support-a-new-device), and no
 change of the planner or of the other plugins.
 
 ## Repository

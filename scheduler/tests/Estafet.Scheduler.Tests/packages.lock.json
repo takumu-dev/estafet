@@ -1121,14 +1121,14 @@
         "dependencies": {
           "Estafet.Scheduler.Clocks.Simulated": "[0.0.0, )",
           "Estafet.Scheduler.Core": "[0.0.0, )",
-          "Estafet.Scheduler.Plugins.ArmGrpc": "[0.0.0, )",
-          "Estafet.Scheduler.Plugins.ArmRos2": "[0.0.0, )",
-          "Estafet.Scheduler.Plugins.ArmText": "[0.0.0, )",
-          "Estafet.Scheduler.Plugins.CncOpcUa": "[0.0.0, )",
-          "Estafet.Scheduler.Plugins.Fleet": "[0.0.0, )",
-          "Estafet.Scheduler.Plugins.Inspection": "[0.0.0, )",
-          "Estafet.Scheduler.Plugins.StorageSoap": "[0.0.0, )",
-          "Estafet.Scheduler.Plugins.WashModbus": "[0.0.0, )"
+          "Estafet.Scheduler.Plugins.Brontavel": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.Frasmark": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.Grumholt": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.Okulavo": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.Ostrimek": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.Spulvana": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.Stavrack": "[0.0.0, )",
+          "Estafet.Scheduler.Plugins.Trolvanti": "[0.0.0, )"
         }
       },
       "estafet.scheduler.clocks.simulated": {
@@ -1158,7 +1158,36 @@
       "estafet.scheduler.plugins": {
         "type": "Project"
       },
-      "estafet.scheduler.plugins.armgrpc": {
+      "estafet.scheduler.plugins.brontavel": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Rcl.NET": "[3.0.1, )"
+        }
+      },
+      "estafet.scheduler.plugins.frasmark": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "OPCFoundation.NetStandard.Opc.Ua.Client": "[2.0.4, )",
+          "OPCFoundation.NetStandard.Opc.Ua.ISA95": "[2.0.4, )"
+        }
+      },
+      "estafet.scheduler.plugins.grumholt": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.TcpConnections": "[0.0.0, )"
+        }
+      },
+      "estafet.scheduler.plugins.okulavo": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )",
+          "Estafet.Scheduler.RestConnections": "[0.0.0, )"
+        }
+      },
+      "estafet.scheduler.plugins.ostrimek": {
         "type": "Project",
         "dependencies": {
           "Estafet.Scheduler.GrpcConnections": "[0.0.0, )",
@@ -1167,43 +1196,14 @@
           "Grpc.Net.Client": "[2.85.0, )"
         }
       },
-      "estafet.scheduler.plugins.armros2": {
-        "type": "Project",
-        "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
-          "Rcl.NET": "[3.0.1, )"
-        }
-      },
-      "estafet.scheduler.plugins.armtext": {
+      "estafet.scheduler.plugins.spulvana": {
         "type": "Project",
         "dependencies": {
           "Estafet.Scheduler.Plugins": "[0.0.0, )",
           "Estafet.Scheduler.TcpConnections": "[0.0.0, )"
         }
       },
-      "estafet.scheduler.plugins.cncopcua": {
-        "type": "Project",
-        "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
-          "OPCFoundation.NetStandard.Opc.Ua.Client": "[2.0.4, )",
-          "OPCFoundation.NetStandard.Opc.Ua.ISA95": "[2.0.4, )"
-        }
-      },
-      "estafet.scheduler.plugins.fleet": {
-        "type": "Project",
-        "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
-          "Estafet.Scheduler.RestConnections": "[0.0.0, )"
-        }
-      },
-      "estafet.scheduler.plugins.inspection": {
-        "type": "Project",
-        "dependencies": {
-          "Estafet.Scheduler.Plugins": "[0.0.0, )",
-          "Estafet.Scheduler.RestConnections": "[0.0.0, )"
-        }
-      },
-      "estafet.scheduler.plugins.storagesoap": {
+      "estafet.scheduler.plugins.stavrack": {
         "type": "Project",
         "dependencies": {
           "Estafet.Scheduler.Plugins": "[0.0.0, )"
@@ -1218,11 +1218,11 @@
           "xunit.v3.extensibility.core": "[4.0.4, )"
         }
       },
-      "estafet.scheduler.plugins.washmodbus": {
+      "estafet.scheduler.plugins.trolvanti": {
         "type": "Project",
         "dependencies": {
           "Estafet.Scheduler.Plugins": "[0.0.0, )",
-          "Estafet.Scheduler.TcpConnections": "[0.0.0, )"
+          "Estafet.Scheduler.RestConnections": "[0.0.0, )"
         }
       },
       "estafet.scheduler.restconnections": {

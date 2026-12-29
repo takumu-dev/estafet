@@ -157,14 +157,17 @@ def test_the_scheduler_gets_the_plugin_data_of_each_device_without_a_change(root
 
     run = _run(root)
     arm, machine = run.arms[0], run.machines[0]
-    assert (arm.plugin, arm.vendor, arm.model) == ("arm-grpc", "Ostrimek", "T6")
+    assert (arm.plugin, arm.vendor, arm.model) == ("ostrimek", "Ostrimek", "T6")
     assert (arm.address, arm.settings) == ("http://arm-2:50051", {})
-    assert (machine.plugin, machine.vendor, machine.model) == ("inspection", "Okulavo", "S2")
+    assert (machine.plugin, machine.vendor, machine.model) == ("okulavo", "Okulavo", "S2")
     assert machine.address == "any text at all"
     assert machine.settings == {"ask_interval": 0.5, "7": [True, False]}
 
 
-def test_each_device_has_the_simulated_program_of_its_plugin(root: Path) -> None:
+def test_the_vendor_and_the_model_select_the_simulated_program(root: Path) -> None:
+    # The scheduler checks the name of the plugin. It can be the one of a full standard.
+    _change(root / "factories/standard.yaml", "plugin: ostrimek", "plugin: magic")
+
     assert _launch(root) == 0
 
     services = _compose(root)["services"]
@@ -247,7 +250,7 @@ def test_a_part_with_only_one_possible_area_gets_its_places_first(root: Path) ->
         type: cnc
         vendor: Frasmark
         model: M5
-        plugin: cnc-opcua
+        plugin: frasmark
         address: opc.tcp://cnc-2:4840
         position: [3.3, 0.0]
         turn: 90
@@ -511,17 +514,17 @@ def test_a_different_factory_can_replace_the_one_in_the_scenario(root: Path) -> 
     ("file", "change", "problem"),
     [
         ("factories/standard.yaml", ("count: 6", "count: 0"), "$.areas.inspection.places[0].count"),
-        ("factories/standard.yaml", ("plugin: arm-grpc", "plugin: 7"), "7 is not of type"),
+        ("factories/standard.yaml", ("plugin: ostrimek", "plugin: 7"), "7 is not of type"),
         ("factories/standard.yaml", ("model: S2", "model: ''"), "machines[0].model"),
         (
             "factories/standard.yaml",
-            ("plugin: arm-grpc", "plugin: magic"),
-            "arm-2: The start command has no simulated arm for the plugin magic.",
+            ("model: T6", "model: T9"),
+            "arm-2: The start command has no simulated arm Ostrimek T9.",
         ),
         (
             "factories/standard.yaml",
-            ("plugin: inspection", "plugin: arm-grpc"),
-            "inspection-1: The start command has no simulated machine for the plugin arm-grpc.",
+            ("vendor: Okulavo\n        model: S2", "vendor: Ostrimek\n        model: T6"),
+            "inspection-1: The start command has no simulated machine Ostrimek T6.",
         ),
         (
             "factories/standard.yaml",
@@ -672,7 +675,7 @@ def test_one_machine_that_accepts_the_part_is_sufficient(root: Path) -> None:
         type: inspection
         vendor: Okulavo
         model: S2
-        plugin: inspection
+        plugin: okulavo
         accepts: { shapes: [plate] }
         address: http://inspection-2:8080
         position: [3.3, 0.0]
@@ -936,7 +939,7 @@ def test_the_fleet_has_the_data_of_the_factory_file(root: Path) -> None:
     assert _launch(root) == 0
 
     fleet = _fleet(root)
-    assert (fleet.manager.name, fleet.manager.plugin) == ("fleet-1", "fleet")
+    assert (fleet.manager.name, fleet.manager.plugin) == ("fleet-1", "trolvanti")
     assert (fleet.manager.vendor, fleet.manager.model) == ("Trolvanti", "Fleet")
     assert [(vehicle.name, vehicle.model, vehicle.start) for vehicle in fleet.vehicles] == [
         ("vehicle-1", "V1", "bay-dock-1"),
@@ -1064,8 +1067,8 @@ def test_the_last_area_needs_a_waiting_place_for_each_part(
             "The factory has vehicles, but no planned time for vehicle_trip.",
         ),
         (
-            ("plugin: fleet", "plugin: magic"),
-            "fleet-1: The start command has no simulated fleet manager for the plugin magic.",
+            ("model: Fleet", "model: Fleet 2"),
+            "fleet-1: The start command has no simulated fleet manager Trolvanti Fleet 2.",
         ),
         (
             ("position: [0.35, 3.35]", "position: [0.35, 3.35], turn: 180"),

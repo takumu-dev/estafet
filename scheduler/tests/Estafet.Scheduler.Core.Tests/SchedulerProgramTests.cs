@@ -9,8 +9,8 @@ namespace Estafet.Scheduler.Tests;
 public sealed class SchedulerProgramTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("estafet-").FullName;
-    private readonly FakeArmPlugin _arms = new("arm-grpc", "Ostrimek", "T6");
-    private readonly FakeMachinePlugin _machines = new("inspection", "Okulavo", "S2");
+    private readonly FakeArmPlugin _arms = new("ostrimek", "Ostrimek", "T6");
+    private readonly FakeMachinePlugin _machines = new("okulavo", "Okulavo", "S2");
     private FakeTimeProvider _realTime = new();
     private CancellationTokenSource _stop = new();
     private int _starts;
@@ -134,6 +134,31 @@ public sealed class SchedulerProgramTests : IDisposable
                 SELECT group_concat(concat_ws(' ', part, device, program), ', ' ORDER BY started_at)
                 FROM process WHERE state = 'done'
                 """));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task One_plugin_for_an_arm_and_a_machine_of_the_same_vendor_completes_a_run()
+    {
+        FakeVendorPlugin acme = new();
+        string file = Path.Combine(_folder, "run.json");
+        string text = await File.ReadAllTextAsync(Example.RunFilePath, Cancellation);
+        await File.WriteAllTextAsync(
+            file,
+            text.Replace("\"ostrimek\"", "\"acme\"", StringComparison.Ordinal)
+                .Replace("\"okulavo\"", "\"acme\"", StringComparison.Ordinal)
+                .Replace("\"Ostrimek\"", "\"Acme\"", StringComparison.Ordinal)
+                .Replace("\"Okulavo\"", "\"Acme\"", StringComparison.Ordinal)
+                .Replace("\"T6\"", "\"Arm 1\"", StringComparison.Ordinal)
+                .Replace("\"S2\"", "\"Eye 1\"", StringComparison.Ordinal),
+            Cancellation);
+
+        Task<int> program = StartAsync(file, [acme], "real", "--StopAtEnd=true");
+
+        Assert.Equal(0, await RunToEndAsync(program, TestContext.Current.CancellationToken));
+        Assert.Equal("done", ReadRun());
+        Assert.Equal(
+            ["arm-2 2", "inspection-1 1"],
+            acme.Devices.Select(device => $"{device.Name} {device.Orders.Count}"));
     }
 
     [Fact]
