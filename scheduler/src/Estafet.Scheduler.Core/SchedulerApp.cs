@@ -41,6 +41,7 @@ internal static class SchedulerApp
             .AddSingleton<IRunClock>(clock)
             .AddSingleton(realTime)
             .AddSingleton(devices)
+            .AddSingleton(settings.StopAtEnd ? StartLimits.AutomaticRun : StartLimits.None)
             .AddSingleton(numbers);
         AddLogs(builder, run);
         _ = services

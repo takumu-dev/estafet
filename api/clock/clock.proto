@@ -25,6 +25,11 @@ service Clock {
   //
   // A name that is not in the run gets NOT_FOUND.
   rpc Follow(stream FollowRequest) returns (stream FollowResponse);
+
+  // Tells why the clock stands still. The scheduler asks when no time came for too long.
+  //
+  // The 3D world does not wait for the programs, so its answer is always empty.
+  rpc ListSilentDevices(ListSilentDevicesRequest) returns (ListSilentDevicesResponse);
 }
 
 message FollowRequest {
@@ -64,6 +69,14 @@ message FollowResponse {
   // The messages that other programs sent to this one. The program confirms the time when it has
   // them, and when it did the work of these messages.
   repeated MessageCount messages = 4;
+}
+
+message ListSilentDevicesRequest {}
+
+message ListSilentDevicesResponse {
+  // The names in the factory file of the devices that did not confirm the present time. If some
+  // devices have no connection, only these are here, because the other ones can wait for them.
+  repeated string devices = 1;
 }
 
 // How many reports a device sent for one order, from the first one on.

@@ -15,6 +15,7 @@ internal sealed class RunDirector(
     Planner planner,
     PlanUpdater updater,
     RunEventPublisher events,
+    StartLimits startLimits,
     TimeProvider realTime) : BackgroundService
 {
     /// <summary>
@@ -24,8 +25,9 @@ internal sealed class RunDirector(
     /// </summary>
     public static readonly TimeSpan ActiveOrderLimit = TimeSpan.FromSeconds(30);
 
-    /// <summary>A device that starts at the same time as the scheduler needs less time.</summary>
-    private static readonly TimeSpan _answerLimit = TimeSpan.FromSeconds(30);
+    /// <summary>After this time without an answer of a device, there is a warning. A device that starts at
+    /// the same time as the scheduler needs less time.</summary>
+    private static readonly TimeSpan _warningTime = TimeSpan.FromSeconds(30);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -36,15 +38,15 @@ internal sealed class RunDirector(
 
         // The director waits for the first time before the clock starts, so that it gets this time.
         Task<RunEnded> directing = DirectAsync(stoppingToken, abort.Token);
-        Task<string> lostClock = clock.RunAsync(runEnd.Token);
+        Task<ClockEnd> lostClock = clock.RunAsync(startLimits.Clock, runEnd.Token);
         RunEnded end;
         if (await Task.WhenAny(directing, lostClock) == lostClock)
         {
             // Without the clock, nobody can know when a step ends.
-            string reason = await lostClock;
+            ClockEnd reason = await lostClock;
             await abort.CancelAsync();
             _ = await directing;
-            end = new RunEnded(clock.Now, new RunOutcome.Failed(null, reason));
+            end = new RunEnded(clock.Now, new RunOutcome.Failed(reason.Device, reason.Reason));
         }
         else
         {
@@ -67,8 +69,12 @@ internal sealed class RunDirector(
         {
             // The clock can depend on a program that starts later.
             await hold.WaitUntilAsync(TimeSpan.FromTicks(1), either.Token);
-            await Task.WhenAll(
+            RunOutcome.Failed?[] problems = await Task.WhenAll(
                 devices.All.Select(device => WaitUntilReadyAsync(device, either.Token)));
+            if (problems.FirstOrDefault(problem => problem is not null) is RunOutcome.Failed first)
+            {
+                return new RunEnded(clock.Now, first);
+            }
         }
         catch (OperationCanceledException) when (either.IsCancellationRequested)
         {
@@ -120,20 +126,44 @@ internal sealed class RunDirector(
         }
     }
 
-    private async Task WaitUntilReadyAsync(IDevice device, CancellationToken cancellationToken)
+    /// <summary>Waits for the first answer of a device.</summary>
+    /// <returns>Why the run cannot start, or null when the device is ready.</returns>
+    private async Task<RunOutcome.Failed?> WaitUntilReadyAsync(
+        IDevice device, CancellationToken cancellationToken)
     {
-        Task ready = device.WaitUntilReadyAsync(cancellationToken);
-        try
-        {
-            await ready.WaitAsync(_answerLimit, realTime, cancellationToken);
-        }
-        catch (TimeoutException)
+        using var end = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        Task ready = device.WaitUntilReadyAsync(end.Token);
+        if (!await EndsInTimeAsync(ready, _warningTime, cancellationToken))
         {
             string address = run.Devices.Single(entry => entry.Name == device.Name).Address;
             events.Publish(new DeviceSilent(clock.Now, device.Name, address));
-            await ready;
+            if (!await EndsInTimeAsync(ready, startLimits.Devices - _warningTime, cancellationToken))
+            {
+                await end.CancelAsync();
+                await ready.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                return new RunOutcome.Failed(
+                    device.Name,
+                    $"The device {device.Name} with the address {address} did not answer in "
+                    + $"{startLimits.Devices?.TotalSeconds:0} seconds, so the run did not start.");
+            }
         }
 
         events.Publish(new DeviceReady(clock.Now, device.Name));
+        return null;
+    }
+
+    /// <summary>Waits for the end of the work. Without a limit, the result is always true.</summary>
+    private async Task<bool> EndsInTimeAsync(
+        Task work, TimeSpan? limit, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await work.WaitAsync(limit ?? Timeout.InfiniteTimeSpan, realTime, cancellationToken);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
     }
 }

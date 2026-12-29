@@ -178,7 +178,7 @@ test("a vehicle that never connects is lost", () => {
 
   timer.advance(1);
 
-  expect(problems).toEqual(["The vehicle is not connected."]);
+  expect(problems).toEqual(["The vehicle vehicle-2 is not connected."]);
 });
 
 test("a vehicle that does not answer is lost", async () => {
@@ -190,7 +190,7 @@ test("a vehicle that does not answer is lost", async () => {
   link.drive("vehicle-2", order);
   timer.advance(LOST_MS);
 
-  expect(problems).toEqual(["The vehicle does not answer."]);
+  expect(problems).toEqual(["The vehicle vehicle-2 does not answer."]);
 });
 
 test("a vehicle with a broken connection is lost, but not when it connects again", async () => {
@@ -213,7 +213,7 @@ test("a vehicle with a broken connection is lost, but not when it connects again
   });
   timer.advance(LOST_MS);
 
-  expect(problems).toEqual(["The vehicle lost its connection."]);
+  expect(problems).toEqual(["The vehicle vehicle-2 lost its connection."]);
 });
 
 /** Sends the state of a vehicle that drives, and then breaks the connection to the broker. */

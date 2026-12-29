@@ -35,7 +35,7 @@ internal sealed class EventClock : IRunningClock
         // No device waits for this.
     }
 
-    public Task<string> RunAsync(CancellationToken cancellationToken) =>
+    public Task<ClockEnd> RunAsync(TimeSpan? startLimit, CancellationToken cancellationToken) =>
         throw new NotSupportedException();
 
     private Task WaitAsync(TimeSpan time, CancellationToken cancellationToken)

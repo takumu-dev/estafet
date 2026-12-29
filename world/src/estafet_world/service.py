@@ -43,6 +43,9 @@ _MACHINE_STATES: Mapping[int, MachineState] = MappingProxyType(
 
 
 type _FollowContext = grpc.aio.ServicerContext[clock_pb2.FollowRequest, clock_pb2.FollowResponse]
+type _SilentContext = grpc.aio.ServicerContext[
+    clock_pb2.ListSilentDevicesRequest, clock_pb2.ListSilentDevicesResponse
+]
 
 
 async def _read_name(
@@ -81,6 +84,14 @@ class ClockService(clock_pb2_grpc.ClockServicer):
             yield clock_pb2.FollowResponse(time=now)
             await self._clock.wait_until(now + CLOCK_INTERVAL)
 
+    async def ListSilentDevices(
+        self,
+        request: clock_pb2.ListSilentDevicesRequest,  # noqa: ARG002 - it is empty
+        context: _SilentContext,  # noqa: ARG002 - no refusal is possible
+    ) -> clock_pb2.ListSilentDevicesResponse:
+        """Return no device, because nobody can stop the clock."""
+        return clock_pb2.ListSilentDevicesResponse()
+
 
 class SteppedClockService(clock_pb2_grpc.ClockServicer):
     """Sends each step of the calculated world, and gets the confirmations."""
@@ -97,31 +108,40 @@ class SteppedClockService(clock_pb2_grpc.ClockServicer):
         follower = self._clock.follower(name)
         if follower is None:
             await _refuse_program(context, name)
-        while True:
-            question = await follower.next_question()
-            yield clock_pb2.FollowResponse(
-                time=question.time,
-                must_confirm=True,
-                reports=[
-                    clock_pb2.OrderReports(order=entry.order, count=entry.count)
-                    for entry in question.reports
-                ],
-                messages=[
-                    clock_pb2.MessageCount(program=program, count=count)
-                    for program, count in question.messages.items()
-                ],
-            )
-            answer = await anext(request_iterator, None)
-            if answer is None:
-                return
-            message = answer.confirmation
-            follower.confirm(
-                Confirmation(
-                    message.worked,
-                    tuple(OrderReports(entry.order, entry.count) for entry in message.reports),
-                    {entry.program: entry.count for entry in message.messages},
+        with follower.connection():
+            while True:
+                question = await follower.next_question()
+                yield clock_pb2.FollowResponse(
+                    time=question.time,
+                    must_confirm=True,
+                    reports=[
+                        clock_pb2.OrderReports(order=entry.order, count=entry.count)
+                        for entry in question.reports
+                    ],
+                    messages=[
+                        clock_pb2.MessageCount(program=program, count=count)
+                        for program, count in question.messages.items()
+                    ],
                 )
-            )
+                answer = await anext(request_iterator, None)
+                if answer is None:
+                    return
+                message = answer.confirmation
+                follower.confirm(
+                    Confirmation(
+                        message.worked,
+                        tuple(OrderReports(entry.order, entry.count) for entry in message.reports),
+                        {entry.program: entry.count for entry in message.messages},
+                    )
+                )
+
+    async def ListSilentDevices(
+        self,
+        request: clock_pb2.ListSilentDevicesRequest,  # noqa: ARG002 - it is empty
+        context: _SilentContext,  # noqa: ARG002 - no refusal is possible
+    ) -> clock_pb2.ListSilentDevicesResponse:
+        """Return the devices that stop the clock."""
+        return clock_pb2.ListSilentDevicesResponse(devices=self._clock.silent_devices)
 
 
 async def _refuse[Request, Response](

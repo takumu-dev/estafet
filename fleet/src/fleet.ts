@@ -159,7 +159,7 @@ export class Fleet implements VehicleListener {
       return;
     }
     if (order !== undefined && order.id !== report.order && order.isKnown) {
-      this.onLost(name, "The vehicle lost its order.");
+      this.onLost(name, `The vehicle ${name} lost its order.`);
       return;
     }
     if (order?.id === report.order) {

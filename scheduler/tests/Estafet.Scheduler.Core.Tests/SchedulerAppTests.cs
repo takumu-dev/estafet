@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Estafet.Scheduler.Clocks;
 using Estafet.Scheduler.Devices;
 using Estafet.Scheduler.Execution;
 using Estafet.Scheduler.Planning;
@@ -33,6 +34,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     private DeviceSet _devices;
     private IScheduleOptimizer? _optimizer;
     private WebApplication? _app;
+    private bool _stopsAtEnd;
 
     public SchedulerAppTests()
     {
@@ -127,6 +129,46 @@ public sealed class SchedulerAppTests : IAsyncDisposable
 
         Assert.Equal(("arm-2", "http://arm-2"), (warning.Device, warning.Address));
         _ = Assert.Single(_recorder.Events.OfType<DeviceSilent>());
+    }
+
+    /// <summary>An automatic check has nobody who sees the warning.</summary>
+    [Fact]
+    public async Task An_automatic_run_ends_when_a_device_does_not_answer_at_the_start()
+    {
+        _arm.Ready = new TaskCompletionSource().Task;
+        _stopsAtEnd = true;
+        _ = await StartAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<DeviceReady>();
+
+        _realTime.Advance(TimeSpan.FromSeconds(30));
+        _ = await _recorder.WaitForAsync<DeviceSilent>();
+        _realTime.Advance(TimeSpan.FromSeconds(29));
+        await Task.Delay(50, Cancellation);
+        Assert.Empty(_recorder.Events.OfType<RunEnded>());
+        _realTime.Advance(TimeSpan.FromSeconds(1));
+
+        RunEnded end = await _recorder.WaitForAsync<RunEnded>();
+        Assert.Equal(
+            new RunOutcome.Failed(
+                "arm-2",
+                "The device arm-2 with the address http://arm-2 did not answer in 60 seconds, so the "
+                + "run did not start."),
+            end.Outcome);
+        Assert.Empty(_arm.Orders);
+    }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, 120)]
+    public async Task Only_an_automatic_run_has_a_limit_for_the_start_of_the_clock(
+        bool stopsAtEnd, int? seconds)
+    {
+        _stopsAtEnd = stopsAtEnd;
+
+        _ = await StartAsync();
+
+        Assert.Equal(seconds, _clock.StartLimit?.TotalSeconds);
     }
 
     [Fact]
@@ -290,11 +332,26 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _clock.AdvanceTo(TimeSpan.FromSeconds(1));
         _ = await _recorder.WaitForAsync<StepStarted>();
 
-        _clock.Stop("No connection to the clock.");
+        _clock.Stop(new ClockEnd("No connection to the clock."));
 
         RunEnded end = await _recorder.WaitForAsync<RunEnded>();
         Assert.Equal(new RunOutcome.Failed(null, "No connection to the clock."), end.Outcome);
         Assert.Empty(ReadRows("SELECT number FROM device_order WHERE ended_at IS NULL"));
+    }
+
+    /// <summary>A clock that stands still for work can know which device it waits for.</summary>
+    [Fact]
+    public async Task The_error_names_the_device_that_stopped_the_clock()
+    {
+        _arm.HoldOrders();
+        _ = await StartAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(1));
+        _ = await _recorder.WaitForAsync<StepStarted>();
+
+        _clock.Stop(new ClockEnd("The machine is off.", "inspection-1"));
+
+        RunEnded end = await _recorder.WaitForAsync<RunEnded>();
+        Assert.Equal(new RunOutcome.Failed("inspection-1", "The machine is off."), end.Outcome);
     }
 
     [Fact]
@@ -305,7 +362,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         // The arm says that it ended at 10 seconds.
         await Task.Delay(50, Cancellation);
 
-        _clock.Stop("No connection to the clock.");
+        _clock.Stop(new ClockEnd("No connection to the clock."));
 
         RunEnded end = await _recorder.WaitForAsync<RunEnded>();
         Assert.Equal(new RunOutcome.Failed(null, "No connection to the clock."), end.Outcome);
@@ -602,6 +659,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
             ["Clock"] = "test",
             ["History"] = _folder,
             ["ReadyFile"] = Path.Combine(_folder, "ready"),
+            ["StopAtEnd"] = _stopsAtEnd.ToString(),
         });
         SchedulerApp.AddModules(
             builder, _run, _clock, _realTime, _devices, Example.OrderNumbers());

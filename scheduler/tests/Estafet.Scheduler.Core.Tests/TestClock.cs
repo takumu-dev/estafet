@@ -8,7 +8,7 @@ namespace Estafet.Scheduler.Tests;
 internal sealed class TestClock : IRunningClock
 {
     private readonly FakeTimeProvider _time = new();
-    private readonly TaskCompletionSource<string> _end = new();
+    private readonly TaskCompletionSource<ClockEnd> _end = new();
     private readonly WatchedClock _clock;
 
     public TestClock() => _clock = new WatchedClock(new RealClock(_time));
@@ -26,11 +26,17 @@ internal sealed class TestClock : IRunningClock
 
     public void CountReport(int order) => _clock.CountReport(order);
 
-    public Task<string> RunAsync(CancellationToken cancellationToken) =>
-        _end.Task.WaitAsync(cancellationToken);
+    /// <summary>How long the scheduler waits for the first time of the clock.</summary>
+    public TimeSpan? StartLimit { get; private set; }
+
+    public Task<ClockEnd> RunAsync(TimeSpan? startLimit, CancellationToken cancellationToken)
+    {
+        StartLimit = startLimit;
+        return _end.Task.WaitAsync(cancellationToken);
+    }
 
     public void AdvanceTo(TimeSpan time) => _time.Advance(time - Now);
 
     /// <summary>From now on, the clock shows no more times.</summary>
-    public void Stop(string reason) => _end.SetResult(reason);
+    public void Stop(ClockEnd end) => _end.SetResult(end);
 }

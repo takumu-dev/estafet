@@ -395,3 +395,11 @@ async def test_a_program_that_is_not_in_the_run_gets_no_time(channel: grpc.aio.C
 
     async with asyncio.timeout(5):
         assert await call.code() is grpc.StatusCode.NOT_FOUND
+
+
+async def test_the_3d_world_waits_for_no_device(channel: grpc.aio.Channel) -> None:
+    clock: clock_pb2_grpc.ClockAsyncStub = clock_pb2_grpc.ClockStub(channel)
+
+    response = await clock.ListSilentDevices(clock_pb2.ListSilentDevicesRequest())
+
+    assert list(response.devices) == []
