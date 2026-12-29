@@ -1,11 +1,12 @@
 #!/bin/sh
-# Starts one run of the factory with all its programs. Ctrl+C stops the run.
+# Starts one run of the factory with all its programs, or the factory editor. Ctrl+C stops it.
 set -eu
 cd "$(dirname "$0")"
 
 usage() {
   cat <<'END'
 Usage: ./start.sh [scenario] [options]
+       ./start.sh --edit [--port NUMBER] [--images TAG]
 
   scenario          The name of a file in scenarios/, without .yaml. Default: one-part
   --factory NAME    A file in factories/, in place of the one that the scenario uses
@@ -18,6 +19,8 @@ Usage: ./start.sh [scenario] [options]
                     code is 0 only when the run is complete
   --name NAME       The name of the run. Runs with different names can be active at the same time
   --images TAG      Uses the images with this tag, and does not build them
+  --edit            Starts the factory editor in place of a run, without Gazebo. In its web page,
+                    people make and change the files in factories/. Its default port is 8081
 END
 }
 
@@ -26,8 +29,9 @@ fail() {
   exit 1
 }
 
-scenario=one-part
-port=8080
+scenario=
+port=
+edit=
 window=
 fast=
 stop_at_end=false
@@ -35,7 +39,7 @@ name=
 images=
 # The other options go to the launcher, which writes the files of the run.
 factory=
-seed=1
+seed=
 speed=
 while [ $# -gt 0 ]; do
   case $1 in
@@ -51,6 +55,7 @@ while [ $# -gt 0 ]; do
       esac
       shift
       ;;
+    --edit) edit=yes ;;
     --window) window=yes ;;
     --fast) fast=yes ;;
     --stop-at-end) stop_at_end=true ;;
@@ -69,6 +74,26 @@ case $name in
 esac
 
 docker compose version >/dev/null 2>&1 || fail "This command needs Docker with Docker Compose."
+
+if [ -n "$edit" ]; then
+  [ -z "$scenario$factory$seed$speed$window$fast$name" ] && [ "$stop_at_end" = false ] ||
+    fail "The factory editor has only the options --port and --images."
+  port=${port:-8081}
+  if [ -z "$images" ]; then
+    images=local
+    echo "Building the factory editor ..."
+    scripts/build-images.sh "$images" factory-editor
+  fi
+  # Only this computer can open the page, and the editor can write only in the folder of the factories.
+  exec docker run --rm --user "$(id -u):$(id -g)" --publish "127.0.0.1:$port:8080" \
+    --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --volume "$PWD:/estafet:ro" --volume "$PWD/factories:/estafet/factories" \
+    "estafet-factory-editor:$images" --url "http://localhost:$port"
+fi
+
+scenario=${scenario:-one-part}
+port=${port:-8080}
+seed=${seed:-1}
 project=estafet${name:+-$name}
 [ -z "$(docker compose ls --quiet --filter "name=^$project$")" ] ||
   fail "A run is active. Stop it first with: docker compose --project-name $project down"

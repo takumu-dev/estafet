@@ -20,3 +20,9 @@ target "programs" {
   target = program
   tags   = ["estafet-${program}:${TAG}"]
 }
+
+# Only the edit mode of the start command uses it.
+target "factory-editor" {
+  target = "factory-editor"
+  tags   = ["estafet-factory-editor:${TAG}"]
+}
