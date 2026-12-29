@@ -134,6 +134,15 @@
           "xunit.v3.extensibility.core": "[4.0.4, )"
         }
       },
+      "estafet.scheduler.restconnections": {
+        "type": "Project",
+        "dependencies": {
+          "Estafet.Scheduler.Plugins": "[0.0.0, )"
+        }
+      },
+      "estafet.scheduler.tcpconnections": {
+        "type": "Project"
+      },
       "xunit.v3.assert": {
         "type": "CentralTransitive",
         "requested": "[4.0.4, )",

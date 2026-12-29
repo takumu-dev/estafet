@@ -7,6 +7,7 @@ from itertools import combinations
 from estafet_common.arm_kinematics import reaches
 from estafet_common.run_file import PlaceType, RunFile
 
+from estafet_launcher.device_programs import devices_without_program
 from estafet_launcher.footprints import footprints, rows
 from estafet_launcher.input_files import Factory, Scenario
 from estafet_launcher.machine_models import MACHINE_MODELS
@@ -23,13 +24,6 @@ _RESERVED_NAMES = {
     "world-link",
 }
 
-# The start command builds these programs. Each one simulates the devices for one plugin of the
-# scheduler, and has the name of this plugin.
-_SIMULATED_ARMS = {"arm-grpc", "arm-ros2", "arm-text"}
-_SIMULATED_MACHINES = {"cnc-opcua", "inspection", "wash-modbus"}
-_SIMULATED_STORAGE_ROBOTS = {"storage-soap"}
-_SIMULATED_FLEET_MANAGERS = {"fleet"}
-
 
 def _names(run: RunFile) -> Iterator[str]:
     names = Counter(
@@ -45,21 +39,6 @@ def _names(run: RunFile) -> Iterator[str]:
     )
     yield from (f"The name {name} is not unique." for name, count in names.items() if count > 1)
     yield from (f"The name {name} is reserved." for name in sorted(_RESERVED_NAMES & set(names)))
-
-
-def _plugins(run: RunFile) -> Iterator[str]:
-    for kind, devices, known in (
-        ("arm", run.arms, _SIMULATED_ARMS),
-        ("machine", run.machines, _SIMULATED_MACHINES),
-        ("storage robot", run.storage_robots, _SIMULATED_STORAGE_ROBOTS),
-        ("fleet manager", [run.fleet.manager] if run.fleet else [], _SIMULATED_FLEET_MANAGERS),
-    ):
-        for device in devices:
-            if device.plugin not in known:
-                yield (
-                    f"{device.name}: The start command has no simulated {kind} for the plugin "
-                    f"{device.plugin}."
-                )
 
 
 def _models(run: RunFile) -> Iterator[str]:
@@ -140,7 +119,7 @@ def find_problems(factory: Factory, scenario: Scenario, run: RunFile) -> list[st
     """Return why a run is not possible. The list is empty when the run can start."""
     return [
         *_names(run),
-        *_plugins(run),
+        *devices_without_program(run),
         *_models(run),
         *_layout(run),
         *_programs(scenario, run),

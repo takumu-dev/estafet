@@ -30,7 +30,7 @@ def test_the_bay_has_15_places_that_point_away_from_the_arm(files: Files) -> Non
     run = files.run()
     [arm] = [arm for arm in run.arms if arm.area == "bay"]
     places = [place for place in run.places if place.type == "bay"]
-    assert (arm.vendor, arm.model, arm.plugin) == ("Grumholt", "300", "arm-text")
+    assert (arm.vendor, arm.model, arm.plugin) == ("Grumholt", "300", "grumholt")
     assert len({place.name for place in places}) == 15
     assert {place.area for place in places} == {"bay"}
     for place in places:

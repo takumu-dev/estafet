@@ -74,33 +74,39 @@ small differences of the times. Do no other work on the computer during such a r
 
 ## Support a new device
 
-The scheduler has one plugin for each device API. Good examples are the
-plugins for [gRPC](scheduler/src/Estafet.Scheduler.Plugins.ArmGrpc),
-[ROS 2](scheduler/src/Estafet.Scheduler.Plugins.ArmRos2),
-[OPC UA](scheduler/src/Estafet.Scheduler.Plugins.CncOpcUa),
-[REST](scheduler/src/Estafet.Scheduler.Plugins.Inspection),
-[REST with events](scheduler/src/Estafet.Scheduler.Plugins.Fleet),
-[SOAP](scheduler/src/Estafet.Scheduler.Plugins.StorageSoap),
-[Modbus TCP](scheduler/src/Estafet.Scheduler.Plugins.WashModbus) and
-[text over TCP](scheduler/src/Estafet.Scheduler.Plugins.ArmText).
+The scheduler has one plugin for each vendor, also if the vendor makes different kinds
+of devices. The only exception is a plugin for a full standard that many vendors obey.
+Good examples are the plugins with [gRPC](scheduler/src/Estafet.Scheduler.Plugins.Ostrimek),
+[ROS 2](scheduler/src/Estafet.Scheduler.Plugins.Brontavel),
+[OPC UA](scheduler/src/Estafet.Scheduler.Plugins.Frasmark),
+[REST](scheduler/src/Estafet.Scheduler.Plugins.Okulavo),
+[REST with events](scheduler/src/Estafet.Scheduler.Plugins.Trolvanti),
+[SOAP](scheduler/src/Estafet.Scheduler.Plugins.Stavrack),
+[Modbus TCP](scheduler/src/Estafet.Scheduler.Plugins.Spulvana) and
+[text over TCP](scheduler/src/Estafet.Scheduler.Plugins.Grumholt).
 
 1. Make a project that uses only `Estafet.Scheduler.Plugins`, and for an API with gRPC,
    REST or plain TCP also `Estafet.Scheduler.GrpcConnections`,
    `Estafet.Scheduler.RestConnections` or `Estafet.Scheduler.TcpConnections`. Its public class
-   implements `IArmPlugin`, `IMachinePlugin`, `IStorageRobotPlugin` or
-   `IFleetManagerPlugin`. The class has the name of the plugin, and the list of the
-   products (vendor and model) that it supports.
+   has the name of the vendor as the name of the plugin, with small letters, and with
+   hyphens in place of spaces. It implements
+   `IArmPlugin`, `IMachinePlugin`, `IStorageRobotPlugin` or `IFleetManagerPlugin`, or
+   more than one of them. Each interface has its own list of products (vendor and model).
+   If two products have different APIs, write one adapter for each API and select it with
+   `DeviceEntry.Product`.
 2. Make a test project with a class that inherits `ArmPluginRules`,
    `MachinePluginRules`, `StorageRobotPluginRules` or `FleetManagerPluginRules` from
-   `Estafet.Scheduler.Plugins.Testing`. The class only starts a small server that behaves as the device. The rules then test, for
-   example, a lost connection.
+   `Estafet.Scheduler.Plugins.Testing`. The class only starts a small server that behaves
+   as the device. The rules then test, for example, a lost connection. Make one such class
+   for each kind of device and for each API. The rules use the first product of the list, and
+   the class can give a different one in `Product`.
    If the plugin asks the device again and again, take a hold of the clock
    (`IRunClock.Hold`) for the questions, and wait with this hold. The clock of a
    fast run then stands still during each question.
 3. Add the plugin to `BuiltInPlugins.cs` in `scheduler/src/Estafet.Scheduler`.
-4. To simulate the device, add a program with the name of the plugin to the
-   `Dockerfile` and to `docker-bake.hcl`, and its name to `checks.py` in `launcher/`. The
-   program follows the clock with `Follow` in
+4. To simulate the device, add a program to the `Dockerfile` and to `docker-bake.hcl`,
+   and its name to `device_programs.py` in `launcher/`. There, the vendor and the model
+   select the program. The program follows the clock with `Follow` in
    [`api/clock/clock.proto`](api/clock/clock.proto), and confirms each time when
    its work for this time is complete.
 

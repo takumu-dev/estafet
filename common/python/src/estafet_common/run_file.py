@@ -17,7 +17,7 @@ type Material = Literal["aluminum", "steel", "plastic"]
 class Device:
     """What all devices have. Only the plugin of the scheduler reads the address and the settings.
 
-    A new device type needs a new plugin, and no change here.
+    A new vendor needs a new plugin, and no change here.
     """
 
     name: str

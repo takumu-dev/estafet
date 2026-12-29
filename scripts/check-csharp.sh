@@ -15,7 +15,7 @@ scripts/run-together.sh 3 \
 #
 # This command skips the tests of the ROS 2 plugin on a computer without ROS 2. The second command does
 # them in the image of the scheduler. They have no network, and a skipped test is an error.
-ros_tests=Estafet.Scheduler.Plugins.ArmRos2.Tests
+ros_tests=Estafet.Scheduler.Plugins.Brontavel.Tests
 scripts/run-together.sh 2 \
   "dotnet test --no-build --configuration Release --timeout 10m" \
   "docker run --rm --init --network none --tmpfs /tmp --volume '$PWD:/source:ro' \

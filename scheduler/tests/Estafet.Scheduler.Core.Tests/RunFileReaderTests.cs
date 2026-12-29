@@ -16,7 +16,7 @@ public sealed class RunFileReaderTests
         Assert.Equal(TimeSpan.FromMinutes(10), run.LongestDelay);
         Arm arm = Assert.Single(run.Arms);
         Assert.Equal(
-            ("arm-2", "inspection", "arm-grpc", "Ostrimek", "T6", "http://arm-2:50051", "{}"),
+            ("arm-2", "inspection", "ostrimek", "Ostrimek", "T6", "http://arm-2:50051", "{}"),
             (arm.Name, arm.Area, arm.Plugin, arm.Vendor, arm.Model, arm.Address,
                 arm.Settings.GetRawText()));
         Assert.Equal(["B"], arm.AcceptedTypes);
@@ -39,7 +39,7 @@ public sealed class RunFileReaderTests
 
         Assert.NotNull(run.Fleet);
         Assert.Equal(
-            ("fleet-1", "fleet", "Trolvanti", "Fleet"),
+            ("fleet-1", "trolvanti", "Trolvanti", "Fleet"),
             (run.Fleet.Manager.Name, run.Fleet.Manager.Plugin, run.Fleet.Manager.Vendor,
                 run.Fleet.Manager.Model));
         Assert.Contains(run.Fleet.Manager, run.Devices);
@@ -103,7 +103,7 @@ public sealed class RunFileReaderTests
         Assert.IsType<Checked<RunFile>.Valid>(RunFileReader.Read(Example.RunFilePath)).Value.Fleet);
 
     [Theory]
-    [InlineData("\"plugin\": \"arm-grpc\",", "", "plugin")]
+    [InlineData("\"plugin\": \"ostrimek\",", "", "plugin")]
     [InlineData("\"longest_delay\": 600,", "", "longest_delay")]
     [InlineData("\"end_type\": \"waiting\"", "\"end_type\": \"moon\"", "$.parts[0].end_type")]
     [InlineData("\"run\": \"20261226-120000-example\",", "", "run")]

@@ -12,7 +12,7 @@
     {
       "name": "arm-2",
       "area": "inspection",
-      "plugin": "arm-grpc",
+      "plugin": "ostrimek",
       "vendor": "Ostrimek",
       "model": "T6",
       "address": "http://arm-2:50051",
@@ -24,7 +24,7 @@
     {
       "name": "arm-1",
       "area": "machining",
-      "plugin": "arm-ros2",
+      "plugin": "brontavel",
       "vendor": "Brontavel",
       "model": "B6",
       "address": "/arm_1",
@@ -36,7 +36,7 @@
     {
       "name": "arm-3",
       "area": "bay",
-      "plugin": "arm-text",
+      "plugin": "grumholt",
       "vendor": "Grumholt",
       "model": "300",
       "address": "tcp://arm-3:4001",
@@ -50,7 +50,7 @@
     {
       "name": "inspection-1",
       "area": "inspection",
-      "plugin": "inspection",
+      "plugin": "okulavo",
       "vendor": "Okulavo",
       "model": "S2",
       "address": "http://inspection-1:8080",
@@ -61,7 +61,7 @@
     {
       "name": "cnc-1",
       "area": "machining",
-      "plugin": "cnc-opcua",
+      "plugin": "frasmark",
       "vendor": "Frasmark",
       "model": "M5",
       "address": "opc.tcp://cnc-1:4840",
@@ -72,7 +72,7 @@
     {
       "name": "wash-1",
       "area": "machining",
-      "plugin": "wash-modbus",
+      "plugin": "spulvana",
       "vendor": "Spulvana",
       "model": "W2",
       "address": "tcp://wash-1:502",
@@ -85,7 +85,7 @@
     {
       "name": "storage-robot-1",
       "area": "inspection",
-      "plugin": "storage-soap",
+      "plugin": "stavrack",
       "vendor": "Stavrack",
       "model": "H20",
       "address": "http://storage-robot-1:8080",
@@ -1337,7 +1337,7 @@
   "fleet": {
     "manager": {
       "name": "fleet-1",
-      "plugin": "fleet",
+      "plugin": "trolvanti",
       "vendor": "Trolvanti",
       "model": "Fleet",
       "address": "http://fleet-1:8080",

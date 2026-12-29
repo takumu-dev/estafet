@@ -1,0 +1,114 @@
+using System.Globalization;
+using System.Text;
+using Estafet.Scheduler.Plugins.Testing;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
+
+namespace Estafet.Scheduler.Plugins.Tests.TwoApis;
+
+/// <summary>One plugin supports two products with different APIs. Each class does the standard tests
+/// with a device that has only the API of its product, so they fail if the plugin selects the wrong one.
+/// </summary>
+public sealed class TextMachineTests : MachinePluginRules<AcmePlugin>
+{
+    protected override DeviceProduct Product => AcmePlugin.TextMachine;
+
+    protected override Task<TestDevice> StartDeviceAsync() =>
+        Task.FromResult<TestDevice>(new TextDevice());
+
+    private sealed class TextDevice : TestDevice
+    {
+        private readonly TextServer _server;
+        private volatile OrderState _state = OrderState.Accepted;
+        private volatile bool _refusesOrders;
+
+        public TextDevice() => _server = new TextServer(
+            () => _refusesOrders ? OrderState.Failed : _state);
+
+        public override string Address =>
+            string.Create(CultureInfo.InvariantCulture, $"tcp://127.0.0.1:{_server.Port}");
+
+        public override IReadOnlyList<int> OrderNumbers =>
+        [
+            .. from request in _server.Requests
+               where request.StartsWith("START", StringComparison.Ordinal)
+               select int.Parse(request.Split(' ')[1], CultureInfo.InvariantCulture),
+        ];
+
+        public override void Show(OrderState state) => _state = state;
+
+        public override void RefuseOrders() => _refusesOrders = true;
+
+        public override void Disconnect() => _server.Disconnect();
+
+        public override void Reconnect() => _server.Reconnect();
+
+        public override void ReconnectWithoutAnswers() => _server.ReconnectWithoutAnswers();
+
+        public override ValueTask DisposeAsync() => _server.DisposeAsync();
+    }
+
+    private sealed class TextServer(Func<OrderState> state) : TcpTestServer<string>
+    {
+        protected override async Task<string?> ReadAsync(
+            Stream stream, CancellationToken cancellationToken)
+        {
+            StringBuilder line = new();
+            byte[] next = new byte[1];
+            while (await stream.ReadAsync(next, cancellationToken) == 1)
+            {
+                if (next[0] == '\n')
+                {
+                    return line.ToString();
+                }
+
+                _ = line.Append((char)next[0]);
+            }
+
+            return null;
+        }
+
+        protected override byte[] Answer(string request) => [(byte)state().ToString()[0]];
+    }
+}
+
+/// <summary>The same tests with the REST API.</summary>
+public sealed class RestMachineTests : MachinePluginRules<AcmePlugin>
+{
+    protected override DeviceProduct Product => AcmePlugin.RestMachine;
+
+    protected override async Task<TestDevice> StartDeviceAsync()
+    {
+        RestDevice device = new();
+        await device.StartAsync(HttpProtocols.Http1);
+        return device;
+    }
+
+    private sealed class RestDevice : WebTestDevice
+    {
+        protected override void AddServices(WebApplicationBuilder builder)
+        {
+            // The API needs no services.
+        }
+
+        protected override void MapApi(WebApplication server)
+        {
+            _ = server.MapPost("/orders/{order}", (int order) =>
+            {
+                AddOrder(order);
+                return RefusesOrders
+                    ? Results.Json(new { reason = "busy", message = "Not now." }, statusCode: 409)
+                    : Answer();
+            });
+            _ = server.MapGet("/orders/{order}", (int order) =>
+                OrderNumbers.Contains(order) ? Answer() : Results.NotFound());
+        }
+
+        private IResult Answer() => Results.Json(
+            State is OrderState.Failed
+                ? OrderReport.Failed("The lamp is broken.")
+                : new OrderReport(State),
+            JsonForm.Options);
+    }
+}

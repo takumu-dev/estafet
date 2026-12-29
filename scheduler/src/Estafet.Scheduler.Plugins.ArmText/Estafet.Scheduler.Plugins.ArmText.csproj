@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <ProjectReference Include="../Estafet.Scheduler.Plugins/Estafet.Scheduler.Plugins.csproj" />
-    <ProjectReference Include="../Estafet.Scheduler.TcpConnections/Estafet.Scheduler.TcpConnections.csproj" />
-    <InternalsVisibleTo Include="Estafet.Scheduler.Plugins.ArmText.Tests" />
-  </ItemGroup>
-</Project>

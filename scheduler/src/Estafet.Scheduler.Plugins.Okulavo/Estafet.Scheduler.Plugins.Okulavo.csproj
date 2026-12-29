@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Estafet.Scheduler.Plugins/Estafet.Scheduler.Plugins.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.RestConnections/Estafet.Scheduler.RestConnections.csproj" />
+    <InternalsVisibleTo Include="Estafet.Scheduler.Plugins.Okulavo.Tests" />
+  </ItemGroup>
+</Project>

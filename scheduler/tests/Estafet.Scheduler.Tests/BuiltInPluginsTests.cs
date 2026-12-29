@@ -21,7 +21,7 @@ public sealed class BuiltInPluginsTests
         RunFile run = Assert.IsType<Checked<RunFile>.Valid>(
             RunFileReader.Read(Path.Combine(AppContext.BaseDirectory, file))).Value;
         // This plugin has its own tests, because it needs ROS 2 on the computer.
-        run = run with { Arms = [.. run.Arms.Where(arm => arm.Plugin != "arm-ros2")] };
+        run = run with { Arms = [.. run.Arms.Where(arm => arm.Plugin != "brontavel")] };
         DeviceConnections connections = new(
             BuiltInPlugins.All, new PluginServices(new JumpingClock(), TimeProvider.System));
 
@@ -43,7 +43,7 @@ public sealed class BuiltInPluginsTests
                 _example, TestContext.Current.CancellationToken);
             await File.WriteAllTextAsync(
                 path,
-                text.Replace("\"arm-grpc\"", "\"magic\"", StringComparison.Ordinal),
+                text.Replace("\"ostrimek\"", "\"magic\"", StringComparison.Ordinal),
                 TestContext.Current.CancellationToken);
             Console.SetError(errors);
 
@@ -56,7 +56,7 @@ public sealed class BuiltInPluginsTests
             Assert.Equal(1, exitCode);
             Assert.Equal(
                 "The run file is not valid: arm-2: There is no plugin magic for an arm, " +
-                "only arm-grpc, arm-ros2, arm-text.",
+                "only brontavel, grumholt, ostrimek.",
                 errors.ToString().Trim());
         }
         finally
@@ -76,6 +76,14 @@ public sealed class BuiltInPluginsTests
                 plugin.GetType().Assembly.GetReferencedAssemblies(),
                 reference => reference.Name == _interface.Name).Version));
 
+    /// <summary>People see the vendor on the device, and thus know the plugin. A plugin for a full
+    /// standard needs an exception here.</summary>
+    [Fact]
+    public void Each_plugin_has_the_name_of_the_vendor_of_all_its_products() =>
+        Assert.All(BuiltInPlugins.All, plugin => Assert.Equal(
+            [plugin.Name],
+            Products(plugin).Select(product => product.Vendor).Distinct().Select(ToPluginName)));
+
     [Fact]
     public void A_plugin_uses_only_the_interface_and_the_common_rules_for_connections() =>
         Assert.All(BuiltInPlugins.All, plugin => Assert.Empty(
@@ -89,4 +97,17 @@ public sealed class BuiltInPluginsTests
                     "Estafet.Scheduler.RestConnections",
                     "Estafet.Scheduler.TcpConnections",
                 ])));
+
+    private static IEnumerable<DeviceProduct> Products(IDevicePlugin plugin) =>
+    [
+        .. (plugin as IArmPlugin)?.Arms ?? [],
+        .. (plugin as IMachinePlugin)?.Machines ?? [],
+        .. (plugin as IStorageRobotPlugin)?.StorageRobots ?? [],
+        .. (plugin as IFleetManagerPlugin)?.FleetManagers ?? [],
+    ];
+
+#pragma warning disable CA1308 // The names in the factory file have small letters.
+    private static string ToPluginName(string vendor) =>
+        vendor.ToLowerInvariant().Replace(' ', '-');
+#pragma warning restore CA1308
 }

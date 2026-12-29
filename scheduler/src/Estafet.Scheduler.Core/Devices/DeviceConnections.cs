@@ -11,22 +11,13 @@ internal sealed class DeviceConnections(
     public async Task<Checked<DeviceSet>> ConnectAsync(RunFile run)
     {
         List<string> problems = [];
-        Dictionary<string, IArm> arms = ConnectAll<IArmPlugin, IArm>(
-            run.Arms, "an arm", (plugin, entry) => plugin.Connect(entry, services), problems);
-        Dictionary<string, IMachine> machines = ConnectAll<IMachinePlugin, IMachine>(
-            run.Machines, "a machine", (plugin, entry) => plugin.Connect(entry, services), problems);
+        Dictionary<string, IArm> arms = ConnectAll(DeviceKinds.Arm, run.Arms, problems);
+        Dictionary<string, IMachine> machines =
+            ConnectAll(DeviceKinds.Machine, run.Machines, problems);
         Dictionary<string, IStorageRobot> storageRobots =
-            ConnectAll<IStorageRobotPlugin, IStorageRobot>(
-                run.StorageRobots,
-                "a storage robot",
-                (plugin, entry) => plugin.Connect(entry, services),
-                problems);
-        Dictionary<string, IFleetManager> fleetManagers =
-            ConnectAll<IFleetManagerPlugin, IFleetManager>(
-                run.Fleet is null ? [] : [run.Fleet.Manager],
-                "a fleet manager",
-                (plugin, entry) => plugin.Connect(entry, services),
-                problems);
+            ConnectAll(DeviceKinds.StorageRobot, run.StorageRobots, problems);
+        Dictionary<string, IFleetManager> fleetManagers = ConnectAll(
+            DeviceKinds.FleetManager, run.Fleet is null ? [] : [run.Fleet.Manager], problems);
 #pragma warning disable CA2000 // The caller gets the devices, and closes them.
         DeviceSet devices = new(arms, machines, storageRobots, fleetManagers);
 #pragma warning restore CA2000
@@ -40,17 +31,14 @@ internal sealed class DeviceConnections(
     }
 
     private Dictionary<string, TDevice> ConnectAll<TPlugin, TDevice>(
-        IEnumerable<Device> devices,
-        string kind,
-        Func<TPlugin, DeviceEntry, Checked<TDevice>> connect,
-        List<string> problems)
+        DeviceKind<TPlugin, TDevice> kind, IEnumerable<Device> devices, List<string> problems)
         where TPlugin : IDevicePlugin
         where TDevice : IDevice
     {
         Dictionary<string, TDevice> connected = [];
         foreach (Device device in devices)
         {
-            switch (Connect(device, kind, connect))
+            switch (Connect(kind, device))
             {
                 case Checked<TDevice>.Valid(TDevice value):
                     connected.Add(device.Name, value);
@@ -67,7 +55,7 @@ internal sealed class DeviceConnections(
     }
 
     private Checked<TDevice> Connect<TPlugin, TDevice>(
-        Device device, string kind, Func<TPlugin, DeviceEntry, Checked<TDevice>> connect)
+        DeviceKind<TPlugin, TDevice> kind, Device device)
         where TPlugin : IDevicePlugin
         where TDevice : IDevice
     {
@@ -77,20 +65,23 @@ internal sealed class DeviceConnections(
         {
             string names = string.Join(", ", candidates.Select(plugin => plugin.Name));
             return new Checked<TDevice>.NotValid(
-                $"There is no plugin {device.Plugin} for {kind}, only {names}.");
+                $"There is no plugin {device.Plugin} for {kind.Name}, only {names}.");
         }
 
         DeviceProduct product = new(device.Vendor, device.Model);
-        if (!plugin.Products.Contains(product))
+        IReadOnlyList<DeviceProduct> products = kind.Products(plugin);
+        if (!products.Contains(product))
         {
             string supported = string.Join(
-                ", ", plugin.Products.Select(product => $"{product.Vendor} {product.Model}"));
+                ", ", products.Select(product => $"{product.Vendor} {product.Model}"));
             return new Checked<TDevice>.NotValid(
                 $"The plugin {plugin.Name} does not support the product {product.Vendor} "
-                + $"{product.Model}, only {supported}.");
+                + $"{product.Model} as {kind.Name}, only {supported}.");
         }
 
-        return connect(
-            plugin, new DeviceEntry(device.Name, product, device.Address, device.Settings));
+        return kind.Connect(
+            plugin,
+            new DeviceEntry(device.Name, product, device.Address, device.Settings),
+            services);
     }
 }

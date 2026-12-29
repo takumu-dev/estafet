@@ -154,11 +154,34 @@ public sealed class DeviceConnectionsTests
             run with { Machines = [run.Machines[0] with { Vendor = vendor, Model = model }] });
 
         Assert.Equal(
-            $"inspection-1: The plugin test-machine does not support the product {vendor} {model}, "
-            + "only Acme Eye 1, Acme Eye 1 Pro.",
+            $"inspection-1: The plugin test-machine does not support the product {vendor} {model} "
+            + "as a machine, only Acme Eye 1, Acme Eye 1 Pro.",
             reason);
         Assert.Empty(_machines.Entries);
     }
+
+    [Fact]
+    public async Task One_plugin_can_support_an_arm_and_a_machine_of_the_same_vendor()
+    {
+        FakeVendorPlugin acme = new();
+
+        await using DeviceSet devices =
+            await ConnectAsync(RunWithOneVendor("Arm 1", "Eye 1"), acme);
+
+        Assert.Equal(
+            [devices.Arms["arm-2"], devices.Machines["inspection-1"]],
+            acme.Devices.Cast<IDevice>());
+    }
+
+    [Theory]
+    [InlineData("Arm 1", "Arm 1", "inspection-1: The plugin acme does not support the product "
+        + "Acme Arm 1 as a machine, only Acme Eye 1.")]
+    [InlineData("Eye 1", "Eye 1", "arm-2: The plugin acme does not support the product Acme Eye 1 "
+        + "as an arm, only Acme Arm 1, Acme Arm 1 Pro.")]
+    public async Task A_product_of_a_different_kind_is_refused_also_if_the_plugin_supports_it(
+        string arm, string machine, string reason) =>
+        Assert.Equal(
+            reason, await FailAsync(RunWithOneVendor(arm, machine), new FakeVendorPlugin()));
 
     [Fact]
     public async Task The_user_sees_all_problems_at_one_time_and_all_connections_are_closed()
@@ -176,6 +199,16 @@ public sealed class DeviceConnectionsTests
         Assert.True(Assert.Single(_arms.Devices).IsClosed, "The connection to arm-2 is open.");
     }
 
+    private static RunFile RunWithOneVendor(string arm, string machine)
+    {
+        RunFile run = Example.Run();
+        return run with
+        {
+            Arms = [run.Arms[0] with { Plugin = "acme", Model = arm }],
+            Machines = [run.Machines[0] with { Plugin = "acme", Model = machine }],
+        };
+    }
+
     private Task<Checked<DeviceSet>> TryAsync(RunFile run, params IDevicePlugin[] more) =>
         new DeviceConnections(
             [_arms, _machines, _storages, _fleets, .. more],
@@ -185,6 +218,6 @@ public sealed class DeviceConnectionsTests
     private async Task<DeviceSet> ConnectAsync(RunFile run, params IDevicePlugin[] more) =>
         Assert.IsType<Checked<DeviceSet>.Valid>(await TryAsync(run, more)).Value;
 
-    private async Task<string> FailAsync(RunFile run) =>
-        Assert.IsType<Checked<DeviceSet>.NotValid>(await TryAsync(run)).Reason;
+    private async Task<string> FailAsync(RunFile run, params IDevicePlugin[] more) =>
+        Assert.IsType<Checked<DeviceSet>.NotValid>(await TryAsync(run, more)).Reason;
 }

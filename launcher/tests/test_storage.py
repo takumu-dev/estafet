@@ -55,7 +55,7 @@ def test_the_robot_has_the_data_of_the_factory_file(files: Files) -> None:
     assert files.start() == 0
 
     robot, _ = _storage_robot(files.run())
-    assert (robot.name, robot.area, robot.plugin) == ("storage-robot-1", INSPECTION, "storage-soap")
+    assert (robot.name, robot.area, robot.plugin) == ("storage-robot-1", INSPECTION, "stavrack")
     assert (robot.vendor, robot.model) == ("Stavrack", "H20")
     assert robot.address == "http://storage-robot-1:8080"
     assert robot.settings == {"ask_interval": 0.5}
@@ -193,8 +193,8 @@ def _with_a_full_end(files: Files) -> None:
         route["start"] = "waiting"
 
 
-def _with_a_different_plugin(files: Files) -> None:
-    files.storage["robot"]["plugin"] = "arm-grpc"
+def _with_an_arm(files: Files) -> None:
+    files.storage["robot"].update(vendor="Ostrimek", model="T6")
 
 
 def _with_the_name_of_the_arm(files: Files) -> None:
@@ -272,11 +272,8 @@ def _in_an_area_without_vehicles(files: Files) -> None:
             ),
         ),
         (
-            _with_a_different_plugin,
-            (
-                "storage-robot-1: The start command has no simulated storage robot for the plugin "
-                "arm-grpc."
-            ),
+            _with_an_arm,
+            "storage-robot-1: The start command has no simulated storage robot Ostrimek T6.",
         ),
         (_with_the_name_of_the_arm, "The name arm-2 is not unique."),
         (_too_far_away, "The place storage-in is out of the reach of arm-2."),

@@ -24,6 +24,15 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
     private protected DevicePluginRules(IDevicePlugin plugin) => _plugin = plugin;
 
+    /// <summary>
+    /// The product that these tests use. A plugin whose products have different APIs has one test
+    /// class for each API, and each class gives a different product here.
+    /// </summary>
+    protected virtual DeviceProduct Product => Products[0];
+
+    /// <summary>The products that the plugin has for this kind of device.</summary>
+    private protected abstract IReadOnlyList<DeviceProduct> Products { get; }
+
     private protected static CancellationToken Cancellation =>
         TestContext.Current.CancellationToken;
 
@@ -66,13 +75,18 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
     [Fact]
     public void Each_product_has_a_vendor_and_a_model()
     {
-        Assert.NotEmpty(_plugin.Products);
-        Assert.All(_plugin.Products, product =>
+        Assert.NotEmpty(Products);
+        Assert.All(Products, product =>
         {
             Assert.False(string.IsNullOrWhiteSpace(product.Vendor), "The vendor is empty.");
             Assert.False(string.IsNullOrWhiteSpace(product.Model), "The model is empty.");
         });
     }
+
+    /// <summary>The scheduler asks the plugin only for the products in its list.</summary>
+    [Fact]
+    public void The_product_of_these_tests_is_in_the_list_of_the_plugin() =>
+        Assert.Contains(Product, Products);
 
     /// <summary>The scheduler finds a device by its name.</summary>
     [Fact]
@@ -242,7 +256,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
     {
         using var json = JsonDocument.Parse(settings);
         return Connect(
-            new DeviceEntry("device-1", _plugin.Products[0], address, json.RootElement.Clone()),
+            new DeviceEntry("device-1", Product, address, json.RootElement.Clone()),
             new PluginServices(_clock, _realTime));
     }
 
@@ -309,8 +323,10 @@ public abstract class ArmPluginRules<TPlugin>() : DevicePluginRules<IArm>(new TP
 {
     private readonly TPlugin _plugin = new();
 
+    private protected override IReadOnlyList<DeviceProduct> Products => _plugin.Arms;
+
     private protected override Checked<IArm> Connect(DeviceEntry device, PluginServices services) =>
-        _plugin.Connect(device, services);
+        _plugin.ConnectArm(device, services);
 
     private protected override Task<OrderReport> SendAsync(
         IArm device,
@@ -328,8 +344,10 @@ public abstract class MachinePluginRules<TPlugin>() : DevicePluginRules<IMachine
 {
     private readonly TPlugin _plugin = new();
 
+    private protected override IReadOnlyList<DeviceProduct> Products => _plugin.Machines;
+
     private protected override Checked<IMachine> Connect(
-        DeviceEntry device, PluginServices services) => _plugin.Connect(device, services);
+        DeviceEntry device, PluginServices services) => _plugin.ConnectMachine(device, services);
 
     private protected override Task<OrderReport> SendAsync(
         IMachine device,
@@ -362,8 +380,11 @@ public abstract class StorageRobotPluginRules<TPlugin>()
         Assert.Equal([_order.Number], Program.OrderNumbers);
     }
 
+    private protected override IReadOnlyList<DeviceProduct> Products => _plugin.StorageRobots;
+
     private protected override Checked<IStorageRobot> Connect(
-        DeviceEntry device, PluginServices services) => _plugin.Connect(device, services);
+        DeviceEntry device, PluginServices services) =>
+        _plugin.ConnectStorageRobot(device, services);
 
     private protected override Task<OrderReport> SendAsync(
         IStorageRobot device,
@@ -436,8 +457,11 @@ public abstract class FleetManagerPluginRules<TPlugin>()
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => order);
     }
 
+    private protected override IReadOnlyList<DeviceProduct> Products => _plugin.FleetManagers;
+
     private protected override Checked<IFleetManager> Connect(
-        DeviceEntry device, PluginServices services) => _plugin.Connect(device, services);
+        DeviceEntry device, PluginServices services) =>
+        _plugin.ConnectFleetManager(device, services);
 
     private protected override Task<OrderReport> SendAsync(
         IFleetManager device,

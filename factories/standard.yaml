@@ -10,7 +10,7 @@ areas:
       name: arm-2
       vendor: Ostrimek
       model: T6
-      plugin: arm-grpc
+      plugin: ostrimek
       address: http://arm-2:50051
       accepts: { max_width: 0.08, max_mass: 1.0 }
       position: [4.0, 0.0]
@@ -19,7 +19,7 @@ areas:
         type: inspection
         vendor: Okulavo
         model: S2
-        plugin: inspection
+        plugin: okulavo
         address: http://inspection-1:8080
         position: [4.7, 0.0]
         turn: 270
@@ -41,14 +41,14 @@ areas:
         name: storage-robot-1
         vendor: Stavrack
         model: H20
-        plugin: storage-soap
+        plugin: stavrack
         address: http://storage-robot-1:8080
   machining:
     arm:
       name: arm-1
       vendor: Brontavel
       model: B6
-      plugin: arm-ros2
+      plugin: brontavel
       address: /arm_1
       accepts: { max_width: 0.06, max_mass: 1.0 }
       position: [0.0, 4.0]
@@ -57,7 +57,7 @@ areas:
         type: cnc
         vendor: Frasmark
         model: M5
-        plugin: cnc-opcua
+        plugin: frasmark
         address: opc.tcp://cnc-1:4840
         position: [-0.7, 4.0]
         turn: 90
@@ -65,7 +65,7 @@ areas:
         type: wash
         vendor: Spulvana
         model: W2
-        plugin: wash-modbus
+        plugin: spulvana
         address: tcp://wash-1:502
         position: [0.7, 4.0]
         turn: 270
@@ -79,7 +79,7 @@ areas:
       name: arm-3
       vendor: Grumholt
       model: "300"
-      plugin: arm-text
+      plugin: grumholt
       address: tcp://arm-3:4001
       accepts: { max_width: 0.08, max_mass: 1.0 }
       position: [0.0, 0.0]
@@ -95,7 +95,7 @@ fleet_manager:
   name: fleet-1
   vendor: Trolvanti
   model: Fleet
-  plugin: fleet
+  plugin: trolvanti
   address: http://fleet-1:8080
 vehicles:
   - { name: vehicle-1, vendor: Trolvanti, model: V1, start: bay/dock-1 }
