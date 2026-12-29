@@ -1,6 +1,6 @@
 #!/bin/sh
-# Does each scenario with all programs, as fast as possible and without the 3D world. This needs only
-# Docker with Docker Compose and Buildx.
+# Does each scenario with all programs, as fast as possible and without the 3D world, and the runs in which
+# a device has a problem. This needs only Docker with Docker Compose and Buildx.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -19,6 +19,10 @@ trap remove_images EXIT
 trap 'exit 130' INT TERM
 scripts/build-images.sh "$images" world-fast
 
+# These runs wait most of their time, so they start first and use little of the processors.
+for case in missing stopped; do
+  set -- "$@" "scripts/check-failed-device.sh $case $images"
+done
 for file in scenarios/*.yaml; do
   set -- "$@" "scripts/check-run.sh $(basename "$file" .yaml) $images"
 done

@@ -30,12 +30,16 @@ starts and ends. Ctrl+C stops the run. An active movement of an arm ends first.
 | `./start.sh --window`       | Also opens the 3D window of Gazebo      |
 | `./start.sh --fast`         | Does the run without 3D, in seconds     |
 | `./start.sh --speed 2`      | Does the run in 3D two times as fast    |
-| `./start.sh --stop-at-end`  | Stops when the run ends                 |
+| `./start.sh --stop-at-end`  | Stops when the run ends or cannot start |
 | `./start.sh --factory NAME` | Uses a different file from `factories/` |
 | `./start.sh --help`         | Shows all options                       |
 
-The option `--fast` is not possible together with `--window` or `--speed`, and
-`--window` is not possible together with `--stop-at-end`.
+The option `--fast` is not possible together with `--window` or `--speed`.
+
+A device can be missing at the start, for example because its address in the factory file
+is wrong. The run then shows a warning with this address after 30 seconds, and waits for the
+device. With `--stop-at-end`, it ends with an error after 60 seconds. When you close the 3D
+window, the run continues.
 
 In the 3D window, a machine moves its tool, its measuring head or its spray arm while it
 works, and its signal light shows its state:
