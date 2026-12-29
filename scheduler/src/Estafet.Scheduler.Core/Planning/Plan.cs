@@ -9,6 +9,10 @@ internal sealed record Plan(
 internal abstract record PlannedStep(
     int Number, string Part, string Device, TimeSpan Start, TimeSpan End)
 {
+    /// <summary>Returns how long the step can take. This is its time in the plan with which it starts,
+    /// and the longest delay. Later plans do not have the step, so they cannot change its limit.</summary>
+    public TimeSpan MaximumTime(TimeSpan longestDelay) => End - Start + longestDelay;
+
     /// <summary>Returns the same step at a later time.</summary>
     public PlannedStep Later(TimeSpan time) => this with { Start = Start + time, End = End + time };
 }

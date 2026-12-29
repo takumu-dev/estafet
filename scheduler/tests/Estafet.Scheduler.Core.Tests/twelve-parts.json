@@ -7,6 +7,7 @@
   "factory": "standard",
   "scenario": "full-run",
   "planned_arm_move": 17.0,
+  "longest_delay": 600,
   "arms": [
     {
       "name": "arm-2",

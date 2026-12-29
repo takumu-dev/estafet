@@ -368,7 +368,8 @@ public sealed class ExecutorTests : IAsyncDisposable
 
         Directory.Delete(folder, recursive: true);
         Executor executor = new(
-            _devices, _runningClock, numbers, new RunEventPublisher([_recorder]), _keeper);
+            _devices, _runningClock, numbers, new RunEventPublisher([_recorder]), _keeper,
+            Example.NoStepLimits());
 
         (_, RunOutcome outcome) = await executor.ExecuteAsync(
             PlanOf(Move(1, "B1", "rack", "machine"), Process(2, "B1")), Cancellation, Cancellation);
@@ -659,7 +660,8 @@ public sealed class ExecutorTests : IAsyncDisposable
         clock,
         Example.OrderNumbers(),
         new RunEventPublisher([_recorder]),
-        _keeper);
+        _keeper,
+        Example.NoStepLimits());
 
     private static Plan PlanOf(params PlannedStep[] steps) => new(1, "First plan", default, steps);
 

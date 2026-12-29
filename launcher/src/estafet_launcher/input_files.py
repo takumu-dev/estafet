@@ -174,6 +174,7 @@ class Factory:
     areas: dict[str, AreaEntry]
     fleet_manager: FleetManagerEntry | None = None
     vehicles: tuple[VehicleEntry, ...] = ()
+    longest_delay: float = 600.0
 
 
 @dataclass(frozen=True, slots=True)

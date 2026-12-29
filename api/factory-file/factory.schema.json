@@ -34,6 +34,13 @@
         }
       }
     },
+    "longest_delay": {
+      "description": "How much longer than its planned time a step can take, not more than one day. When a step needs more, the run ends with an error.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 86400,
+      "default": 600
+    },
     "areas": {
       "description": "Each area has one arm. The machines, the places and the transfer places of a storage rack are in reach of this arm.",
       "type": "object",

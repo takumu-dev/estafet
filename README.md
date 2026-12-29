@@ -125,8 +125,20 @@ changes only when this makes the run shorter. The steps that started stay as the
 The new plan is ready in less than 2 seconds. If it is not, the old plan continues. With
 `--fast`, the run waits for the plan, so a slow computer gets the same plan. When a late step
 has no new end time, the planner expects its end one minute later, again and again until the
-step ends. If a rejected part finds no free reject place, the active orders end, and the run
-ends with an error.
+step ends or comes to its maximum time. If a rejected part finds no free reject place, the
+active orders end, and the run ends with an error.
+
+A device can stay connected and never end its order. So each step has a maximum time: its time
+in the plan when it starts, and the longest delay from the factory file:
+
+```yaml
+longest_delay: 600 # Seconds. This is also the value without this line.
+```
+
+When a step needs more, its order is failed, also when the device says a later end. No new
+orders start, the other active orders end, and the run ends with an error. The run also ends
+when a device never accepts an order. The device can still be active after this, so look at it
+before you start the next run.
 
 The table `plan` has each plan of a run and its reason:
 

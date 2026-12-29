@@ -30,6 +30,12 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine,
     /// <summary>What the clock of the device shows when the clock of the run shows zero.</summary>
     public TimeSpan ClockStart { get; set; }
 
+    /// <summary>The device continues to wait for its order when the scheduler does not wait any more.</summary>
+    public bool IgnoresTheStop { get; set; }
+
+    /// <summary>Sends one more report of the last order that the device accepted.</summary>
+    public Action<OrderReport> Report { get; private set; } = _ => { };
+
     /// <summary>From now on, each order waits for <see cref="Permit"/>.</summary>
     /// <param name="after">This number of orders does not wait.</param>
     public void HoldOrders(int after = 0)
@@ -137,8 +143,10 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine,
         Action<OrderReport> onReport,
         CancellationToken cancellationToken)
     {
+        cancellationToken = IgnoresTheStop ? CancellationToken.None : cancellationToken;
         await Accepts.WaitAsync(cancellationToken);
         TimeSpan start = clock.Now;
+        Report = onReport;
         onReport(running);
         if (_permit is not null && Orders.Count > _ordersWithoutWait)
         {

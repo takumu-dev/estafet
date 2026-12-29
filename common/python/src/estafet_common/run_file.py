@@ -249,6 +249,7 @@ class RunFile:
     factory: str
     scenario: str
     planned_arm_move: float
+    longest_delay: float
     arms: tuple[Arm, ...]
     machines: tuple[Machine, ...]
     # A factory without a storage rack has none.

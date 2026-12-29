@@ -21,13 +21,15 @@ internal sealed class OrderSequence
     /// <summary>The turn of one order. It ends when the device answers to the order.</summary>
     internal sealed class Turn(Turn? before)
     {
-        private readonly TaskCompletionSource _end =
+        private readonly TaskCompletionSource<bool> _end =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         /// <summary>Waits until the turn before this one ends.</summary>
-        public Task WaitAsync() => before?._end.Task ?? Task.CompletedTask;
+        /// <returns>False if the device never answered. It must get no more orders.</returns>
+        public Task<bool> WaitAsync() => before?._end.Task ?? Task.FromResult(true);
 
         /// <summary>Ends the turn. A second call changes nothing.</summary>
-        public void End() => _end.TrySetResult();
+        /// <param name="isAnswered">The device answered to the order.</param>
+        public void End(bool isAnswered) => _end.TrySetResult(isAnswered);
     }
 }
