@@ -19,6 +19,8 @@ TOOL_LENGTH = 0.20
 # The point between the fingers is this high above a surface when the fingers close. The ends of the
 # fingers are then 5 mm above the surface, and also a flat plate is between them.
 GRIP_HEIGHT = 0.055
+# The space between the fingers when they are open.
+FINGER_GAP = 0.098
 # A part in the hand must go over the parts in the other places.
 TRAVEL_HEIGHT = 0.25
 # How far a part can be from the center of its place. The arm goes to the real position of the part.

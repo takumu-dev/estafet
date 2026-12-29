@@ -1,5 +1,6 @@
 """What the world program needs from a simulator."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Protocol
@@ -26,6 +27,24 @@ class VehiclePose:
     x: float
     y: float
     turn: float
+
+
+@dataclass(frozen=True, slots=True)
+class Poses:
+    """Where the parts and the vehicles were at one time. The keys are their names."""
+
+    time: float
+    parts: Mapping[str, PartPose]
+    vehicles: Mapping[str, VehiclePose]
+
+
+@dataclass(frozen=True, slots=True)
+class FingerForce:
+    """The last command for the fingers of an arm. A positive force closes them."""
+
+    force: float
+    # When the fingers got this force.
+    since: float
 
 
 class LightColor(Enum):
@@ -88,3 +107,40 @@ class StorageSimulation(Protocol):
 
     def axes(self, robot: str) -> AxisPositions:
         """Return the real positions of the axes of a storage robot."""
+
+
+class HandSimulation(Protocol):
+    """The simulated hands of the arms. Their names are those of the run file."""
+
+    @property
+    def clock(self) -> RunClock:
+        """The clock of the run. The simulator moves it."""
+
+    def joints(self, arm: str) -> Joints:
+        """Return the real joint positions of an arm."""
+
+    def finger_force(self, arm: str) -> FingerForce:
+        """Return the last command for the fingers."""
+
+    def finger_ways(self, arm: str) -> tuple[float, float]:
+        """Return how far each finger is from its open position."""
+
+
+class LockSimulation(Protocol):
+    """The simulated locks between the parts and the objects that can hold them."""
+
+    @property
+    def clock(self) -> RunClock:
+        """The clock of the run. The simulator moves it."""
+
+    def poses(self) -> Poses:
+        """Return the newest real positions. All of them are from the same time."""
+
+    def close_lock(self, holder: str, part: str) -> None:
+        """Ask for a lock that keeps the part where it is now, seen from the holder."""
+
+    def open_lock(self, holder: str, part: str) -> None:
+        """Ask to release the part."""
+
+    def lock_is_closed(self, holder: str, part: str) -> bool:
+        """Tell if the lock is closed. It obeys a command a little later."""

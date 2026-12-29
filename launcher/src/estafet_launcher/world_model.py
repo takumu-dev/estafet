@@ -4,6 +4,7 @@ import itertools
 from dataclasses import dataclass
 
 from estafet_common.arm_kinematics import (
+    FINGER_GAP,
     FOREARM_LENGTH,
     REST_JOINTS,
     SHOULDER_HEIGHT,
@@ -21,6 +22,7 @@ from estafet_launcher.footprints import (
     rows,
 )
 from estafet_launcher.machine_models import MACHINE_MODELS
+from estafet_launcher.part_locks import PartLocks
 from estafet_launcher.shapes import (
     DARK,
     GRAY,
@@ -50,6 +52,7 @@ _DRIVE_FREQUENCY = 40.0
 # From the hand to the joint of the fingers, and the length of the fingers.
 _PALM_OFFSET = 0.09
 _FINGER_LENGTH = 0.14
+_FINGER_THICKNESS = 0.012
 # The folder in models/ for the racks with each type of place.
 _RACK_MODELS: dict[PlaceType, str] = {"waiting": "rack", "bay": "bay", "reject": "reject"}
 # How much friction the parts and the fingers have.
@@ -111,7 +114,7 @@ class _Link:
     shape: Shapes
 
 
-def _rack(row: Row, detailed: DetailedModel) -> str:
+def _rack(row: Row, locks: PartLocks, detailed: DetailedModel) -> str:
     """Return one table under a row of places. For the eyes, it has a piece for each place."""
     height, length = row.places[0].z, row.rack_length
     middle = f"0 0 {height / 2:g} 0 0 0"
@@ -132,7 +135,8 @@ def _rack(row: Row, detailed: DetailedModel) -> str:
             f"<link name='place_{index}'><pose>{(index + 0.5) * width - length / 2:g} 0 0 0 0 0"
             f"</pose>{piece}</link>"
             for index, piece in enumerate(pieces)
-        ),
+        )
+        + locks.of(row.name),
     )
 
 
@@ -202,8 +206,8 @@ def _arm_motor(arm: str, joint: _Joint, position: float) -> str:
 
 
 def _finger(side: str, sign: int, palm_height: float, detailed: DetailedModel) -> str:
-    size = (0.04, 0.012, _FINGER_LENGTH)
-    y = sign * 0.055
+    size = (0.04, _FINGER_THICKNESS, _FINGER_LENGTH)
+    y = sign * (FINGER_GAP + _FINGER_THICKNESS) / 2
     shape = detailed.look(
         f"{side}_finger",
         solid("body", box(size), DARK, friction=_GRIP_FRICTION),
@@ -221,7 +225,7 @@ def _finger(side: str, sign: int, palm_height: float, detailed: DetailedModel) -
     )
 
 
-def _arm(arm: Arm, detailed: DetailedModel) -> str:
+def _arm(arm: Arm, locks: PartLocks, detailed: DetailedModel) -> str:
     """Return an arm. A joint and a link must not have the same name: Gazebo then loads nothing."""
     base_height = SHOULDER_HEIGHT - 0.1
     # The hand is where the fingers hold a part, 0.02 m below the middle of the fingers.
@@ -260,6 +264,8 @@ def _arm(arm: Arm, detailed: DetailedModel) -> str:
     )
     return (
         f"<model name='{arm.name}'><pose>{arm.x:g} {arm.y:g} 0 0 0 0</pose>"
+        # A locked part belongs to the arm. Without this, the fingers would go into the part.
+        "<self_collide>true</self_collide>"
         + base
         + "".join(
             _arm_link(link, height, detailed)
@@ -274,6 +280,7 @@ def _arm(arm: Arm, detailed: DetailedModel) -> str:
             "JointStatePublisher",
             f"<topic>/{arm.name}/joint_states</topic>",
         )
+        + locks.of(arm.name, "palm")
         + "</model>"
     )
 
@@ -284,6 +291,7 @@ def world_model(run: RunFile, detailed: DetailedModels, speed: float) -> str:
     The speed is 1 for real time. A slow computer can make the world slower.
     """
     places = {place.name: place for place in run.places}
+    locks = PartLocks(tuple(part.name for part in run.parts))
     return (
         "<?xml version='1.0'?><sdf version='1.11'><world name='estafet'>"
         f"<physics name='steps' type='ignored'><max_step_size>{STEP_SECONDS:g}</max_step_size>"
@@ -302,24 +310,29 @@ def world_model(run: RunFile, detailed: DetailedModels, speed: float) -> str:
             solid("floor", "<plane><normal>0 0 1</normal><size>30 30</size></plane>", _FLOOR),
         )
         + "".join(
-            _rack(row, detailed.named(_RACK_MODELS[row.places[0].type])) for row in rows(run.places)
+            _rack(row, locks, detailed.named(_RACK_MODELS[row.places[0].type]))
+            for row in rows(run.places)
         )
         + "".join(
             MACHINE_MODELS[machine.type].in_place(
                 places[machine.name],
                 MACHINE_MOVEMENTS.get(machine.type, ()),
+                locks,
                 detailed.of(machine.vendor, machine.model),
             )
             for machine in run.machines
         )
-        + "".join(_arm(arm, detailed.of(arm.vendor, arm.model)) for arm in run.arms)
+        + "".join(_arm(arm, locks, detailed.of(arm.vendor, arm.model)) for arm in run.arms)
         + "".join(
-            storage_model(robot, detailed.of(robot.vendor, robot.model))
+            storage_model(robot, locks, detailed.of(robot.vendor, robot.model))
             for robot in run.storage_robots
         )
         + "".join(
             vehicle_model(
-                vehicle.name, places[vehicle.start], detailed.of(vehicle.vendor, vehicle.model)
+                vehicle.name,
+                places[vehicle.start],
+                locks,
+                detailed.of(vehicle.vendor, vehicle.model),
             )
             for vehicle in run.vehicles
         )

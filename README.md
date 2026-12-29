@@ -150,6 +150,34 @@ If the computer is too slow for the setting, the 3D world is slower, and the log
 The run then only needs more time. The largest setting is 2. At this speed, tests showed that
 the arms hold all parts.
 
+## Physics and locks
+
+The 3D world is a simulation of the robots, and not a test of their grippers. Thus a part does not
+fall by chance. This is physics:
+
+- The motors, the weight and the speed of the arms, the vehicles and the storage robot
+- The contacts of a part with the fingers, the fork, the trays and all surfaces
+- The short fall of a part when an arm opens its hand 3 mm above a surface
+- The first 5 mm when the fork lifts a part, and the last 5 mm when it puts the part down
+
+This is not physics: a lock keeps each part on the object that holds it. The object can be a hand,
+a fork, the tray of a vehicle, or a place in a rack or a machine.
+
+- A hand gets the lock only when its fingers closed and the part is in the correct position between
+  them. If not, the part stays in its place, and the arm tries again. After three picks, the order
+  fails.
+- A place or a tray gets the lock when the hand or the fork put the part down and the part stands
+  still.
+- A part never has two locks. Between two locks, only the physics moves it.
+
+The log has a line for each lock that closes or opens, with the part, the object and the distance
+from the correct position. A part that is too far from this position gets no lock, and the log
+shows an error:
+
+```sh
+docker compose --project-name estafet logs world | grep "The part"
+```
+
 ## Fast runs
 
 With `--fast`, the same programs do the same scenario without Gazebo and without a

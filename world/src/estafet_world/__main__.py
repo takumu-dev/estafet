@@ -16,8 +16,10 @@ from estafet_common.program import READY_FILE, start_log, stop_event
 from estafet_common.run_file import RunFile, RunFileError, read_run_file
 
 from estafet_world.calculated import CalculatedWorld
+from estafet_world.holders import grippers_of, stands_of
 from estafet_world.machine_hardware import MachineHardware
 from estafet_world.machines import Machines, MachineState
+from estafet_world.part_locks import PartLocks
 from estafet_world.processes import Places, Processes
 from estafet_world.service import (
     ArmHardwareService,
@@ -34,8 +36,10 @@ from estafet_world.storage_hardware import StorageHardware
 from estafet_world.world import World
 
 _LOG = logging.getLogger("world")
-# How long Gazebo can take to load the world, in seconds of real time.
+# How long Gazebo can take to load the world, and then to lock the parts, in seconds of real time.
 _LOAD_TIMEOUT = 60.0
+# How long the parts can take to stand still in their places at the start, in seconds.
+_LOCK_TIMEOUT = 5.0
 # How long a connection can stay open after the stop, in seconds of real time.
 _CLOSE_SECONDS = 1.0
 
@@ -103,6 +107,22 @@ async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Name
             _LOG.error("Gazebo did not load all robots, vehicles and parts of the run.")
             return 1
 
+        locks = PartLocks(run.parts, grippers_of(run, gazebo, gazebo), stands_of(run), gazebo)
+        locking = asyncio.create_task(locks.lock_all(_LOCK_TIMEOUT))
+        # The clock of the run stands still when Gazebo does. Thus this also needs real time.
+        await asyncio.wait(
+            [stop, stopped, locking], timeout=_LOAD_TIMEOUT, return_when=asyncio.FIRST_COMPLETED
+        )
+        if not locking.done():
+            locking.cancel()
+            if stop.done():
+                return 0
+            _LOG.error("Gazebo stopped before all parts had their locks.")
+            return 1
+        if free := locking.result():
+            _LOG.error("These parts do not stand in their places: %s.", ", ".join(free))
+            return 1
+
         world = World(run, gazebo)
         machines = MachineHardware(run.machines, gazebo)
         link_server = _link_server(run, world, problems, machines.show_state)
@@ -116,9 +136,14 @@ async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Name
         async with _serve(options, ClockService(gazebo.clock, _programs(run)), link_server):
             speed = SpeedReport(gazebo.clock, options.speed)
             reports = asyncio.create_task(speed.repeat())
-            await asyncio.wait([stop, stopped], return_when=asyncio.FIRST_COMPLETED)
+            holding = asyncio.create_task(locks.repeat())
+            await asyncio.wait([stop, stopped, holding], return_when=asyncio.FIRST_COMPLETED)
             reports.cancel()
             speed.show_average()
+            if holding.done():
+                # Only an error in the code ends this task. The parts then have no locks.
+                holding.result()
+            holding.cancel()
         if stopped.done():
             _LOG.error("Gazebo stopped with the code %d.", stopped.result())
             return 1

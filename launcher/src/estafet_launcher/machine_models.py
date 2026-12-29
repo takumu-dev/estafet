@@ -9,6 +9,7 @@ from estafet_common.machine_movements import MovingPart
 from estafet_common.run_file import Place
 
 from estafet_launcher.detailed_models import DetailedModel
+from estafet_launcher.part_locks import PartLocks
 from estafet_launcher.shapes import (
     DARK,
     GRAY,
@@ -61,7 +62,13 @@ class MachineModel:
         """How far the center of the machine is behind the place."""
         return self.depth / 2 - _FRONT
 
-    def in_place(self, place: Place, parts: Sequence[MovingPart], detailed: DetailedModel) -> str:
+    def in_place(
+        self,
+        place: Place,
+        moving_parts: Sequence[MovingPart],
+        locks: PartLocks,
+        detailed: DetailedModel,
+    ) -> str:
         """Return the machine at its position in the factory, with its moving parts."""
         pose = f"{place.x:g} {place.y:g} 0 0 0 {place.turn - math.pi / 2:g}"
         simple_body = self.shapes(self.width, self.depth, place.z) + self._light_foot(place.z)
@@ -71,10 +78,10 @@ class MachineModel:
             self._light(place.z),
             _LIGHT_IS_OFF,
         )
-        machine = fixed_model(place.name, pose, body)
-        if not parts:
+        machine = fixed_model(place.name, pose, body, locks.of(place.name))
+        if not moving_parts:
             return machine
-        carriers = ["world", *(part.name for part in parts[:-1])]
+        carriers = ["world", *(part.name for part in moving_parts[:-1])]
         # A fixed model has no joints, so the moving parts are a second model.
         return (
             machine
@@ -84,7 +91,7 @@ class MachineModel:
                     part, carrier, detailed.look(part.name, self.moving_shapes[part.name](place.z))
                 )
                 + _motor(place.name, part)
-                for part, carrier in zip(parts, carriers, strict=True)
+                for part, carrier in zip(moving_parts, carriers, strict=True)
             )
             + "</model>"
         )
