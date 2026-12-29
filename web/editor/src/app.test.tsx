@@ -48,11 +48,6 @@ function write(input: HTMLElement, value: string): void {
   fireEvent.change(input, { target: { value } });
 }
 
-function rename(input: HTMLElement, value: string): void {
-  write(input, value);
-  fireEvent.blur(input);
-}
-
 async function openStandard(): Promise<void> {
   render(<App source={source} />);
   await screen.findByText("No errors");
@@ -132,6 +127,12 @@ describe("a copy", () => {
     expect(source.factories.get("mine")?.areas["machining"]?.machines).toMatchObject([
       { name: "wash-1", position: [0.8, 4.2] },
     ]);
+  });
+
+  it("does not move with the right mouse button", async () => {
+    await openCopy();
+    fireEvent.pointerDown(onPlan("wash-1"), { button: 2, pointerId: 1 });
+    expect(screen.queryByRole("heading", { name: "Machine wash-1" })).toBeNull();
   });
 
   it("does not change with a click", async () => {
@@ -215,7 +216,8 @@ describe("a copy", () => {
     fireEvent.blur(field("Name"));
     expect(field("Name").value).toBe("wash-1");
 
-    rename(field("Name"), "cleaner");
+    write(field("Name"), "cleaner");
+    fireEvent.keyDown(field("Name"), { key: "Enter" });
     expect(screen.getByRole("heading", { name: "Machine cleaner" })).toBeDefined();
     expect(screen.getByText("Plugin spulvana · address tcp://cleaner:502")).toBeDefined();
   });
@@ -231,6 +233,36 @@ describe("a copy", () => {
     expect(screen.queryByRole("heading", { name: "Machine wash-1" })).toBeNull();
   });
 
+  it("goes back in one step after many steps with the keys", async () => {
+    await openCopy();
+    fireEvent.keyDown(onPlan("wash-1"), { key: "ArrowRight" });
+    fireEvent.keyDown(onPlan("wash-1"), { key: "ArrowRight" });
+    expect(field(/^x/).value).toBe("0.8");
+
+    fireEvent.click(button("Undo"));
+    expect(field(/^x/).value).toBe("0.7");
+  });
+
+  it("keeps the last area", async () => {
+    await openCopy();
+    fireEvent.keyDown(onPlan("bay"), { key: "Delete" });
+    fireEvent.keyDown(onPlan("machining"), { key: "Delete" });
+    expect(onPlan("machining")).toBeDefined();
+    select("arm-1");
+    expect(button("Remove the area machining").disabled).toBe(true);
+  });
+
+  it("has no limit when the user makes the field empty", async () => {
+    await openCopy();
+    select("arm-1");
+    expect(field(/^Max width/).value).toBe("0.06");
+
+    write(field(/^Max width/), "");
+    fireEvent.blur(field(/^Max width/));
+
+    expect(field(/^Max width/).value).toBe("");
+  });
+
   it("starts a vehicle at the nearest dock", async () => {
     await openCopy();
     // From the dock of the bay at (0.65, 0) to the dock of the machining area at (-0.35, 3.35).
@@ -242,7 +274,12 @@ describe("a copy", () => {
 
   it("asks before it loses changes", async () => {
     await openCopy();
+    const isStopped = (): boolean =>
+      !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    expect(isStopped()).toBe(false);
     drag("wash-1", 10, 0);
+    // The browser asks when the user closes the page.
+    expect(isStopped()).toBe(true);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
 
     write(screen.getByLabelText("Factory"), "standard");
@@ -274,10 +311,18 @@ describe("a problem", () => {
 
   it("of a check is visible, and the factory cannot be saved", async () => {
     await openCopy();
-    vi.spyOn(source, "checkFactory").mockRejectedValue(new Error("Failed to fetch"));
+    const check = vi.spyOn(source, "checkFactory").mockRejectedValue(new Error("Failed to fetch"));
     drag("wash-1", 10, 0);
     expect((await screen.findByRole("alert")).textContent).toContain("Failed to fetch");
     expect(button("Save").disabled).toBe(true);
+
+    // The next change checks the factory again.
+    check.mockRestore();
+    drag("wash-1", 10, 0);
+    await waitFor(() => {
+      expect(button("Save").disabled).toBe(false);
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("that is only a hint is visible, and does not block the save", async () => {

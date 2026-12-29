@@ -20,6 +20,8 @@ describe("the state of the editor", () => {
     expect(present({ kind: "undo" }, { kind: "undo" }, { kind: "undo" })).toBe(a);
     expect(present({ kind: "undo" }, { kind: "redo" }, { kind: "redo" })).toBe(c);
     expect(present({ kind: "undo" }, change(a), { kind: "redo" })).toBe(a);
+    // The second one changed nothing.
+    expect(present(change(c), { kind: "undo" })).toBe(b);
   });
 
   it("is one change while the user writes in one field", () => {
@@ -29,6 +31,8 @@ describe("the state of the editor", () => {
     // The user selected something between the two changes.
     const twice = play(write(b), { kind: "select", path: "$" }, write(c), { kind: "undo" });
     expect(twice.history.present).toBe(b);
+    const again = play(write(b), { kind: "undo" }, write(c), { kind: "undo" });
+    expect(again.history.present).toBe(a);
   });
 
   it("knows if there are changes that are not saved", () => {

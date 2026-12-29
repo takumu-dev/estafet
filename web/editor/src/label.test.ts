@@ -34,7 +34,7 @@ describe("the name of an object", () => {
   });
 
   it("is horizontal in an object with equal sides", () => {
-    expect(labelOf(shape(box(0, 0, 1, 1.1)), 90, false).angle).toBe(0);
+    expect(labelOf(shape(box(0, 0, 1, 1.1)), 45, false).angle).toBe(0);
     expect(labelOf(undefined, 90, false)).toEqual({ center: { x: 0, y: 0 }, angle: 0 });
   });
 

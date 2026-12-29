@@ -1,6 +1,6 @@
 import type { Accepts, Area, Device, Factory, Places, Position, Vehicle } from "./factory.js";
 import { minus, normalTurn, plus, round } from "./geometry.js";
-import { deviceOf, floorObjectsOf, type FactoryObject, type FloorObject } from "./objects.js";
+import { floorObjectsOf, type FactoryObject, type FloorObject } from "./objects.js";
 import { addressOf, type Product } from "./products.js";
 
 /*
@@ -75,7 +75,7 @@ function changeVehicles(factory: Factory, change: (vehicle: Vehicle) => Vehicle)
   return factory.vehicles ? { ...factory, vehicles: factory.vehicles.map(change) } : factory;
 }
 
-export function moveObject(factory: Factory, object: FloorObject, position: Position): Factory {
+function moveObject(factory: Factory, object: FloorObject, position: Position): Factory {
   return changeEntry(factory, object, (entry) => ({
     ...entry,
     position: [round(position[0]), round(position[1])],
@@ -83,7 +83,7 @@ export function moveObject(factory: Factory, object: FloorObject, position: Posi
 }
 
 /** Moves an area with all its objects. */
-export function moveArea(factory: Factory, name: string, by: Position): Factory {
+function moveArea(factory: Factory, name: string, by: Position): Factory {
   const area = factory.areas[name];
   return (area ? floorObjectsOf(name, area) : []).reduce(
     (changed, object) => moveObject(changed, object, plus(object.entry.position, by)),
@@ -183,7 +183,7 @@ function replaceStart(factory: Factory, from: string, to: string): Factory {
 
 function renameArea(factory: Factory, from: string, to: string): Factory {
   // Two areas with one name would become one area, and the other one would be lost.
-  if (to in factory.areas) {
+  if (Object.hasOwn(factory.areas, to)) {
     return factory;
   }
   const areas = Object.fromEntries(
@@ -301,9 +301,4 @@ function removeFleet(factory: Factory): Factory {
 export function canRemove(factory: Factory, object: FactoryObject): boolean {
   const isLastArea = Object.keys(factory.areas).length === 1;
   return !(isLastArea && (object.kind === "area" || object.kind === "arm"));
-}
-
-/** Tells if an object is a device whose product the user can select. */
-export function hasProduct(object: FactoryObject): boolean {
-  return object.kind === "vehicle" || deviceOf(object) !== undefined;
 }

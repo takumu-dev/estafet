@@ -12,7 +12,13 @@ import {
   setPlaces,
   turnObject,
 } from "./changes.js";
-import { exampleCnc, exampleFactory, exampleOtherArm, exampleProducts } from "./example-factory.js";
+import {
+  exampleCnc,
+  exampleFactory,
+  exampleOtherArm,
+  exampleProducts,
+  exampleVehicle,
+} from "./example-factory.js";
 import type { Factory } from "./factory.js";
 import { allObjects, objectAt, type FactoryObject, type FloorObject } from "./objects.js";
 
@@ -30,6 +36,19 @@ function findOnFloor(factory: Factory, path: string): FloorObject {
     throw new Error(`The object at ${path} is not on the floor.`);
   }
   return object;
+}
+
+/** The example with a second wash after the first one, and with a second vehicle. */
+function withTwo(): Factory {
+  const factory = structuredClone(exampleFactory);
+  const [machine] = factory.areas["machining"]?.machines ?? [];
+  const [vehicle] = factory.vehicles ?? [];
+  if (!machine || !vehicle) {
+    throw new Error("The example has a machine and a vehicle.");
+  }
+  factory.areas["machining"]?.machines?.push({ ...machine, name: "wash-2" });
+  factory.vehicles?.push({ ...vehicle, name: "vehicle-2", start: "machining/dock-1" });
+  return factory;
 }
 
 /** The factory as it is in the file, without the fields that are undefined. */
@@ -53,6 +72,24 @@ describe("a change of the factory", () => {
       expect(others(changed)).toEqual(others(exampleFactory));
     },
   );
+
+  it("changes only one of two machines or vehicles", () => {
+    const factory = withTwo();
+    const moved = moveTo(factory, find(factory, wash), [1, 1]);
+    expect(moved.areas["machining"]?.machines).toMatchObject([
+      { name: "wash-1", position: [1, 1] },
+      { name: "wash-2", position: [0.7, 4] },
+    ]);
+
+    const other = { ...exampleVehicle, model: "V2" };
+    const changed = selectProduct(factory, find(factory, "$.vehicles[1]"), other);
+    expect(changed.vehicles).toMatchObject([{ model: "V1" }, { model: "V2" }]);
+  });
+
+  it("writes 0 and not -0 into the file", () => {
+    const changed = moveTo(exampleFactory, find(exampleFactory, wash), [-0.0001, 0]);
+    expect(findOnFloor(changed, wash).entry.position).toEqual([0, 0]);
+  });
 
   it("moves an area with all its objects", () => {
     const changed = moveTo(exampleFactory, find(exampleFactory, "$.areas.machining"), [1, 5]);
@@ -107,6 +144,21 @@ describe("a change of the factory", () => {
       name: "wash-9",
       address: "tcp://10.0.0.7:502",
     });
+  });
+
+  it("makes the new address in the form of the model", () => {
+    const forms = [
+      { ...exampleOtherArm, model: "200", address: "/{ros_name}" },
+      { ...exampleOtherArm, address: "/{name}" },
+    ];
+    const path = "$.areas.bay.arm";
+    const own = structuredClone(exampleFactory);
+    // Without a hyphen in the name, the two forms give the same address.
+    Object.assign(own.areas["bay"]?.arm ?? {}, { name: "arm", address: "/arm" });
+
+    const renamed = renameObject(own, find(own, path), "big-arm", forms);
+
+    expect(renamed.areas["bay"]?.arm.address).toBe("/big-arm");
   });
 
   it("gives the storage rack and its robot different names", () => {
@@ -239,6 +291,13 @@ describe("the removal of an object", () => {
   ])("removes the object at %s", (path, property, rest) => {
     const changed = removeObject(exampleFactory, find(exampleFactory, path));
     expect(inFile(changed)).toHaveProperty(property, rest);
+  });
+
+  it("keeps the other machines and vehicles", () => {
+    const factory = withTwo();
+    const one = removeObject(factory, find(factory, "$.areas.machining.machines[1]"));
+    const both = removeObject(one, find(one, "$.vehicles[1]"));
+    expect(both).toEqual(exampleFactory);
   });
 
   it("removes a storage rack", () => {

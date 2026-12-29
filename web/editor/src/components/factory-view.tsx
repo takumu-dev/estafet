@@ -57,11 +57,11 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
     };
   }, [isChanged, onChanges]);
 
-  const change = (next: Factory, field?: string): void => {
+  const change = (next: Factory, field?: string, path = state.selected): void => {
     dispatch({
       kind: "change",
       factory: next,
-      field: field === undefined ? undefined : `${state.selected ?? ""} ${field}`,
+      field: field === undefined ? undefined : `${path ?? ""} ${field}`,
     });
   };
 
@@ -196,7 +196,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
                 }
               }}
               onMove={(object, position, field) => {
-                change(moveTo(factory, object, position), field);
+                change(moveTo(factory, object, position), field, object.path);
               }}
               onStart={(vehicle, dock) => {
                 change(moveVehicle(factory, vehicle.entry, `${dock.area}/${dock.name}`));

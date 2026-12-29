@@ -25,6 +25,10 @@ function addTo(factory: Factory, addition: Addition, more: Partial<Surroundings>
   return added;
 }
 
+function never(): never {
+  throw new Error("The example must have it.");
+}
+
 function without(factory: Factory, path: string): Factory {
   const object = objectAt(factory, path);
   return object ? removeObject(factory, object) : factory;
@@ -109,6 +113,15 @@ describe("a new object", () => {
     expect(factory.planned_times.storage_move).toBe(10);
   });
 
+  it("is a storage rack with a robot that has its own name", () => {
+    const { factory } = addTo(exampleFactory, {
+      kind: "storage",
+      area: "bay",
+      product: exampleRobot,
+    });
+    expect(factory.areas["bay"]?.storage?.robot.name).toBe("storage-robot-2");
+  });
+
   it("is not a second storage rack in an area", () => {
     const addition: Addition = { kind: "storage", area: "machining", product: exampleRobot };
     expect(add(exampleFactory, addition, around)).toBeUndefined();
@@ -140,6 +153,22 @@ describe("a new object", () => {
       { name: "vehicle-2", vendor: "Trolvanti", model: "V1", start: "machining/dock-1" },
     ]);
     expect(factory.fleet_manager).toBe(exampleFactory.fleet_manager);
+  });
+
+  it("is a vehicle at the dock that is free, or at the first one", () => {
+    const addition: Addition = {
+      kind: "vehicle",
+      product: exampleVehicle,
+      manager: exampleManager,
+    };
+    const start = "machining/dock-1";
+    const [vehicle] = exampleFactory.vehicles ?? never();
+    const atFirst = { ...exampleFactory, vehicles: [{ ...(vehicle ?? never()), start }] };
+
+    const two = addTo(atFirst, addition).factory;
+    const three = addTo(two, addition).factory;
+
+    expect(three.vehicles?.map((one) => one.start)).toEqual([start, "bay/dock-1", start]);
   });
 
   it("is the first vehicle, with its fleet manager and the planned time of a trip", () => {

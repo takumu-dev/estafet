@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveTo, removeObject, renameObject } from "./changes.js";
+import { changeArea, moveTo, removeObject, renameObject } from "./changes.js";
 import { connectCheck, notChecked } from "./checked-factory.js";
 import { exampleCheck, exampleFactory, exampleProducts } from "./example-factory.js";
 import type { Factory } from "./factory.js";
@@ -49,6 +49,42 @@ describe("the result of a check", () => {
     const path = "$.areas.machining.machines[0]";
     const renamed = renameObject(exampleFactory, find(exampleFactory, path), "x", exampleProducts);
     expect(checked.shapeOf(find(renamed, path))?.path).toBe(path);
+  });
+
+  it("has the names of the places", () => {
+    expect([...checked.placeNames]).toEqual(["wash-1", "rack", "dock-1", "storage"]);
+  });
+
+  it("finds the shape of an object after the removal of a different one", () => {
+    const [machine] = exampleFactory.areas["machining"]?.machines ?? [];
+    if (!machine) {
+      throw new Error("The example has a machine.");
+    }
+    const other = { ...machine, name: "wash-0", position: [9, 9] as [number, number] };
+    const two = changeArea(exampleFactory, "machining", (area) => ({
+      ...area,
+      machines: [other, machine],
+    }));
+    const result = connectCheck(two, exampleCheck(two), notChecked);
+
+    const one = removeObject(two, find(two, "$.areas.machining.machines[0]"));
+    const left = find(one, "$.areas.machining.machines[0]");
+    expect(result.shapeOf(left)?.path).toBe("$.areas.machining.machines[1]");
+  });
+
+  it("does not confuse the objects with the numbers 1 and 10", () => {
+    const [vehicle] = exampleFactory.vehicles ?? [];
+    if (!vehicle) {
+      throw new Error("The example has a vehicle.");
+    }
+    const vehicles = Array.from({ length: 11 }, (_, index) => ({
+      ...vehicle,
+      name: `vehicle-${String(index)}`,
+    }));
+    const many = { ...exampleFactory, vehicles };
+    expect(objectAt(many, "$.vehicles[10].start")?.name).toBe("vehicle-10");
+    expect(objectAt(many, "$.vehicles[1].start")?.name).toBe("vehicle-1");
+    expect(objectAt(many, "$.areas.bay-2")).toBeUndefined();
   });
 
   it("keeps the last shapes when the factory does not obey the schema", () => {
