@@ -16,7 +16,8 @@
     The robot sends no events. A client reads the state of its order with GetOrder.
 
     When its program stops, the robot ends the active order first. It then answers for a maximum of 3
-    more seconds, so that a client can read the last state.
+    more seconds, so that a client can read the last state. A client that asks at least each 2 seconds
+    does not miss it.
 
     A request that the robot refuses gets a SOAP fault. Its detail has a Refusal with the reason, and
     its faultstring is a sentence for people. The number of a refused order stays free, so a later

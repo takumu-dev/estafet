@@ -38,7 +38,8 @@ The option `--fast` is not possible together with `--window` or `--speed`.
 
 A device can be missing at the start, for example because its address in the factory file
 is wrong. The run then shows a warning with this address after 30 seconds, and waits for the
-device. With `--stop-at-end`, it ends with an error after 60 seconds. When you close the 3D
+device. With `--stop-at-end`, it ends with an error after 60 seconds. If the
+program of a device does not start at all, a fast run needs 2 to 3 minutes for this. When you close the 3D
 window, the run continues.
 
 In the 3D window, a machine moves its tool, its measuring head or its spray arm while it

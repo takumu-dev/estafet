@@ -64,8 +64,7 @@ public sealed class ConnectionKeeperTests
     [Fact]
     public async Task An_order_is_failed_when_a_new_connection_has_no_answer_for_30_seconds()
     {
-        DateTimeOffset start = _realTime.GetUtcNow();
-
+        TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<OrderReport> order = FollowOpen(async (number, receive, end) =>
         {
             if (number == 1)
@@ -74,18 +73,20 @@ public sealed class ConnectionKeeperTests
                 return new ConnectionEnd.Lost("away");
             }
 
+            connected.SetResult();
             await Task.Delay(Timeout.Infinite, end);
             return new ConnectionEnd.Ended(_done);
         });
-        await LetTimePassAsync(order, TimeSpan.FromSeconds(30));
+        // The second connection starts after a pause.
+        _realTime.Advance(TimeSpan.FromSeconds(1));
+        await connected.Task.WaitAsync(Cancellation);
+        await LetTimePassAsync(order, TimeSpan.FromSeconds(29));
         Assert.False(order.IsCompleted);
-        await LetTimePassAsync(order, TimeSpan.FromSeconds(2));
+        _realTime.Advance(TimeSpan.FromSeconds(1));
 
         Assert.Equal(
             OrderReport.Failed("No answer for 30 seconds after a lost connection: away"), await order);
         Assert.Equal([_running, await order], _reports);
-        // The second connection starts after a pause of 1 second.
-        Assert.Equal(TimeSpan.FromSeconds(31), _realTime.GetUtcNow() - start);
     }
 
     [Fact]

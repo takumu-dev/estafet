@@ -14,8 +14,8 @@ Usage: ./start.sh [scenario] [options]
   --window          Also opens the 3D window of Gazebo
   --speed NUMBER    The speed of the 3D world, from 1 (real time) to 2. Default: 1
   --fast            Calculates the movements, without 3D. A run of one hour needs less than 2 minutes
-  --stop-at-end     Stops when the run ends, or when a device does not answer in 60 seconds at the
-                    start. The exit code is 0 only when the run is complete
+  --stop-at-end     Stops when the run ends, or when a device does not answer at the start. The exit
+                    code is 0 only when the run is complete
   --name NAME       The name of the run. Runs with different names can be active at the same time
   --images TAG      Uses the images with this tag, and does not build them
 END
@@ -145,9 +145,10 @@ if [ "$stop_at_end" = true ]; then
   compose logs --follow 9>&- &
   logs=$!
   result=0
-  # The exit code of the scheduler shows the result of the run. In a subshell, because the shell can
-  # start the function "stop" while it waits here, and the output of that function must be visible.
-  (compose wait scheduler) >/dev/null 9>&- || result=$?
+  # The exit code of the scheduler shows the result of the run. The shell stops the run immediately
+  # after a signal only when the command is in the background.
+  compose wait scheduler >/dev/null 9>&- &
+  wait $! || result=$?
   stop
   exit "$result"
 fi

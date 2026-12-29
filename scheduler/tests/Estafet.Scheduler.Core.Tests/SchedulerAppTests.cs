@@ -354,6 +354,22 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         Assert.Equal(new RunOutcome.Failed("inspection-1", "The machine is off."), end.Outcome);
     }
 
+    /// <summary>The scheduler gets no time when a device program does not start, so it cannot ask the
+    /// device.</summary>
+    [Theory]
+    [InlineData("inspection-1", "The machine is off. Its address in the factory file is http://inspection-1.")]
+    [InlineData("vehicle-7", "The machine is off.")]
+    public async Task The_error_before_the_first_time_also_has_the_address_of_the_device(
+        string device, string reason)
+    {
+        _ = await StartAsync();
+
+        _clock.Stop(new ClockEnd("The machine is off.", device));
+
+        RunEnded end = await _recorder.WaitForAsync<RunEnded>();
+        Assert.Equal(new RunOutcome.Failed(device, reason), end.Outcome);
+    }
+
     [Fact]
     public async Task The_run_also_ends_when_the_clock_never_shows_the_end_of_an_order()
     {

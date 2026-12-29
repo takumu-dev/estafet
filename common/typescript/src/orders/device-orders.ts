@@ -119,7 +119,10 @@ export class DeviceOrders<Request extends NewOrder, Result, Reason extends strin
     return start;
   }
 
-  /** Returns the state of an order for the one who asked for it. */
+  /**
+   * Returns the state of an order for the one who asked for it. After this, `stop` does not wait any
+   * more for somebody who gets the last state, so the program itself must not use this method.
+   */
   get(order: number): Order<Request, Result> | undefined {
     const found = this.#orders.get(order);
     if (found !== undefined && order === this.#unread) {

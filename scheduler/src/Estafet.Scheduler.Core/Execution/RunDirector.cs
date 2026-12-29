@@ -43,10 +43,10 @@ internal sealed class RunDirector(
         if (await Task.WhenAny(directing, lostClock) == lostClock)
         {
             // Without the clock, nobody can know when a step ends.
-            ClockEnd reason = await lostClock;
+            ClockEnd clockEnd = await lostClock;
             await abort.CancelAsync();
             _ = await directing;
-            end = new RunEnded(clock.Now, new RunOutcome.Failed(reason.Device, reason.Reason));
+            end = new RunEnded(clock.Now, Describe(clockEnd));
         }
         else
         {
@@ -126,6 +126,20 @@ internal sealed class RunDirector(
         }
     }
 
+    /// <summary>Before the first time, a device can be missing because its data in the factory file is
+    /// wrong, so the error also has its address. A vehicle has no address.</summary>
+    private RunOutcome.Failed Describe(ClockEnd end)
+    {
+        string? address = clock.Now > TimeSpan.Zero
+            ? null
+            : run.Devices.FirstOrDefault(entry => entry.Name == end.Device)?.Address;
+        return new RunOutcome.Failed(
+            end.Device,
+            address is null
+                ? end.Reason
+                : $"{end.Reason} Its address in the factory file is {address}.");
+    }
+
     /// <summary>Waits for the first answer of a device.</summary>
     /// <returns>Why the run cannot start, or null when the device is ready.</returns>
     private async Task<RunOutcome.Failed?> WaitUntilReadyAsync(
@@ -133,37 +147,41 @@ internal sealed class RunDirector(
     {
         using var end = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         Task ready = device.WaitUntilReadyAsync(end.Token);
-        if (!await EndsInTimeAsync(ready, _warningTime, cancellationToken))
+        var warningTime = Task.Delay(_warningTime, realTime, end.Token);
+        var limit = Task.Delay(startLimits.Devices ?? Timeout.InfiniteTimeSpan, realTime, end.Token);
+        RunOutcome.Failed? problem = null;
+        if (await EndsFirstAsync(warningTime, ready, cancellationToken))
         {
             string address = run.Devices.Single(entry => entry.Name == device.Name).Address;
             events.Publish(new DeviceSilent(clock.Now, device.Name, address));
-            if (!await EndsInTimeAsync(ready, startLimits.Devices - _warningTime, cancellationToken))
+            if (await EndsFirstAsync(limit, ready, cancellationToken))
             {
-                await end.CancelAsync();
-                await ready.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-                return new RunOutcome.Failed(
+                problem = new RunOutcome.Failed(
                     device.Name,
                     $"The device {device.Name} with the address {address} did not answer in "
                     + $"{startLimits.Devices?.TotalSeconds:0} seconds, so the run did not start.");
             }
         }
 
-        events.Publish(new DeviceReady(clock.Now, device.Name));
-        return null;
+        if (problem is null)
+        {
+            await ready;
+            events.Publish(new DeviceReady(clock.Now, device.Name));
+        }
+
+        await end.CancelAsync();
+        await ready.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        return problem;
     }
 
-    /// <summary>Waits for the end of the work. Without a limit, the result is always true.</summary>
-    private async Task<bool> EndsInTimeAsync(
-        Task work, TimeSpan? limit, CancellationToken cancellationToken)
+    /// <summary>Waits for the end of the time or of the work.</summary>
+    /// <returns>If the time ended first.</returns>
+    private static async Task<bool> EndsFirstAsync(
+        Task time, Task work, CancellationToken cancellationToken)
     {
-        try
-        {
-            await work.WaitAsync(limit ?? Timeout.InfiniteTimeSpan, realTime, cancellationToken);
-            return true;
-        }
-        catch (TimeoutException)
-        {
-            return false;
-        }
+        Task first = await Task.WhenAny(time, work);
+        // A stop of the run ends the time and the work together.
+        cancellationToken.ThrowIfCancellationRequested();
+        return first == time;
     }
 }

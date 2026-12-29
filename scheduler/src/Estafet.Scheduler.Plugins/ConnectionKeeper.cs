@@ -113,42 +113,39 @@ public sealed class ConnectionKeeper(TimeProvider realTime)
     /// <summary>Makes one connection to a device that already has the order.</summary>
     /// <returns>The end of the connection, or null when the device gave no answer on it before the
     /// limit.</returns>
-    private async Task<ConnectionEnd?> ConnectInTimeAsync(
-        OrderConnection connect, Action<OrderReport> onReport, CancellationToken cancellationToken)
-    {
-        using CancellationTokenSource limit = new(Limit, realTime);
-        using var either =
-            CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellationToken);
-        try
-        {
-            return await connect(
+    private Task<ConnectionEnd?> ConnectInTimeAsync(
+        OrderConnection connect, Action<OrderReport> onReport, CancellationToken cancellationToken) =>
+        DoInTimeAsync(
+            Limit,
+            (removeLimit, end) => connect(
                 report =>
                 {
                     // The device does the order now, and this can take any time.
-                    limit.CancelAfter(Timeout.InfiniteTimeSpan);
+                    removeLimit();
                     onReport(report);
                 },
-                either.Token);
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return null;
-        }
-    }
+                end),
+            cancellationToken);
 
-    private async Task<bool> AnswersInTimeAsync(
-        Func<CancellationToken, Task<bool>> answers, CancellationToken cancellationToken)
+    private Task<bool> AnswersInTimeAsync(
+        Func<CancellationToken, Task<bool>> answers, CancellationToken cancellationToken) =>
+        DoInTimeAsync(_answerLimit, (_, end) => answers(end), cancellationToken);
+
+    /// <summary>Does the work, and stops it at the limit. The work can remove its limit.</summary>
+    /// <returns>The result of the work, or the default value after a stop at the limit.</returns>
+    private async Task<T?> DoInTimeAsync<T>(
+        TimeSpan time, Func<Action, CancellationToken, Task<T>> work, CancellationToken cancellationToken)
     {
-        using CancellationTokenSource limit = new(_answerLimit, realTime);
+        using CancellationTokenSource limit = new(time, realTime);
         using var either =
             CancellationTokenSource.CreateLinkedTokenSource(limit.Token, cancellationToken);
         try
         {
-            return await answers(either.Token);
+            return await work(() => limit.CancelAfter(Timeout.InfiniteTimeSpan), either.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return false;
+            return default;
         }
     }
 }
