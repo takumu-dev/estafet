@@ -43,6 +43,21 @@ export function ErrorList({
   );
 }
 
+/** What can be a problem in some runs. The user can save the factory with a hint. */
+export function HintList({ hints }: { hints: readonly string[] }): ReactElement | null {
+  if (hints.length === 0) {
+    return null;
+  }
+  return (
+    <section aria-labelledby="hints-title">
+      <h2 id="hints-title">Hints</h2>
+      {hints.map((hint) => (
+        <p key={hint}>{hint}</p>
+      ))}
+    </section>
+  );
+}
+
 /** Which scenarios the factory can do. A factory does not need to be able to do all of them. */
 export function ScenarioList({
   scenarios,

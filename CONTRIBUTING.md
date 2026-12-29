@@ -62,6 +62,10 @@ small differences of the times. Do no other work on the computer during such a r
 
 - **Web page:** start a run, and then run `pnpm --filter @estafet/web run dev`.
   The page then shows each change of the code immediately.
+- **Factory editor:** start `./start.sh --edit`, and then run
+  `pnpm --filter @estafet/web run dev:editor`. A change of its
+  [GraphQL schema](api/factory-editor/schema.graphql) starts in this file, and the program in
+  `launcher/` reads the file.
 - **GraphQL API:** the C# code makes the schema. After a change, run the tests
   of the scheduler with `UPDATE_SCHEMA=<path to api/scheduler/schema.graphql>`.
   This writes the file again.
@@ -93,7 +97,8 @@ A plugin that becomes a part of Estafet needs these steps:
 2. Add the plugin to `BuiltInPlugins.cs` in `scheduler/src/Estafet.Scheduler`.
 3. Add the program that simulates the device to the `Dockerfile` and to `docker-bake.hcl`,
    and its name to `device_programs.py` in `launcher/`. There, the vendor and the model
-   select the program.
+   select the program. The factory editor takes the plugin, the type and the form of the
+   address for a new device from the same place.
 
 ### Change the plugin development kit
 

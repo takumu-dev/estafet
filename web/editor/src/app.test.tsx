@@ -280,6 +280,16 @@ describe("a problem", () => {
     expect(button("Save").disabled).toBe(true);
   });
 
+  it("that is only a hint is visible, and does not block the save", async () => {
+    await openCopy();
+    drag("wash-1", 10, 0);
+    await waitFor(() => {
+      expect(button("Save").disabled).toBe(false);
+    });
+    const hints = within(screen.getByRole("region", { name: "Hints" }));
+    expect(hints.getByText("The factory has no reject place.")).toBeDefined();
+  });
+
   it("of a scenario is visible, but does not block the save", async () => {
     await openStandard();
     expect(screen.getByText("The factory can do 1 of 2 scenarios.")).toBeDefined();

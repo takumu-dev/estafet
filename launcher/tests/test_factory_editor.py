@@ -60,7 +60,7 @@ class Page:
 
     def check(self, factory: object) -> dict[str, Any]:
         query = """query ($factory: FactoryContent!) { checkFactory(factory: $factory) {
-          errors { text paths } scenarios { name problems }
+          errors { text paths } hints scenarios { name problems }
           objects { path outlines { x y } entrance { x y } places { name x y } reach }
         } }"""
         check: dict[str, Any] = self.ask(query, factory=factory)["checkFactory"]
@@ -491,3 +491,18 @@ def test_no_other_site_can_show_the_page_in_a_frame(page: Page) -> None:
     policy = connection.getresponse().headers["Content-Security-Policy"]
     connection.close()
     assert "frame-ancestors 'none'" in policy
+
+
+def test_hint_when_a_rejected_part_has_no_place(page: Page) -> None:
+    factory = page.open("standard")
+    assert page.check(factory)["hints"] == []
+
+    for area in factory["areas"].values():
+        area["places"] = [row for row in area.get("places", []) if row["type"] != "reject"]
+
+    check = page.check(factory)
+    assert check["errors"] == []
+    assert check["hints"] == [
+        "The factory has no reject place, so a run ends with an error when a part is rejected."
+    ]
+    assert page.save("no-reject", factory) == (True, [])

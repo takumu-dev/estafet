@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from estafet_launcher.checks import factory_problems, scenario_problems
+from estafet_launcher.checks import factory_hints, factory_problems, scenario_problems
 from estafet_launcher.device_programs import DevicePrograms, Product
 from estafet_launcher.editor.factory_folder import STANDARD_FACTORY, FactoryFolder, NotSaved
 from estafet_launcher.editor.floor import FloorObject, floor_objects
@@ -68,6 +68,7 @@ class FactoryCheck:
     """What the checks found."""
 
     errors: tuple[FactoryError, ...]
+    hints: tuple[str, ...] = ()
     objects: tuple[FloorObject, ...] = ()
     scenarios: tuple[ScenarioCheck, ...] = ()
 
@@ -170,6 +171,7 @@ class FactoryEditor:
                 *(FactoryError(problem) for problem in wrong_plugins),
                 *(_error(problem, objects) for problem in problems),
             ),
+            hints=tuple(factory_hints(equipment)),
             objects=objects,
             scenarios=tuple(self._scenarios(factory, equipment)),
         )

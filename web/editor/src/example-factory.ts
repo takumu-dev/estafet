@@ -131,6 +131,7 @@ export function exampleCheck(factory: Factory): FactoryCheck {
   );
   return {
     errors,
+    hints: ["The factory has no reject place."],
     objects: objects.map(shapeOf),
     scenarios: [
       { name: "one-part", problems: [] },

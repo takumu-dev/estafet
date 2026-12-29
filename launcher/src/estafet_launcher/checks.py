@@ -117,6 +117,13 @@ def factory_problems(
     ]
 
 
+def factory_hints(equipment: Equipment) -> list[str]:
+    """Return what can be a problem in some runs. A run in the factory is possible."""
+    if any(place.type == "reject" for place in equipment.places):
+        return []
+    return ["The factory has no reject place, so a run ends with an error when a part is rejected."]
+
+
 def _programs(scenario: Scenario, parts: Iterable[Part]) -> Iterator[str]:
     programs = {
         (machine_type, int(number))

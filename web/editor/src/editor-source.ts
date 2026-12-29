@@ -16,6 +16,7 @@ const errorSchema = z.object({ text: z.string(), paths: z.array(z.string()) });
 
 const checkSchema = z.object({
   errors: z.array(errorSchema),
+  hints: z.array(z.string()),
   objects: z.array(shapeSchema),
   scenarios: z.array(z.object({ name: z.string(), problems: z.array(z.string()) })),
 });
@@ -108,6 +109,7 @@ export function connectEditor(url: string): EditorSource {
       const query = `query ($factory: FactoryContent!) {
         checkFactory(factory: $factory) {
           errors { text paths }
+          hints
           objects { path outlines { x y } entrance { x y } places { name x y } reach }
           scenarios { name problems }
         }

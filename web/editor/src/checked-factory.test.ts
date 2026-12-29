@@ -52,7 +52,7 @@ describe("the result of a check", () => {
   });
 
   it("keeps the last shapes when the factory does not obey the schema", () => {
-    const noShapes = { errors: [], objects: [], scenarios: [] };
+    const noShapes = { errors: [], hints: [], objects: [], scenarios: [] };
     const result = connectCheck(exampleFactory, noShapes, checked);
     expect(result.shapeOf(find(exampleFactory, dock))?.path).toBe(dock);
   });

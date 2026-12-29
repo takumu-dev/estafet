@@ -8,7 +8,7 @@ import { objectAt, type FactoryObject } from "../objects.js";
 import type { Product } from "../products.js";
 import { messageOf, useCheck } from "../use-check.js";
 import { AddForm } from "./add-form.js";
-import { ErrorList, ScenarioList } from "./check-results.js";
+import { ErrorList, HintList, ScenarioList } from "./check-results.js";
 import { CopyForm } from "./copy-form.js";
 import { FloorPlan } from "./floor-plan.js";
 import { ObjectPanel } from "./object-panel.js";
@@ -242,6 +242,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
               }}
             />
           )}
+          <HintList hints={checked.hints} />
           <ScenarioList scenarios={checked.scenarios} />
         </div>
       </div>

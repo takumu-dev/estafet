@@ -5,6 +5,8 @@ import { allObjects, keyOf, objectAt, type FactoryObject } from "./objects.js";
 /** What the last check found, for the factory that the user sees now. */
 export interface CheckedFactory {
   readonly errors: readonly FactoryError[];
+  /** What can be a problem in some runs. */
+  readonly hints: readonly string[];
   readonly scenarios: FactoryCheck["scenarios"];
   /** The names of all places. */
   readonly placeNames: ReadonlySet<string>;
@@ -16,6 +18,7 @@ export interface CheckedFactory {
 
 export const notChecked: CheckedFactory = {
   errors: [],
+  hints: [],
   scenarios: [],
   placeNames: new Set(),
   shapeOf: () => undefined,
@@ -54,6 +57,7 @@ export function connectCheck(
   }
   return {
     errors: check.errors,
+    hints: check.hints,
     scenarios: check.scenarios,
     placeNames: new Set(check.objects.flatMap((shape) => shape.places.map((place) => place.name))),
     shapeOf: (object) =>

@@ -24,15 +24,16 @@ need about 10 GB, and the first start takes some minutes.
 Then open <http://localhost:8080>. The page shows the plan, and when each step
 starts and ends. Ctrl+C stops the run. An active movement of an arm ends first.
 
-| Command                     | Effect                                  |
-| --------------------------- | --------------------------------------- |
-| `./start.sh two-areas`      | Uses a different file from `scenarios/` |
-| `./start.sh --window`       | Also opens the 3D window of Gazebo      |
-| `./start.sh --fast`         | Does the run without 3D, in seconds     |
-| `./start.sh --speed 2`      | Does the run in 3D two times as fast    |
-| `./start.sh --stop-at-end`  | Stops when the run ends or cannot start |
-| `./start.sh --factory NAME` | Uses a different file from `factories/` |
-| `./start.sh --help`         | Shows all options                       |
+| Command                     | Effect                                                  |
+| --------------------------- | ------------------------------------------------------- |
+| `./start.sh two-areas`      | Uses a different file from `scenarios/`                 |
+| `./start.sh --window`       | Also opens the 3D window of Gazebo                      |
+| `./start.sh --fast`         | Does the run without 3D, in seconds                     |
+| `./start.sh --speed 2`      | Does the run in 3D two times as fast                    |
+| `./start.sh --stop-at-end`  | Stops when the run ends or cannot start                 |
+| `./start.sh --factory NAME` | Uses a different file from `factories/`                 |
+| `./start.sh --edit`         | Starts the [factory editor](#factory-editor), not a run |
+| `./start.sh --help`         | Shows all options                                       |
 
 The option `--fast` is not possible together with `--window` or `--speed`.
 
@@ -71,7 +72,7 @@ new paths. The file also has the number of rows and columns of the rack. For eac
 device, it has the vendor, the model, the plugin of the scheduler, the address and, for
 an arm, a machine or a storage robot, the parts that it accepts. The vendors and the
 models are not real. The start command checks the file, and explains each error in one
-sentence.
+sentence. You can change the file in a text editor or in the [factory editor](#factory-editor).
 
 Each run has a folder in `runs/`, with a SQLite file of its plan and its orders,
 and with all data that is necessary to do the run again. The folder does
@@ -83,6 +84,37 @@ same part. For example, this is the time between the cut and the wash:
 ```sh
 sqlite3 -header -column runs/<name>/*.sqlite "SELECT * FROM process"
 ```
+
+## Factory editor
+
+The factory editor is a web page that shows a factory from above. There, you change the factory with
+the mouse, and you do not need a text editor. It needs no Gazebo and no graphics processor:
+
+```sh
+./start.sh --edit
+```
+
+Then open <http://localhost:8081>. The standard factory is the first factory that you see, and
+nobody can change it. Make a copy with a new name first. In the copy, you can:
+
+- Move and turn machines, arms, docks, places and storage racks, add them and remove them
+- Add and remove vehicles, and full areas with their arm
+- Set the rows and the columns of a storage rack
+- Set which shapes, materials, widths and masses each device accepts
+
+When you select the vendor and the model of a device, the editor fills in the plugin and the
+address. A circle shows how far each arm can reach.
+
+The editor checks the factory after each change, with the same checks as the start command. It
+marks each object that has an error, and explains the error in one sentence. You can save the factory
+only when there is no error. The page also shows which scenarios the factory can do. After you
+save, it shows the command that starts the factory. A run that is active does not change.
+
+You can also use the keyboard: the arrow keys move the selected object by 5 cm, <kbd>R</kbd> turns it by
+90 degrees, and <kbd>Delete</kbd> removes it.
+
+The editor writes only into the folder `factories/`. It keeps all fields of a file, also those that
+it does not show, but not the comments.
 
 ## Plan
 
@@ -263,7 +295,8 @@ model for the 3D world.
 ## Security
 
 No program is open to other computers. Only the web page has a port, and only
-this computer can connect to it.
+this computer can connect to it. The factory editor can write files, so it also refuses the
+requests of other web sites that are open in your browser.
 
 ## Programs
 
@@ -335,7 +368,7 @@ change of the planner or of the other plugins. The plugin can be a part of Estaf
 | `factories/`    | The factory files: all objects with their positions                                                                                                               |
 | `fleet/`        | The fleet manager with a REST API, in TypeScript                                                                                                                  |
 | `inspection/`   | The program of an inspection machine with a REST API, in TypeScript                                                                                               |
-| `launcher/`     | Makes the 3D world and the list of programs from the factory file                                                                                                 |
+| `launcher/`     | Checks the factory file, makes the 3D world and the list of programs from it, and has the program of the factory editor                                           |
 | `models/`       | How all objects look in the 3D world: Blender projects and the exported models                                                                                    |
 | `plugin-kit/`   | The example plugin and the template for a new one, see the [guide](docs/plugin-guide.md)                                                                          |
 | `plugins/`      | The [plugins from other people](#plugins-from-other-people). Git ignores this folder                                                                              |
@@ -345,7 +378,7 @@ change of the planner or of the other plugins. The plugin can be a part of Estaf
 | `storage-soap/` | The program of a storage robot with a SOAP 1.1 API, in TypeScript                                                                                                 |
 | `vehicle/`      | The program of a vehicle with the VDA 5050 interface, in Python                                                                                                   |
 | `wash-modbus/`  | The program of a wash machine with Modbus TCP, in C++                                                                                                             |
-| `web/`          | The web page, in TypeScript with React                                                                                                                            |
+| `web/`          | The web pages of a run and of the factory editor, in TypeScript with React                                                                                        |
 | `world/`        | The world program: it gives the clock and the world link, with Gazebo or with a simple calculation                                                                |
 
 [How to contribute](CONTRIBUTING.md) lists the tools and the steps for a change.
