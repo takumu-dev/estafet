@@ -590,6 +590,20 @@ describe("a problem", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("after a copy does not ask about changes that are in the copy", async () => {
+    await openCopy();
+    drag("wash-1", 10, 0);
+    vi.spyOn(source, "openFactory").mockRejectedValueOnce(new Error("Failed to fetch"));
+    saveCopy("other");
+    expect((await screen.findByRole("alert")).textContent).toContain("Failed to fetch");
+
+    const confirm = vi.spyOn(window, "confirm");
+    fireEvent.click(button("Try again"));
+
+    expect(await screen.findByText("./start.sh one-part --factory other")).toBeDefined();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
   it("of the editor program is visible", async () => {
     vi.spyOn(source, "readProducts").mockRejectedValueOnce(new Error("Failed to fetch"));
     render(<App source={source} />);
