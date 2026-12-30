@@ -22,10 +22,12 @@ need about 10 GB, and the first start takes some minutes. Estafet was tested on 
 Core Ultra 5 225U processor, 16 GB of memory, no separate graphics card, and Manjaro Linux.
 
 ```sh
-git clone https://github.com/takumu-dev/estafet.git
+git clone --branch main https://github.com/takumu-dev/estafet.git
 cd estafet
 ./start.sh
 ```
+
+The branch `main` has the newest release. The [changelog](CHANGELOG.md) says what changed.
 
 Then open <http://localhost:8080>. The [web page](#web-page) shows the plan beside the actual run.
 Ctrl+C stops the run. An active movement of an arm ends first.
