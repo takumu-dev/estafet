@@ -12,8 +12,8 @@ variable "WORLD" {
 target "programs" {
   matrix = {
     program = [
-      WORLD, "arm-grpc", "arm-ros2", "arm-text", "cnc-opcua", "fleet", "inspection", "launcher",
-      "scheduler", "storage-soap", "vehicle", "vehicle-broker", "wash-modbus",
+      WORLD, "brontavel-b6", "frasmark-m5", "grumholt-300", "launcher", "okulavo-s2", "ostrimek-t6",
+      "scheduler", "spulvana-w2", "stavrack-h20", "trolvanti-fleet", "trolvanti-v1", "vehicle-broker",
       "web-proxy",
     ]
   }

@@ -32,7 +32,7 @@ __pycache__/
 *_pb2_grpc.py
 *_pb2_grpc.pyi
 # A copy of api/cnc-opcua/nodesets/
-cnc-opcua/src/estafet_cnc_opcua/nodesets/
+devices/frasmark-m5/src/estafet_frasmark_m5/nodesets/
 
 # TypeScript
 node_modules/

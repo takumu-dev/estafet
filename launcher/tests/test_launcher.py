@@ -172,15 +172,15 @@ def test_the_vendor_and_the_model_select_the_simulated_program(root: Path) -> No
 
     services = _compose(root)["services"]
     images = {name: service["image"].split(":")[0] for name, service in services.items()}
-    assert images["arm-1"] == "estafet-arm-ros2"
-    assert images["arm-2"] == "estafet-arm-grpc"
-    assert images["arm-3"] == "estafet-arm-text"
-    assert images["cnc-1"] == "estafet-cnc-opcua"
-    assert images["inspection-1"] == "estafet-inspection"
-    assert images["storage-robot-1"] == "estafet-storage-soap"
-    assert images["wash-1"] == "estafet-wash-modbus"
-    assert images["fleet-1"] == "estafet-fleet"
-    assert images["vehicle-1"] == images["vehicle-2"] == "estafet-vehicle"
+    assert images["arm-1"] == "estafet-brontavel-b6"
+    assert images["arm-2"] == "estafet-ostrimek-t6"
+    assert images["arm-3"] == "estafet-grumholt-300"
+    assert images["cnc-1"] == "estafet-frasmark-m5"
+    assert images["inspection-1"] == "estafet-okulavo-s2"
+    assert images["storage-robot-1"] == "estafet-stavrack-h20"
+    assert images["wash-1"] == "estafet-spulvana-w2"
+    assert images["fleet-1"] == "estafet-trolvanti-fleet"
+    assert images["vehicle-1"] == images["vehicle-2"] == "estafet-trolvanti-v1"
 
 
 def test_the_run_has_the_time_limits_of_the_scenario(root: Path) -> None:

@@ -19,8 +19,8 @@ endif()
 
 add_subdirectory(common/cpp)
 # The build of an image has only the folder of its own program.
-foreach(program IN ITEMS arm-ros2 wash-modbus)
-  if(EXISTS "${PROJECT_SOURCE_DIR}/${program}")
-    add_subdirectory(${program})
+foreach(program IN ITEMS brontavel-b6 spulvana-w2)
+  if(EXISTS "${PROJECT_SOURCE_DIR}/devices/${program}")
+    add_subdirectory(devices/${program})
   endif()
 endforeach()

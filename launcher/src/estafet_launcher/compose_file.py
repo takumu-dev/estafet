@@ -118,7 +118,7 @@ def _vehicle_broker() -> _Service:
 
 
 def _vehicle(name: str, *options: str) -> _Service:
-    service = _device(standard_image("vehicle"), name, *options)
+    service = _device(standard_image("trolvanti-v1"), name, *options)
     service["networks"] = ["devices", "link", "vehicles"]
     service["depends_on"] = _after("world", _BROKER)
     return service

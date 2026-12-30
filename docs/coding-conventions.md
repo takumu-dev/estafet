@@ -200,7 +200,10 @@ of a test counts.
 
 ## Where code goes
 
-- Each program has its own folder at the top level.
+- The program of a device goes into `devices/`, in a folder with a name from the vendor and the
+  model, for example `devices/frasmark-m5/`. Its image, package and module have the same name. The
+  type, the API and the language are in the table in the [README](../README.md#device-programs).
+- Each other program has its own folder at the top level.
 - Code that two or more programs in one language use goes into `common/`, in the
   folder of the language. Do not put code there before a second program needs it.
 - API definitions go into [`api/`](../api/README.md).

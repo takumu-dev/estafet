@@ -134,7 +134,7 @@ def test_a_plugin_without_the_file_uses_the_standard_programs(
 
     assert _launch(root) == 0
 
-    assert _services(root)["inspection-1"]["image"] == "estafet-inspection:${ESTAFET_TAG:?}"
+    assert _services(root)["inspection-1"]["image"] == "estafet-okulavo-s2:${ESTAFET_TAG:?}"
     assert capsys.readouterr().err.startswith("Warning: The plugin okulavo ")
 
 
