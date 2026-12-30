@@ -76,7 +76,7 @@ your own files as follows.
 - Two devices cannot have the same plugin, address and settings. Give each device its own address.
 - A device cannot have the name `web-proxy` or `world-problems`.
 
-**Automatic runs**
+**The start command**
 
 - With `--stop-at-end`, a run ends with an error when a device needs more than 60 seconds to answer at the
   start.
@@ -104,6 +104,8 @@ your own files as follows.
 
 **Your own device programs**
 
+- The start command finds a simulated program by the vendor and the model of the device. Put yours into the
+  file `simulated-devices.yaml` of your plugin, as the [plugin guide](docs/plugin-guide.md) explains.
 - A program that follows the clock of the world sends its name first.
 - A fleet manager accepts "the vehicle is empty" (`unloaded`) also in the state `at_start`. The transport
   then ends, and the vehicle stays in its dock.
