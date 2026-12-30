@@ -8,6 +8,7 @@ import { beforeEach, expect, test } from "vitest";
 import { parse } from "yaml";
 
 import {
+  type Delay,
   Inspections,
   type PartInPlace,
   type PlannedStep,
@@ -28,6 +29,7 @@ interface Answer {
 let clock: RunClock;
 let inPlace: PartInPlace | Unavailable;
 let step: PlannedStep | Unavailable;
+let delays: (Delay | Unavailable)[];
 let looks: number;
 let started: number[];
 let states: string[];
@@ -39,6 +41,7 @@ beforeEach(() => {
   clock.advanceTo(100);
   inPlace = { kind: "part", name: "B1" };
   step = { kind: "step", extraSeconds: 0, result: "accepted" };
+  delays = [];
   looks = 0;
   started = [];
   const place = {
@@ -50,6 +53,8 @@ beforeEach(() => {
       started.push(order);
       return Promise.resolve(step);
     },
+    readDelay: (): Promise<Delay | Unavailable> =>
+      Promise.resolve(delays.shift() ?? { kind: "delay", seconds: 0 }),
   };
   states = [];
   inspections = new Inspections(clock, place, new Map([[1, 20]]), ({ state }) => {
@@ -111,6 +116,37 @@ test("each new state of an order is known at once", async () => {
 
   await moveClockTo(120);
   expect(states).toEqual(["running", "done"]);
+});
+
+test("a problem during the work makes the order longer", async () => {
+  await send("POST", "/inspections", order7);
+  delays = [
+    { kind: "delay", seconds: 180 },
+    { kind: "delay", seconds: 5 },
+  ];
+
+  await moveClockTo(120);
+  await moveClockTo(300);
+  await moveClockTo(304.9);
+  expect((await send("GET", "/inspections/7")).body).toMatchObject({ state: "running" });
+  await moveClockTo(305);
+
+  expect((await send("GET", "/inspections/7")).body).toMatchObject({
+    state: "done",
+    ended_at: 305,
+  });
+});
+
+test("an order fails when nobody knows if it can end", async () => {
+  await send("POST", "/inspections", order7);
+  delays = [{ kind: "unavailable", message: "The world is away." }];
+
+  await moveClockTo(120);
+
+  expect((await send("GET", "/inspections/7")).body).toMatchObject({
+    state: "failed",
+    failure: "The world is away.",
+  });
 });
 
 test("a step that is late ends after its extra time", async () => {

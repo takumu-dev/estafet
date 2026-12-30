@@ -63,6 +63,12 @@ class FakeWorld(
         # An arm does not process a part.
         raise NotImplementedError
 
+    async def GetDelay(
+        self, _request: world_pb2.GetDelayRequest, _context: object
+    ) -> world_pb2.GetDelayResponse:
+        # Nobody makes an arm slow.
+        raise NotImplementedError
+
     async def ShowMachineState(
         self, _requests: object, _context: object
     ) -> world_pb2.ShowMachineStateResponse:

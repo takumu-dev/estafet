@@ -45,6 +45,8 @@ class FakePlace:
     extra_seconds: float | Unavailable = 0.0
     looks: int = 0
     started: list[int] = field(default_factory=list)
+    # The answers for the end of the work. After them, the work can end.
+    delays: list[float | Unavailable] = field(default_factory=list)
 
     async def part(self) -> str | Unavailable:
         self.looks += 1
@@ -53,6 +55,9 @@ class FakePlace:
     async def start_step(self, order: int) -> float | Unavailable:
         self.started.append(order)
         return self.extra_seconds
+
+    async def delay_seconds(self) -> float | Unavailable:
+        return self.delays.pop(0) if self.delays else 0.0
 
 
 class Machine:
@@ -194,6 +199,39 @@ async def test_a_step_that_is_late_ends_after_its_extra_time(
     clock.advance_to(85.0)
     await clock.wait_until_idle()
     assert state_of(await machine.last()) == "Ended"
+
+
+async def test_a_problem_during_the_work_makes_the_job_longer(
+    machine: Machine, clock: RunClock, place: FakePlace
+) -> None:
+    await machine.start(job_order())
+    await clock.wait_until_idle()
+    place.delays = [180.0, 5.0]
+
+    clock.advance_to(25.0)
+    await clock.wait_until_idle()
+    clock.advance_to(205.0)
+    await clock.wait_until_idle()
+    clock.advance_to(209.0)
+    await clock.wait_until_idle()
+    assert state_of(await machine.last()) == "Running"
+    clock.advance_to(210.0)
+    await clock.wait_until_idle()
+
+    assert state_of(await machine.last()) == "Ended"
+
+
+async def test_a_job_fails_when_nobody_knows_if_it_can_end(
+    machine: Machine, clock: RunClock, place: FakePlace
+) -> None:
+    await machine.start(job_order())
+    await clock.wait_until_idle()
+    place.delays = [Unavailable("The world is away.")]
+
+    clock.advance_to(25.0)
+    await clock.wait_until_idle()
+
+    assert state_of(await machine.last()) == "Aborted"
 
 
 async def test_a_job_holds_the_clock_only_while_it_has_work(

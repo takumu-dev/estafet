@@ -14,6 +14,7 @@ from estafet_common import RunClock
 from estafet_common.mailbox import Mailbox
 from estafet_vehicle import broker_link
 from estafet_vehicle.broker_link import BrokerLink, Names
+from estafet_vehicle.drivers import WheelReport
 from estafet_vehicle.motion import Speed
 from estafet_vehicle.trip import DriveFailure, Pose
 from estafet_vehicle.vehicle import Vehicle
@@ -34,6 +35,7 @@ class FakeWorld(
         self.part_places = {"machining-dock-2": "B1"}
         self.commands: list[world_pb2.DriveRequest] = []
         self.poses = 100
+        self.is_away = False
 
     @override
     async def GetPlace(
@@ -54,6 +56,16 @@ class FakeWorld(
         ],
     ) -> world_pb2.StartProcessResponse:
         raise NotImplementedError
+
+    @override
+    async def GetDelay(
+        self,
+        request: world_pb2.GetDelayRequest,
+        context: grpc.aio.ServicerContext[world_pb2.GetDelayRequest, world_pb2.GetDelayResponse],
+    ) -> world_pb2.GetDelayResponse:
+        if self.is_away:
+            await context.abort(grpc.StatusCode.UNAVAILABLE, "The world is away.")
+        return world_pb2.GetDelayResponse(seconds=60.0 if request.device == "vehicle-2" else 0.0)
 
     @override
     async def ShowMachineState(
@@ -82,7 +94,8 @@ class FakeWorld(
             self.commands.append(request)
             if len(self.commands) > self.poses:
                 return
-            yield world_pb2.DriveResponse(time=len(self.commands), x=len(self.commands), turn=0.5)
+            number = len(self.commands)
+            yield world_pb2.DriveResponse(time=number, x=number, turn=0.5, must_stop=number == 2)
 
 
 @pytest.fixture
@@ -121,18 +134,31 @@ async def test_a_part_goes_only_to_an_empty_place(
     assert "The place is full." in failure.reason
 
 
+async def test_the_world_says_how_much_longer_a_trip_takes(
+    world: FakeWorld, world_link: GrpcWorldLink
+) -> None:
+    assert await world_link.delay_seconds() == 60.0
+
+    world.is_away = True
+
+    assert isinstance(await world_link.delay_seconds(), DriveFailure)
+
+
 async def test_each_position_gives_the_next_speed(
     world: FakeWorld, world_link: GrpcWorldLink
 ) -> None:
-    poses: list[tuple[float, Pose]] = []
+    reports: list[WheelReport] = []
 
-    def steer(time: float, pose: Pose) -> Speed | None:
-        poses.append((time, pose))
-        return Speed(0.5, 0.25) if len(poses) < 3 else None
+    def steer(report: WheelReport) -> Speed | None:
+        reports.append(report)
+        return Speed(0.5, 0.25) if len(reports) < 3 else None
 
     assert await world_link.follow(steer) is None
 
-    assert poses == [(number, Pose(number, 0.0, 0.5)) for number in (1.0, 2.0, 3.0)]
+    assert reports == [
+        WheelReport(number, Pose(number, 0.0, 0.5), must_stop=number == 2)
+        for number in (1.0, 2.0, 3.0)
+    ]
     assert [(item.vehicle, item.speed, item.turn_speed) for item in world.commands] == [
         ("vehicle-2", 0.0, 0.0),
         ("vehicle-2", 0.5, 0.25),
@@ -145,7 +171,7 @@ async def test_a_drive_fails_when_the_world_ends_it(
 ) -> None:
     world.poses = 2
 
-    failure = await world_link.follow(lambda _time, _pose: Speed(0.5, 0.0))
+    failure = await world_link.follow(lambda _report: Speed(0.5, 0.0))
 
     assert failure == DriveFailure("The world program ended the drive.")
 
@@ -153,7 +179,7 @@ async def test_a_drive_fails_when_the_world_ends_it(
 async def test_a_drive_ends_with_the_failure_of_the_steering(world_link: GrpcWorldLink) -> None:
     failure = DriveFailure("The vehicle left its path.")
 
-    assert await world_link.follow(lambda _time, _pose: failure) == failure
+    assert await world_link.follow(lambda _report: failure) == failure
 
 
 @dataclass

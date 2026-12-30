@@ -13,6 +13,7 @@ from estafet_common.arm_kinematics import JOINT_NAMES, Joints
 from estafet_common.storage_axes import AxisPositions
 
 from estafet_world.calculated import CalculatedWorld
+from estafet_world.delays import Delays
 from estafet_world.machines import Machines, MachineState
 from estafet_world.processes import Places, Processes
 from estafet_world.refusals import (
@@ -192,6 +193,8 @@ class WorldLinkService(world_pb2_grpc.WorldLinkServicer):
         places: Places,
         processes: Processes,
         machines: Machines,
+        delays: Delays,
+        *,
         silent_seconds: float = _SILENT_SECONDS,
     ) -> None:
         """Use the places and the machines of one of the two worlds."""
@@ -199,6 +202,7 @@ class WorldLinkService(world_pb2_grpc.WorldLinkServicer):
         self._places = places
         self._processes = processes
         self._machines = machines
+        self._delays = delays
 
     async def GetPlace(
         self,
@@ -225,6 +229,17 @@ class WorldLinkService(world_pb2_grpc.WorldLinkServicer):
         return world_pb2.StartProcessResponse(
             extra_seconds=problem.extra_seconds, rejected=problem.rejected
         )
+
+    async def GetDelay(
+        self,
+        request: world_pb2.GetDelayRequest,
+        context: grpc.aio.ServicerContext[world_pb2.GetDelayRequest, world_pb2.GetDelayResponse],
+    ) -> world_pb2.GetDelayResponse:
+        """Return how much longer the work of a device takes."""
+        seconds = self._delays.start_or_continue(request.device)
+        if isinstance(seconds, UnknownName):
+            await _refuse(context, seconds)
+        return world_pb2.GetDelayResponse(seconds=seconds)
 
     async def ShowMachineState(
         self,
@@ -382,9 +397,10 @@ type _DriveContext = grpc.aio.ServicerContext[world_pb2.DriveRequest, world_pb2.
 class VehicleHardwareService(world_pb2_grpc.VehicleHardwareServicer):
     """The vehicles of the 3D world."""
 
-    def __init__(self, world: World) -> None:
-        """Use the functions of the world."""
+    def __init__(self, world: World, delays: Delays) -> None:
+        """Use the functions of the world, and know which vehicle must stop."""
         self._world = world
+        self._delays = delays
 
     async def Drive(
         self, request_iterator: AsyncIterator[world_pb2.DriveRequest], context: _DriveContext
@@ -398,10 +414,17 @@ class VehicleHardwareService(world_pb2_grpc.VehicleHardwareServicer):
         try:
             while not commands.done():
                 pose = self._world.vehicle(vehicle)
+                delay = self._delays.start_or_continue(vehicle)
                 if isinstance(pose, UnknownName):
                     await _refuse(context, pose)
+                if isinstance(delay, UnknownName):
+                    await _refuse(context, delay)
                 yield world_pb2.DriveResponse(
-                    time=self._world.clock.now, x=pose.x, y=pose.y, turn=pose.turn
+                    time=self._world.clock.now,
+                    x=pose.x,
+                    y=pose.y,
+                    turn=pose.turn,
+                    must_stop=delay > 0,
                 )
                 await self._world.clock.sleep(_POSE_INTERVAL)
             if not commands.result():

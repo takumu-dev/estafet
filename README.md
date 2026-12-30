@@ -108,7 +108,21 @@ spare_parts: { A: 1, B: 1, C: 1 }
 
 A spare part stands at its place from the start. The scheduler does nothing with it before you add it,
 and the run does not wait for it. After that, the scheduler makes a [new plan](#new-plan-during-a-run),
-and the part does its full route. This is also possible with `--fast`, but such a run is short.
+and the part does its full route.
+
+You can also cause a problem during the run: a machine is 3 minutes slower, or a vehicle stops for
+1 minute. The problem comes in the active process or trip, or in the next one. Each device can have
+one problem at a time. The page sends the problem to the world program, and the scheduler gets no
+message about it. It only sees that a step is late, and makes a new plan when this moves other steps.
+The timeline marks each problem in the row of its device. In a fast run, a vehicle stops directly
+before the end of its trip.
+
+> [!NOTE]
+> A step that is late by more than `longest_delay` of the scenario file fails, and the run then ends
+> with an error. The standard value is 10 minutes, so one problem is not enough for this. Many stops
+> in one trip are.
+
+The buttons also operate with `--fast`, but such a run is short.
 
 ## Factory editor
 
@@ -321,7 +335,7 @@ model for the 3D world.
 
 ## Security
 
-No program is open to other computers. Only the web page has a port, and only
+No program is open to other computers. Only the web server of the page has a port, and only
 this computer can connect to it. The page can change the run, and the factory editor can write
 files. So the two also refuse the requests of other web sites that are open in your browser.
 
@@ -329,7 +343,9 @@ files. So the two also refuse the requests of other web sites that are open in y
 
 ```mermaid
 flowchart LR
-  page[Web page] -- GraphQL --> scheduler[Scheduler]
+  page[Web page] --> proxy[Web server]
+  proxy -- GraphQL --> scheduler[Scheduler]
+  proxy -- Problems with REST --> world
   scheduler -- ROS 2 --> arm1[Arm 1]
   scheduler -- gRPC --> arm2[Arm 2]
   scheduler -- Text over TCP --> arm3[Arm 3]
@@ -351,7 +367,10 @@ flowchart LR
 ```
 
 The world link is the hardware of the devices: it has the motors and the
-sensors. The scheduler has no connection to it.
+sensors. The scheduler has no connection to it. It also has no network connection
+to the world program for the [REST API of the problems](api/problems/openapi.yaml), and does not use
+this API. The web server in front of the two programs gives the requests of the page to the world
+program.
 
 The scheduler asks the fleet manager to take a part from one area to another, and
 it does not speak to the vehicles. The fleet manager selects the vehicle and the

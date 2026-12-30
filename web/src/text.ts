@@ -1,3 +1,4 @@
+import type { PossibleProblem, Problem } from "./problems.js";
 import type { DeviceState, PartState, RunState, Step, StepState, Vehicle } from "./run.js";
 import type { WaitResult } from "./waits.js";
 
@@ -80,4 +81,34 @@ export function describeVehicle(
   return hasFailedTrip
     ? `On the way to ${place}, ${task}`
     : `To ${place}, ${task}, arrives at ${formatTime(expectedArrival)}`;
+}
+
+/** Says what a button for a problem does, for example "3 minutes slower". */
+export function describePossibleProblem({ kind, seconds }: PossibleProblem): string {
+  return kind === "slow"
+    ? `${formatMinutes(seconds)} slower`
+    : `stops for ${formatMinutes(seconds)}`;
+}
+
+/** Says what is wrong with a device, for example "cnc-1 is 3 minutes slower." */
+export function describeProblem({ device, kind, seconds }: Problem): string {
+  return kind === "slow"
+    ? `${device} is ${formatMinutes(seconds)} slower.`
+    : `${device} stops for ${formatMinutes(seconds)}.`;
+}
+
+/** Says when the additional time of a problem comes, or when it ends. */
+export function describeProblemState({ kind, seconds, startedAt, state }: Problem): string {
+  if (startedAt === null) {
+    return kind === "slow"
+      ? "It comes at the end of the active or the next program."
+      : "It comes in the active or the next trip.";
+  }
+  const end = formatTime(startedAt + seconds);
+  return state === "ended" ? `It ended at ${end}.` : `It ends at ${end}.`;
+}
+
+function formatMinutes(seconds: number): string {
+  const minutes = seconds / 60;
+  return minutes === 1 ? "1 minute" : `${String(minutes)} minutes`;
 }

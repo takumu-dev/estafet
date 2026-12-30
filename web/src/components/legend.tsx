@@ -5,6 +5,7 @@ const entries = {
   actual: { swatch: "bar-actual", text: "Actual" },
   failed: { swatch: "bar-failed", text: "Failed" },
   mark: { swatch: "swatch-mark", text: "New plan" },
+  delay: { swatch: "bar-delay", text: "Time of a problem" },
 } as const;
 
 /** Tells what the colors and the lines of a chart mean. */

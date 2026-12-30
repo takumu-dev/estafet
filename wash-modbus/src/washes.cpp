@@ -126,11 +126,10 @@ void Washes::work(const WashOrder& order, const std::string& part, ClockHold hol
         const std::scoped_lock lock{mutex_};
         ends_at = records_.at(order.number).ends_at;
     }
-    const bool is_complete = hold.sleep(ends_at - clock_.now(), stop);
-    const WashState end = is_complete ? WashState::done : WashState::failed;
+    const Result<void> ended = wait_for_end(hold, ends_at, stop);
+    const WashState end = ended ? WashState::done : WashState::failed;
     // The log line comes first, so that it is there when somebody sees the end.
-    log_.info(is_complete ? "The part is clean." : "The wash program stopped before the end.",
-              fields);
+    log_.info(ended ? "The part is clean." : ended.error().reason, fields);
     {
         const std::scoped_lock lock{mutex_};
         records_.at(order.number).state = end;
@@ -138,6 +137,22 @@ void Washes::work(const WashOrder& order, const std::string& part, ClockHold hol
         on_change_(end);
     }
     changed_.notify_all();
+}
+
+Result<void> Washes::wait_for_end(ClockHold& hold, double ends_at, const std::stop_token& stop) {
+    double seconds = ends_at - clock_.now();
+    while (hold.sleep(seconds, stop)) {
+        // The remaining time stays 0 during a delay, because the wash does not know the new end.
+        const Result<double> delay = place_.delay_seconds(stop);
+        if (!delay) {
+            return std::unexpected{delay.error()};
+        }
+        if (*delay <= 0) {
+            return {};
+        }
+        seconds = *delay;
+    }
+    return std::unexpected{Failure{"The wash program stopped before the end."}};
 }
 
 } // namespace estafet::wash

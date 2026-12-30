@@ -8,7 +8,7 @@ from itertools import pairwise
 import pytest
 from estafet_common import RunClock
 from estafet_common.run_file import VehicleTrip
-from estafet_vehicle.drivers import HardwareDriver, PlannedDriver, Steering
+from estafet_vehicle.drivers import HardwareDriver, PlannedDriver, Steering, WheelReport
 from estafet_vehicle.messages import Order
 from estafet_vehicle.motion import Speed
 from estafet_vehicle.orders import trip_of
@@ -36,19 +36,24 @@ class FakeWheels:
     # The sideways movement for each metre, for example from a wheel that is not straight.
     drift: float = 0.0
     is_stuck: bool = False
+    # Something stops the vehicle between these two times.
+    stop: tuple[float, float] = (0.0, 0.0)
     speeds: list[Speed] = field(default_factory=list)
     poses: list[Pose] = field(default_factory=list)
+    times: list[float] = field(default_factory=list)
 
     async def follow(self, steering: Steering) -> DriveFailure | None:
         speed = Speed(0.0, 0.0)
         while True:
-            answer = steering(self.time, self.pose)
+            must_stop = self.stop[0] <= self.time < self.stop[1]
+            answer = steering(WheelReport(self.time, self.pose, must_stop))
             if not isinstance(answer, Speed):
                 return answer
             self._move(speed)
             speed = answer
             self.speeds.append(speed)
             self.poses.append(self.pose)
+            self.times.append(self.time)
 
     def _move(self, speed: Speed) -> None:
         self.time += STEP
@@ -137,6 +142,31 @@ async def test_a_vehicle_that_does_not_move_fails(trip: Trip) -> None:
     assert failure == DriveFailure("The vehicle does not come to the dock inspection-dock-1.")
 
 
+@pytest.mark.parametrize("begin", [5.0, 6.0, 9.0, 12.0])
+async def test_a_vehicle_that_must_stop_brakes_and_then_ends_its_trip(
+    trip: Trip, begin: float
+) -> None:
+    # This is longer than the time after which a trip fails.
+    wheels = FakeWheels(stop=(begin, begin + 600.0))
+
+    failure = await HardwareDriver(wheels, PLANNED, START).drive(
+        trip, None, RunClock().hold(), lambda _: None
+    )
+
+    assert failure is None
+    end = trip.points[-1]
+    assert wheels.pose.distance_to(end.x, end.y) < 0.01
+    during_stop = [
+        (time - begin, speed)
+        for time, speed in zip(wheels.times, wheels.speeds, strict=True)
+        if begin + STEP < time < begin + 600.0
+    ]
+    assert {speed for seconds, speed in during_stop if seconds > 2.0} == {Speed(0.0, 0.0)}
+    # The part stands on the tray without a holder, so the vehicle brakes slowly.
+    for (_, one), (_, other) in pairwise(during_stop):
+        assert abs(other.forward - one.forward) <= 0.6 * STEP + 1e-9
+
+
 @dataclass
 class FakePlaces:
     """Writes down where the part is."""
@@ -144,6 +174,11 @@ class FakePlaces:
     clock: RunClock
     moves: list[tuple[float, str, str]] = field(default_factory=list)
     failure: DriveFailure | None = None
+    # The answers for the end of the trip. After them, the trip can end.
+    delays: list[float | DriveFailure] = field(default_factory=list)
+
+    async def delay_seconds(self) -> float | DriveFailure:
+        return self.delays.pop(0) if self.delays else 0.0
 
     async def put_part(self, part: str, place: str) -> DriveFailure | None:
         self.moves.append((self.clock.now, part, place))
@@ -173,6 +208,26 @@ async def test_a_planned_trip_needs_exactly_the_planned_time(clock: RunClock, tr
     assert end <= places.moves[1][0] <= end + 0.5
     assert [number for number, _ in passed] == [1, 2, 3]
     assert (driver.pose.x, driver.pose.y) == (3.65, -0.65)
+
+
+async def test_a_planned_trip_waits_before_its_end_when_something_stops_the_vehicle(
+    trip: Trip,
+) -> None:
+    async def end_with(delays: list[float | DriveFailure]) -> tuple[list[float], object]:
+        clock, passed = RunClock(), list[float]()
+        places = FakePlaces(clock, delays=delays)
+        driver = PlannedDriver("vehicle-2", places, clock, PLANNED, START)
+        work = driver.drive(trip, None, clock.hold(), lambda _: passed.append(clock.now))
+        failure = await _run(clock, asyncio.create_task(work))
+        return passed, failure
+
+    planned, _ = await end_with([])
+    late, failure = await end_with([60.0])
+
+    assert failure is None
+    assert late == [*planned[:-1], planned[-1] + 60.0]
+    away = DriveFailure("The world is away.")
+    assert await end_with([away]) == (planned[:-1], away)
 
 
 async def test_a_planned_trip_fails_when_the_world_refuses_the_part(

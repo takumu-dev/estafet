@@ -1,8 +1,16 @@
 import type { CSSProperties, ReactElement } from "react";
-import { describeStep, formatDuration, formatTime, stepStateText } from "../text.js";
-import type { Bar, PlanMark, Timeline, TimelineStep } from "../timeline.js";
+import {
+  describeProblem,
+  describeProblemState,
+  describeStep,
+  formatDuration,
+  formatTime,
+  stepStateText,
+} from "../text.js";
+import type { Bar, PlanMark, ProblemMark, Timeline, TimelineStep } from "../timeline.js";
 import { Legend } from "./legend.js";
 import { PlanBadge } from "./plan-list.js";
+import { ProblemBadge } from "./problem-badge.js";
 
 /** In pixels, with the space between two levels. */
 const markHeight = 24;
@@ -17,9 +25,12 @@ export function TimelineChart({
   time: number;
 }): ReactElement {
   const levels = Math.max(0, ...timeline.marks.map(({ level }) => level + 1));
+  const hasProblems = timeline.rows.some(({ problems }) => problems.length > 0);
   return (
     <figure className="timeline">
-      <Legend names={["planned", "actual", "failed", "mark"]} />
+      <Legend
+        names={["planned", "actual", "failed", "mark", ...(hasProblems ? ["delay" as const] : [])]}
+      />
       <div className="rows">
         <div className="row marks">
           <div className="row-name">Plans</div>
@@ -45,6 +56,9 @@ export function TimelineChart({
               ))}
               {row.steps.map((step) => (
                 <StepBars key={step.step.planned.number} step={step} time={time} />
+              ))}
+              {row.problems.map((mark) => (
+                <ProblemSign key={mark.problem.number} mark={mark} />
               ))}
               {timeline.now !== undefined && (
                 <span className="now" style={{ left: percent(timeline.now) }} />
@@ -88,6 +102,38 @@ function Mark({ mark }: { mark: PlanMark }): ReactElement {
         <span>{mark.reason}</span>
       </span>
     </div>
+  );
+}
+
+function ProblemSign({ mark: { problem, left, delay } }: { mark: ProblemMark }): ReactElement {
+  const what = describeProblem(problem);
+  const when = describeProblemState(problem);
+  return (
+    <>
+      {delay && (
+        <span
+          className="delay bar-delay"
+          style={{ left: percent(delay.left), width: percent(delay.width) }}
+        />
+      )}
+      <div
+        className="mark mark-problem"
+        tabIndex={0}
+        role="img"
+        aria-label={`Problem at ${formatTime(problem.reportedAt)}: ${what} ${when}`}
+        style={{ left: percent(left) }}
+      >
+        <ProblemBadge />
+        <span
+          className={`tooltip tooltip-below${left > 50 ? " tooltip-left" : ""}`}
+          aria-hidden="true"
+        >
+          <strong>Problem at {formatTime(problem.reportedAt)}</strong>
+          <span>{what}</span>
+          <span>{when}</span>
+        </span>
+      </div>
+    </>
   );
 }
 

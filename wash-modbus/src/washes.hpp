@@ -56,6 +56,9 @@ class PartPlace {
     /// Says that the wash starts to work on its part. Returns how much longer than its program the
     /// work takes, in seconds. The same order again gets the same answer.
     [[nodiscard]] virtual Result<double> start_step(int order, const std::stop_token& stop) = 0;
+
+    /// Returns how many seconds longer the work takes now. It is 0 when the work can end.
+    [[nodiscard]] virtual Result<double> delay_seconds(const std::stop_token& stop) = 0;
 };
 
 /// Does one order at a time, and remembers all orders of the run.
@@ -96,6 +99,9 @@ class Washes {
     void refuse(Refusal reason);
     void work(const WashOrder& order, const std::string& part, ClockHold hold,
               const std::stop_token& stop);
+    /// Waits until nothing makes the work longer. A failure says why the work cannot end.
+    [[nodiscard]] Result<void> wait_for_end(ClockHold& hold, double ends_at,
+                                            const std::stop_token& stop);
 
     RunClock& clock_;
     PartPlace& place_;

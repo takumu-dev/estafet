@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Callable
+from dataclasses import dataclass
 from itertools import accumulate, pairwise
 from typing import Protocol
 
@@ -16,15 +17,27 @@ _LATE_FACTOR = 3.0
 _LATE_SECONDS = 30.0
 
 type OnPoint = Callable[[int], None]
-# Gets the time and the position, and returns the speed, or None at the end.
-type Steering = Callable[[float, Pose], Speed | DriveFailure | None]
+
+
+@dataclass(frozen=True, slots=True)
+class WheelReport:
+    """What the sensors of the vehicle know at one time of the run."""
+
+    time: float
+    pose: Pose
+    # Something stops the vehicle, and it can continue later.
+    must_stop: bool = False
+
+
+# Returns the speed after a new report, or None at the end.
+type Steering = Callable[[WheelReport], Speed | DriveFailure | None]
 
 
 class WheelsLink(Protocol):
     """The motors and the position sensor of the vehicle."""
 
     async def follow(self, steering: Steering) -> DriveFailure | None:
-        """Ask for a speed after each new position, until the steering has no more speed."""
+        """Ask for a speed after each new report, until the steering has no more speed."""
 
 
 class PlacesLink(Protocol):
@@ -32,6 +45,9 @@ class PlacesLink(Protocol):
 
     async def put_part(self, part: str, place: str) -> DriveFailure | None:
         """Put a part into a place immediately."""
+
+    async def delay_seconds(self) -> float | DriveFailure:
+        """Return how many seconds longer the trip takes now. It is 0 when the trip can end."""
 
 
 def _times(trip: Trip, planned: VehicleTrip) -> list[float]:
@@ -65,15 +81,21 @@ class HardwareDriver:
             return None
         motion = Motion(trip, on_point)
         limit = _times(trip, self._planned)[-1] * _LATE_FACTOR + _LATE_SECONDS
-        start: float | None = None
+        driven = 0.0
+        last: float | None = None
 
-        def steer(time: float, pose: Pose) -> Speed | DriveFailure | None:
-            nonlocal start
-            start = time if start is None else start
-            self._pose = pose
-            if time - start > limit:
+        def steer(report: WheelReport) -> Speed | DriveFailure | None:
+            nonlocal driven, last
+            step = 0.0 if last is None else report.time - last
+            last = report.time
+            self._pose = report.pose
+            if report.must_stop:
+                # The time of a stop does not count, because the vehicle is not lost.
+                return motion.brake(report.time)
+            driven += step
+            if driven > limit:
                 return DriveFailure(f"The vehicle does not come to the dock {trip.dock}.")
-            return motion.next_speed(time, pose)
+            return motion.next_speed(report.time, report.pose)
 
         return await self._wheels.follow(steer)
 
@@ -106,9 +128,22 @@ class PlannedDriver:
         if failure is not None:
             return failure
         start = self._clock.now
+        last = len(trip.points) - 1
         for number, time in enumerate(_times(trip, self._planned), 1):
             await hold.sleep(start + time - self._clock.now)
+            # Without wheels, a vehicle can stop only directly before its last point.
+            failure = await self._wait_for_delays(hold) if number == last else None
+            if failure is not None:
+                return failure
             point = trip.points[number]
             self._pose = Pose(point.x, point.y, trip.turn)
             on_point(number)
         return await self._places.put_part(load, trip.dock) if load else None
+
+    async def _wait_for_delays(self, hold: ClockHold) -> DriveFailure | None:
+        """Wait until nothing makes the trip longer."""
+        while (seconds := await self._places.delay_seconds()) != 0:
+            if isinstance(seconds, DriveFailure):
+                return seconds
+            await hold.sleep(seconds)
+        return None

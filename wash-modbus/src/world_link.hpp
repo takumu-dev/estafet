@@ -27,6 +27,7 @@ class GrpcPartPlace final : public PartPlace {
 
     [[nodiscard]] Result<std::string> part(const std::stop_token& stop) override;
     [[nodiscard]] Result<double> start_step(int order, const std::stop_token& stop) override;
+    [[nodiscard]] Result<double> delay_seconds(const std::stop_token& stop) override;
 
   private:
     std::unique_ptr<world::v1::WorldLink::Stub> stub_;

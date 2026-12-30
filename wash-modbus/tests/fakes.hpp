@@ -35,7 +35,18 @@ struct FakePlace final : PartPlace {
         return extra_seconds;
     }
 
+    Result<double> delay_seconds(const std::stop_token& /*stop*/) override {
+        if (delays.empty()) {
+            return 0.0;
+        }
+        const Result<double> next = delays.front();
+        delays.erase(delays.begin());
+        return next;
+    }
+
     std::string part_name{"A1"};
+    /// The answers for the end of the work. After them, the work can end.
+    std::vector<Result<double>> delays;
     double extra_seconds{};
     bool is_away{};
     bool is_away_for_start{};

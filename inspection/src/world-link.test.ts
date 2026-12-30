@@ -47,6 +47,24 @@ test("the planned problems of a step are read", async () => {
   ]);
 });
 
+test("the world says how much longer the work takes", async () => {
+  const devices: string[] = [];
+  const transport = createRouterTransport(({ service }) => {
+    service(WorldLink, {
+      getDelay: ({ device }) => {
+        devices.push(device);
+        return { seconds: 180 };
+      },
+    });
+  });
+
+  expect(await new WorldPartPlace(transport, "inspection-1").readDelay()).toEqual({
+    kind: "delay",
+    seconds: 180,
+  });
+  expect(devices).toEqual(["inspection-1"]);
+});
+
 test("a world program that does not answer gives the reason", async () => {
   const transport = createRouterTransport(({ service }) => {
     service(WorldLink, {

@@ -63,6 +63,13 @@ Result<double> GrpcPartPlace::start_step(int order, const std::stop_token& stop)
         });
 }
 
+Result<double> GrpcPartPlace::delay_seconds(const std::stop_token& stop) {
+    world::v1::GetDelayRequest request;
+    request.set_device(machine_);
+    return ask_world(*stub_, &world::v1::WorldLink::Stub::GetDelay, request, limit_, stop)
+        .transform([](const world::v1::GetDelayResponse& response) { return response.seconds(); });
+}
+
 StateDisplay::StateDisplay(const std::shared_ptr<grpc::Channel>& channel, std::string machine,
                            Log& log, std::chrono::milliseconds repeat)
     : stub_{world::v1::WorldLink::NewStub(channel)}, machine_{std::move(machine)}, log_{log},

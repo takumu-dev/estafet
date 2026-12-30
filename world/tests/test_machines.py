@@ -15,6 +15,7 @@ from estafet_common import RunClock
 from estafet_common.machine_movements import MACHINE_MOVEMENTS
 from estafet_common.run_file import RunFile, read_run_file
 from estafet_world.calculated import CalculatedWorld
+from estafet_world.delays import Delays
 from estafet_world.machine_hardware import MachineHardware
 from estafet_world.machines import Machines, MachineState
 from estafet_world.processes import Processes
@@ -92,9 +93,14 @@ async def link(
     world = CalculatedWorld(run)
     machines = Machines([MACHINE], MachineHardware(run.machines, simulation).show_state)
     server = grpc.aio.server()
-    world_pb2_grpc.add_WorldLinkServicer_to_server(
-        WorldLinkService(world, Processes([MACHINE], world, []), machines, silent_seconds), server
+    service = WorldLinkService(
+        world,
+        Processes([MACHINE], world, []),
+        machines,
+        Delays({}, lambda: 0.0),
+        silent_seconds=silent_seconds,
     )
+    world_pb2_grpc.add_WorldLinkServicer_to_server(service, server)
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
     async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:

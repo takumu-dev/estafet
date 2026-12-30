@@ -1,4 +1,4 @@
-import type { RunClock } from "@estafet/common/clock";
+import type { ClockHold, RunClock } from "@estafet/common/clock";
 import {
   DeviceOrders,
   type Order,
@@ -35,6 +35,14 @@ export interface PartPlace {
    * gets the same answer.
    */
   startStep(order: number): Promise<PlannedStep | Unavailable>;
+  /** Returns how much longer the work takes now. */
+  readDelay(): Promise<Delay | Unavailable>;
+}
+
+export interface Delay {
+  readonly kind: "delay";
+  /** It is 0 when the work can end. */
+  readonly seconds: number;
 }
 
 export type PartInPlace =
@@ -55,6 +63,7 @@ export interface Unavailable {
 
 /** Does one inspection at a time, and remembers all orders of the run. */
 export class Inspections {
+  readonly #clock: RunClock;
   readonly #place: PartPlace;
   readonly #durations: ReadonlyMap<number, number>;
   readonly #orders: DeviceOrders<NewInspection, Finding, Reason>;
@@ -66,6 +75,7 @@ export class Inspections {
     durations: ReadonlyMap<number, number>,
     onChange: (inspection: Inspection) => void,
   ) {
+    this.#clock = clock;
     this.#place = place;
     this.#durations = durations;
     this.#orders = new DeviceOrders(
@@ -118,8 +128,26 @@ export class Inspections {
       kind: "work",
       run: async (hold, acceptedAt) => {
         await hold.waitUntil(acceptedAt + duration + step.extraSeconds);
+        const problem = await this.#waitForDelays(hold);
+        if (problem !== undefined) {
+          return { state: "failed", failure: problem.message };
+        }
         return { state: "done", result: step.result };
       },
     };
+  }
+
+  /** Waits until nothing makes the work longer. */
+  async #waitForDelays(hold: ClockHold): Promise<Unavailable | undefined> {
+    for (;;) {
+      const delay = await this.#place.readDelay();
+      if (delay.kind === "unavailable") {
+        return delay;
+      }
+      if (delay.seconds === 0) {
+        return undefined;
+      }
+      await hold.waitUntil(this.#clock.now + delay.seconds);
+    }
   }
 }

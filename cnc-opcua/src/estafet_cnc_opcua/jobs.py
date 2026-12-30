@@ -89,6 +89,9 @@ class PartPlace(Protocol):
         gets the same answer.
         """
 
+    async def delay_seconds(self) -> float | Unavailable:
+        """Return how many seconds longer the work takes now. It is 0 when the work can end."""
+
 
 class Jobs:
     """Does one job at a time, and remembers all jobs of the run."""
@@ -194,11 +197,22 @@ class Jobs:
             try:
                 await self._change(replace(job, state=State.RUNNING))
                 await hold.sleep(job.accepted_at + seconds - self._clock.now)
+                problem = await self._wait_for_delays(hold)
+                if problem is not None:
+                    end = replace(job, state=State.FAILED, failure=problem.message)
             except asyncio.CancelledError:
                 end = replace(job, state=State.FAILED, failure="The CNC program stopped.")
             self._active = None
             await self._change(replace(end, ended_at=self._clock.now))
         _LOG.info("The job is %s.", end.state.name.lower(), extra=fields)
+
+    async def _wait_for_delays(self, hold: ClockHold) -> Unavailable | None:
+        """Wait until nothing makes the work longer."""
+        while (seconds := await self._place.delay_seconds()) != 0:
+            if isinstance(seconds, Unavailable):
+                return seconds
+            await hold.sleep(seconds)
+        return None
 
     async def _change(self, job: Job) -> None:
         number = job.order.number

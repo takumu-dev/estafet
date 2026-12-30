@@ -48,6 +48,13 @@ class FakeWorld final : public world::v1::WorldLink::Service {
         return grpc::Status::OK;
     }
 
+    grpc::Status GetDelay(grpc::ServerContext* /*context*/,
+                          const world::v1::GetDelayRequest* request,
+                          world::v1::GetDelayResponse* response) override {
+        response->set_seconds(request->device() == "wash-1" ? 180.0 : 0.0);
+        return grpc::Status::OK;
+    }
+
     grpc::Status ShowMachineState(grpc::ServerContext* /*context*/,
                                   grpc::ServerReader<world::v1::ShowMachineStateRequest>* requests,
                                   world::v1::ShowMachineStateResponse* /*response*/) override {
@@ -85,13 +92,14 @@ constexpr const char* waits = R"(machine: "wash-1" state: MACHINE_STATE_WAITS)";
 constexpr const char* works = R"(machine: "wash-1" state: MACHINE_STATE_WORKS)";
 constexpr const char* error = R"(machine: "wash-1" state: MACHINE_STATE_ERROR)";
 
-TEST_CASE("the wash gets its part and the extra time from the world program") {
+TEST_CASE("the wash gets its part and the additional times from the world program") {
     FakeWorld world;
     const estafet::testing::Server server{&world};
     GrpcPartPlace place{server.channel(), "wash-1"};
 
     CHECK(place.part({}) == "A1");
     CHECK(place.start_step(7, {}) == 7.0);
+    CHECK(place.delay_seconds({}) == 180.0);
 }
 
 TEST_CASE("a refusal of the world program gives the reason") {

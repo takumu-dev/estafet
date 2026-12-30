@@ -13,7 +13,7 @@ internal sealed class RemainingTime
 
     private TimeSpan? _end;
 
-    /// <summary>When the order ends, or null if the remaining time is too long for the register.
+    /// <summary>When the order ends, or null if the wash did not tell a time that the register can show.
     /// </summary>
     /// <param name="now">The time of the answer.</param>
     /// <param name="seconds">The remaining seconds in the answer.</param>
@@ -22,6 +22,12 @@ internal sealed class RemainingTime
         if (seconds == ushort.MaxValue)
         {
             return null;
+        }
+
+        // A late wash has no remaining time and continues. It does not know its new end.
+        if (seconds == 0)
+        {
+            return _end;
         }
 
         TimeSpan end = now + TimeSpan.FromSeconds(seconds);

@@ -5,7 +5,7 @@ import asyncio
 import grpc
 from estafet_api import world_pb2, world_pb2_grpc
 
-from estafet_vehicle.drivers import Steering
+from estafet_vehicle.drivers import Steering, WheelReport
 from estafet_vehicle.motion import Speed
 from estafet_vehicle.trip import DriveFailure, Pose
 
@@ -44,8 +44,16 @@ class GrpcWorldLink:
             return _problem(error)
         return None
 
+    async def delay_seconds(self) -> float | DriveFailure:
+        """Return how many seconds longer the trip takes now. It is 0 when the trip can end."""
+        request = world_pb2.GetDelayRequest(device=self._vehicle)
+        try:
+            return (await self._places.GetDelay(request, timeout=self._answer_seconds)).seconds
+        except grpc.aio.AioRpcError as error:
+            return _problem(error)
+
     async def follow(self, steering: Steering) -> DriveFailure | None:
-        """Ask for a speed after each new position, until the steering has no more speed."""
+        """Ask for a speed after each new report, until the steering has no more speed."""
         call = self._wheels.Drive()
         speed: Speed | DriveFailure | None = Speed(0.0, 0.0)
         try:
@@ -56,10 +64,11 @@ class GrpcWorldLink:
                             vehicle=self._vehicle, speed=speed.forward, turn_speed=speed.turn
                         )
                     )
-                    pose = await call.read()
-                if not isinstance(pose, world_pb2.DriveResponse):
+                    answer = await call.read()
+                if not isinstance(answer, world_pb2.DriveResponse):
                     return DriveFailure("The world program ended the drive.")
-                speed = steering(pose.time, Pose(pose.x, pose.y, pose.turn))
+                pose = Pose(answer.x, answer.y, answer.turn)
+                speed = steering(WheelReport(answer.time, pose, answer.must_stop))
         except grpc.aio.AioRpcError as error:
             return _problem(error)
         except TimeoutError:

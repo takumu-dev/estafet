@@ -38,6 +38,12 @@ class FakeWorld(world_pb2_grpc.WorldLinkServicer):
             await context.abort(grpc.StatusCode.FAILED_PRECONDITION, "The machine has no part.")
         return world_pb2.StartProcessResponse(extra_seconds=60.0 if request.order == 7 else 0.0)
 
+    async def GetDelay(
+        self, request: world_pb2.GetDelayRequest, _context: object
+    ) -> world_pb2.GetDelayResponse:
+        await self.answers.wait()
+        return world_pb2.GetDelayResponse(seconds=180.0 if request.device == "cnc-1" else 0.0)
+
     async def ShowMachineState(
         self,
         request_iterator: AsyncIterator[world_pb2.ShowMachineStateRequest],
@@ -91,6 +97,11 @@ async def test_the_world_says_how_late_a_step_is(channel: grpc.aio.Channel) -> N
     assert await place.start_step(8) == 0.0
 
 
+async def test_the_world_says_how_much_longer_the_work_takes(channel: grpc.aio.Channel) -> None:
+    assert await GrpcPartPlace(channel, "cnc-1").delay_seconds() == 180.0
+    assert await GrpcPartPlace(channel, "cnc-2").delay_seconds() == 0.0
+
+
 async def test_a_refused_step_has_the_reason_of_the_world(channel: grpc.aio.Channel) -> None:
     assert await GrpcPartPlace(channel, "cnc-2").start_step(7) == Unavailable(
         "The world program did not answer: The machine has no part."
@@ -102,7 +113,9 @@ async def test_a_world_that_does_not_answer_is_away(
 ) -> None:
     world.answers.clear()
 
-    assert isinstance(await GrpcPartPlace(channel, "cnc-1", 0.05).part(), Unavailable)
+    place = GrpcPartPlace(channel, "cnc-1", 0.05)
+    assert isinstance(await place.part(), Unavailable)
+    assert isinstance(await place.delay_seconds(), Unavailable)
 
 
 @asynccontextmanager

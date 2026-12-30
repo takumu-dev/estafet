@@ -42,6 +42,16 @@ internal sealed class MachineHardware(string machine, Uri address) : IDisposable
         }
     }
 
+    /// <summary>Returns how much longer the work takes now. It is zero when the work can end.</summary>
+    public async Task<TimeSpan> ReadDelayAsync(CancellationToken cancellationToken)
+    {
+        GetDelayResponse delay = await new WorldLink.WorldLinkClient(_channel).GetDelayAsync(
+            new GetDelayRequest { Device = machine },
+            deadline: DateTime.UtcNow + _answerLimit,
+            cancellationToken: cancellationToken);
+        return TimeSpan.FromSeconds(delay.Seconds);
+    }
+
     /// <summary>Shows on the signal light if the machine works, until the connection stops.</summary>
     public async Task ShowStateAsync(Func<bool> isBusy, CancellationToken cancellationToken)
     {

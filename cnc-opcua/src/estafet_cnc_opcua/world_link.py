@@ -60,6 +60,14 @@ class GrpcPartPlace:
             return _unavailable(error)
         return answer.extra_seconds
 
+    async def delay_seconds(self) -> float | Unavailable:
+        """Return how many seconds longer the work takes now. It is 0 when the work can end."""
+        request = world_pb2.GetDelayRequest(device=self._machine)
+        try:
+            return (await self._stub.GetDelay(request, timeout=self._answer_seconds)).seconds
+        except grpc.aio.AioRpcError as error:
+            return _unavailable(error)
+
 
 class GrpcStateDisplay:
     """Shows what the machine does in its signal light and in its moving parts."""

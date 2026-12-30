@@ -10,6 +10,7 @@ from estafet_api import world_pb2, world_pb2_grpc
 from estafet_common.problems_file import Problem
 from estafet_common.run_file import RunFile, read_run_file
 from estafet_world.calculated import CalculatedWorld
+from estafet_world.delays import DelayKind, Delays
 from estafet_world.machines import Machines
 from estafet_world.processes import Processes
 from estafet_world.refusals import PlaceIsFull
@@ -22,8 +23,24 @@ PROBLEMS = (
 )
 
 
+class FakeClock:
+    """The time of the run, which the test changes."""
+
+    now = 0.0
+
+
 @pytest.fixture
-async def channel() -> AsyncIterator[grpc.aio.Channel]:
+def clock() -> FakeClock:
+    return FakeClock()
+
+
+@pytest.fixture
+def delays(clock: FakeClock) -> Delays:
+    return Delays({"inspection-1": DelayKind("slow", 180.0)}, lambda: clock.now)
+
+
+@pytest.fixture
+async def channel(delays: Delays) -> AsyncIterator[grpc.aio.Channel]:
     run = read_run_file(EXAMPLE)
     assert isinstance(run, RunFile)
     world = CalculatedWorld(run)
@@ -31,7 +48,7 @@ async def channel() -> AsyncIterator[grpc.aio.Channel]:
     processes = Processes(["inspection-1"], world, PROBLEMS)
     machines = Machines(["inspection-1"], lambda _machine, _state: None)
     world_pb2_grpc.add_WorldLinkServicer_to_server(
-        WorldLinkService(world, processes, machines), server
+        WorldLinkService(world, processes, machines, delays), server
     )
     world_pb2_grpc.add_CalculatedMovesServicer_to_server(CalculatedMovesService(world), server)
     port = server.add_insecure_port("127.0.0.1:0")
@@ -135,6 +152,28 @@ async def _start(
     request = world_pb2.StartProcessRequest(machine=machine, order=order)
     response = await link.StartProcess(request)
     return response.extra_seconds, response.rejected
+
+
+async def test_a_device_reads_how_much_longer_its_work_takes(
+    link: world_pb2_grpc.WorldLinkAsyncStub, delays: Delays, clock: FakeClock
+) -> None:
+    async def delay() -> float:
+        request = world_pb2.GetDelayRequest(device="inspection-1")
+        return (await link.GetDelay(request)).seconds
+
+    assert await delay() == 0
+    delays.add("inspection-1")
+    assert await delay() == 180
+    clock.now = 100.0
+    assert await delay() == 80
+    clock.now = 180.0
+    assert await delay() == 0
+
+
+async def test_an_unknown_device_has_no_delay(link: world_pb2_grpc.WorldLinkAsyncStub) -> None:
+    call = link.GetDelay(world_pb2.GetDelayRequest(device="moon"))
+
+    assert await _code(call) is grpc.StatusCode.NOT_FOUND
 
 
 async def test_a_vehicle_that_drives_is_a_place() -> None:

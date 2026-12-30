@@ -98,6 +98,18 @@ public sealed class ModbusWashTests : IAsyncDisposable
     }
 
     [Fact]
+    public void A_wash_that_is_late_does_not_move_its_end_with_each_answer()
+    {
+        RemainingTime remaining = new();
+
+        TimeSpan? planned = remaining.ExpectedEnd(TimeSpan.FromSeconds(100), 20);
+        TimeSpan? late = remaining.ExpectedEnd(TimeSpan.FromSeconds(150), 0);
+
+        Assert.Equal(TimeSpan.FromSeconds(120), planned);
+        Assert.Equal(planned, late);
+    }
+
+    [Fact]
     public async Task A_remaining_time_that_is_too_long_for_the_register_gives_no_end()
     {
         _ = await WashAsync(_started, Running(65535), _done);
@@ -111,7 +123,7 @@ public sealed class ModbusWashTests : IAsyncDisposable
     [InlineData(
         "refused-unknown-program", "The wash refused the order: it does not have this program.")]
     [InlineData(
-        "failed", "The wash did not complete the order, because its program stopped.")]
+        "failed", "The wash did not complete the order. Its log has the reason.")]
     public async Task A_problem_of_the_wash_ends_the_order_with_the_reason(
         string status, string reason)
     {
