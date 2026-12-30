@@ -19,56 +19,56 @@ COPY VERSION pyproject.toml uv.lock ./
 COPY api api
 COPY common/python common/python
 COPY common/python-api common/python-api
-COPY arm-grpc arm-grpc
-COPY arm-text arm-text
-COPY cnc-opcua cnc-opcua
+COPY devices/frasmark-m5 devices/frasmark-m5
+COPY devices/grumholt-300 devices/grumholt-300
+COPY devices/ostrimek-t6 devices/ostrimek-t6
+COPY devices/trolvanti-v1 devices/trolvanti-v1
 COPY launcher launcher
-COPY vehicle vehicle
 COPY world world
 
-FROM python-build AS arm-grpc-build
+FROM python-build AS ostrimek-t6-build
 RUN --mount=type=cache,target=/root/.cache/uv \
-  UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-arm-grpc
+  UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-ostrimek-t6
 
-FROM python-build AS arm-text-build
+FROM python-build AS grumholt-300-build
 RUN --mount=type=cache,target=/root/.cache/uv \
-  UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-arm-text
+  UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-grumholt-300
 
-FROM python-build AS cnc-opcua-build
+FROM python-build AS frasmark-m5-build
 RUN --mount=type=cache,target=/root/.cache/uv \
-  UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-cnc-opcua
+  UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-frasmark-m5
 
 FROM python-build AS launcher-build
 RUN --mount=type=cache,target=/root/.cache/uv \
   UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-launcher
 
-FROM python-build AS vehicle-build
+FROM python-build AS trolvanti-v1-build
 RUN --mount=type=cache,target=/root/.cache/uv \
-  UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-vehicle
+  UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-trolvanti-v1
 
 FROM python-build AS world-build
 RUN --mount=type=cache,target=/root/.cache/uv \
   UV_PROJECT_ENVIRONMENT=/opt/estafet uv sync --locked --no-dev --no-editable --package estafet-world
 
-FROM python-base AS arm-grpc
-COPY --from=arm-grpc-build /opt/estafet /opt/estafet
-ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_arm_grpc"]
+FROM python-base AS ostrimek-t6
+COPY --from=ostrimek-t6-build /opt/estafet /opt/estafet
+ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_ostrimek_t6"]
 
-FROM python-base AS arm-text
-COPY --from=arm-text-build /opt/estafet /opt/estafet
-ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_arm_text"]
+FROM python-base AS grumholt-300
+COPY --from=grumholt-300-build /opt/estafet /opt/estafet
+ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_grumholt_300"]
 
-FROM python-base AS cnc-opcua
-COPY --from=cnc-opcua-build /opt/estafet /opt/estafet
-ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_cnc_opcua"]
+FROM python-base AS frasmark-m5
+COPY --from=frasmark-m5-build /opt/estafet /opt/estafet
+ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_frasmark_m5"]
 
 FROM python-base AS launcher
 COPY --from=launcher-build /opt/estafet /opt/estafet
 ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_launcher"]
 
-FROM python-base AS vehicle
-COPY --from=vehicle-build /opt/estafet /opt/estafet
-ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_vehicle"]
+FROM python-base AS trolvanti-v1
+COPY --from=trolvanti-v1-build /opt/estafet /opt/estafet
+ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_trolvanti_v1"]
 
 # The world without 3D needs only Python.
 FROM python-base AS world-fast
@@ -103,46 +103,46 @@ COPY api/arm-ros2 api/arm-ros2
 RUN . /opt/ros/lyrical/setup.sh \
   && scripts/build-arm-interfaces.sh /opt/estafet-interfaces
 
-FROM arm-interfaces AS arm-ros2-build
+FROM arm-interfaces AS brontavel-b6-build
 COPY VERSION CMakeLists.txt CMakePresets.json ./
 COPY cmake cmake
 COPY api api
 COPY common/cpp common/cpp
-COPY arm-ros2 arm-ros2
+COPY devices/brontavel-b6 devices/brontavel-b6
 RUN . /opt/ros/lyrical/setup.sh \
   && cmake --preset release -DBUILD_TESTING=OFF \
     -DCMAKE_PREFIX_PATH=/opt/estafet-interfaces -DCMAKE_INSTALL_PREFIX=/opt/estafet \
-  && cmake --build --preset release --target arm-ros2/install
+  && cmake --build --preset release --target devices/brontavel-b6/install
 
 FROM ros:lyrical-ros-core@sha256:db1376a2739e7a7b40434c38e57398842c10f7a4d88b3098ea5ac879d592b436 AS ros-base
 COPY --from=arm-interfaces /opt/estafet-interfaces/lib /opt/estafet-interfaces/lib
 # The file /ros_entrypoint.sh of the image adds the other folders of ROS 2.
 ENV LD_LIBRARY_PATH=/opt/estafet-interfaces/lib ROS_LOG_DIR=/tmp
 
-FROM ros-base AS arm-ros2
+FROM ros-base AS brontavel-b6
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends libgrpc++1.51t64 \
   && rm -rf /var/lib/apt/lists/*
-COPY --from=arm-ros2-build /opt/estafet /opt/estafet
-ENTRYPOINT ["/ros_entrypoint.sh", "/opt/estafet/bin/estafet_arm_ros2"]
+COPY --from=brontavel-b6-build /opt/estafet /opt/estafet
+ENTRYPOINT ["/ros_entrypoint.sh", "/opt/estafet/bin/estafet_brontavel_b6"]
 
-FROM cpp-tools AS wash-modbus-build
+FROM cpp-tools AS spulvana-w2-build
 WORKDIR /source
 COPY VERSION CMakeLists.txt CMakePresets.json ./
 COPY cmake cmake
 COPY api api
 COPY common/cpp common/cpp
-COPY wash-modbus wash-modbus
+COPY devices/spulvana-w2 devices/spulvana-w2
 RUN cmake --preset release -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/opt/estafet \
-  && cmake --build --preset release --target wash-modbus/install
+  && cmake --build --preset release --target devices/spulvana-w2/install
 
 # The wash has no ROS 2, so it needs only the same Ubuntu version as the build.
-FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS wash-modbus
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS spulvana-w2
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends libgrpc++1.51t64 \
   && rm -rf /var/lib/apt/lists/*
-COPY --from=wash-modbus-build /opt/estafet /opt/estafet
-ENTRYPOINT ["/opt/estafet/bin/estafet_wash_modbus"]
+COPY --from=spulvana-w2-build /opt/estafet /opt/estafet
+ENTRYPOINT ["/opt/estafet/bin/estafet_spulvana_w2"]
 
 # TypeScript -------------------------------------------------------------------------------------
 
@@ -153,44 +153,44 @@ WORKDIR /source
 COPY VERSION package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY api api
 COPY common/typescript common/typescript
-COPY fleet fleet
-COPY inspection inspection
-COPY storage-soap storage-soap
+COPY devices/okulavo-s2 devices/okulavo-s2
+COPY devices/stavrack-h20 devices/stavrack-h20
+COPY devices/trolvanti-fleet devices/trolvanti-fleet
 COPY web web
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 
-FROM node-build AS fleet-build
+FROM node-build AS trolvanti-fleet-build
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-  pnpm --filter @estafet/fleet... run build \
-  && pnpm --filter @estafet/fleet deploy --legacy --prod /opt/estafet
+  pnpm --filter @estafet/trolvanti-fleet... run build \
+  && pnpm --filter @estafet/trolvanti-fleet deploy --legacy --prod /opt/estafet
 
-FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS fleet
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS trolvanti-fleet
 ENV NODE_ENV=production
-COPY --from=fleet-build /opt/estafet /opt/estafet
+COPY --from=trolvanti-fleet-build /opt/estafet /opt/estafet
 ENTRYPOINT ["node", "/opt/estafet/dist/main.js"]
 
 # The messages between the fleet manager and the vehicles go through this program.
 FROM eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4 AS vehicle-broker
-COPY fleet/broker/mosquitto.conf /mosquitto/config/mosquitto.conf
+COPY devices/trolvanti-fleet/broker/mosquitto.conf /mosquitto/config/mosquitto.conf
 
-FROM node-build AS inspection-build
+FROM node-build AS okulavo-s2-build
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-  pnpm --filter @estafet/inspection... run build \
-  && pnpm --filter @estafet/inspection deploy --legacy --prod /opt/estafet
+  pnpm --filter @estafet/okulavo-s2... run build \
+  && pnpm --filter @estafet/okulavo-s2 deploy --legacy --prod /opt/estafet
 
-FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS inspection
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS okulavo-s2
 ENV NODE_ENV=production
-COPY --from=inspection-build /opt/estafet /opt/estafet
+COPY --from=okulavo-s2-build /opt/estafet /opt/estafet
 ENTRYPOINT ["node", "/opt/estafet/dist/main.js"]
 
-FROM node-build AS storage-soap-build
+FROM node-build AS stavrack-h20-build
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-  pnpm --filter @estafet/storage-soap... run build \
-  && pnpm --filter @estafet/storage-soap deploy --legacy --prod /opt/estafet
+  pnpm --filter @estafet/stavrack-h20... run build \
+  && pnpm --filter @estafet/stavrack-h20 deploy --legacy --prod /opt/estafet
 
-FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS storage-soap
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS stavrack-h20
 ENV NODE_ENV=production
-COPY --from=storage-soap-build /opt/estafet /opt/estafet
+COPY --from=stavrack-h20-build /opt/estafet /opt/estafet
 ENTRYPOINT ["node", "/opt/estafet/dist/main.js"]
 
 FROM node-build AS web-build

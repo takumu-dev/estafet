@@ -1,0 +1,12 @@
+# Makes the TypeScript code for the private connection to the world program.
+version: v2
+inputs:
+  - directory: ../../api
+    paths:
+      - ../../api/world
+plugins:
+  - local: protoc-gen-es
+    out: src/generated
+    opt:
+      - target=ts
+      - import_extension=js

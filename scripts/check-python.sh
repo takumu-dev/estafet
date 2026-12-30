@@ -9,8 +9,8 @@ uv sync --locked
 scripts/run-together.sh 4 \
   "uv run --no-sync ruff format --check ." \
   "uv run --no-sync ruff check ." \
-  "uv run --no-sync mypy arm-grpc arm-text cnc-opcua/src cnc-opcua/tests common/python common/python-api/src launcher world" \
-  "uv run --no-sync mypy vehicle" \
+  "uv run --no-sync mypy devices/frasmark-m5/src devices/frasmark-m5/tests devices/grumholt-300 devices/ostrimek-t6 common/python common/python-api/src launcher world" \
+  "uv run --no-sync mypy devices/trolvanti-v1" \
   "uv run --no-sync pytest launcher" \
-  "uv run --no-sync pytest cnc-opcua" \
-  "uv run --no-sync pytest --ignore launcher --ignore cnc-opcua"
+  "uv run --no-sync pytest devices/frasmark-m5" \
+  "uv run --no-sync pytest --ignore launcher --ignore devices/frasmark-m5"

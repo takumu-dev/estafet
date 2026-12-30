@@ -10,12 +10,12 @@ resolution-markers = [
 [manifest]
 members = [
     "estafet-api",
-    "estafet-arm-grpc",
-    "estafet-arm-text",
-    "estafet-cnc-opcua",
     "estafet-common",
+    "estafet-frasmark-m5",
+    "estafet-grumholt-300",
     "estafet-launcher",
-    "estafet-vehicle",
+    "estafet-ostrimek-t6",
+    "estafet-trolvanti-v1",
     "estafet-world",
 ]
 
@@ -26,12 +26,12 @@ cpp = [
 ]
 dev = [
     { name = "estafet-api", editable = "common/python-api" },
-    { name = "estafet-arm-grpc", editable = "arm-grpc" },
-    { name = "estafet-arm-text", editable = "arm-text" },
-    { name = "estafet-cnc-opcua", editable = "cnc-opcua" },
     { name = "estafet-common", editable = "common/python" },
+    { name = "estafet-frasmark-m5", editable = "devices/frasmark-m5" },
+    { name = "estafet-grumholt-300", editable = "devices/grumholt-300" },
     { name = "estafet-launcher", editable = "launcher" },
-    { name = "estafet-vehicle", editable = "vehicle" },
+    { name = "estafet-ostrimek-t6", editable = "devices/ostrimek-t6" },
+    { name = "estafet-trolvanti-v1", editable = "devices/trolvanti-v1" },
     { name = "estafet-world", editable = "world" },
     { name = "mypy", specifier = "==2.5.0" },
     { name = "pytest", specifier = "==9.2.0" },
@@ -362,46 +362,6 @@ requires-dist = [
 ]
 
 [[package]]
-name = "estafet-arm-grpc"
-source = { editable = "arm-grpc" }
-dependencies = [
-    { name = "estafet-api" },
-    { name = "estafet-common", extra = ["grpc"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "estafet-api", editable = "common/python-api" },
-    { name = "estafet-common", extras = ["grpc"], editable = "common/python" },
-]
-
-[[package]]
-name = "estafet-arm-text"
-source = { editable = "arm-text" }
-dependencies = [
-    { name = "estafet-common", extra = ["grpc"] },
-]
-
-[package.metadata]
-requires-dist = [{ name = "estafet-common", extras = ["grpc"], editable = "common/python" }]
-
-[[package]]
-name = "estafet-cnc-opcua"
-source = { editable = "cnc-opcua" }
-dependencies = [
-    { name = "asyncua" },
-    { name = "estafet-api" },
-    { name = "estafet-common", extra = ["grpc"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "asyncua", specifier = "==3.0.1" },
-    { name = "estafet-api", editable = "common/python-api" },
-    { name = "estafet-common", extras = ["grpc"], editable = "common/python" },
-]
-
-[[package]]
 name = "estafet-common"
 source = { editable = "common/python" }
 dependencies = [
@@ -419,6 +379,32 @@ requires-dist = [
     { name = "msgspec", specifier = "==0.23.0" },
 ]
 provides-extras = ["grpc"]
+
+[[package]]
+name = "estafet-frasmark-m5"
+source = { editable = "devices/frasmark-m5" }
+dependencies = [
+    { name = "asyncua" },
+    { name = "estafet-api" },
+    { name = "estafet-common", extra = ["grpc"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "asyncua", specifier = "==3.0.1" },
+    { name = "estafet-api", editable = "common/python-api" },
+    { name = "estafet-common", extras = ["grpc"], editable = "common/python" },
+]
+
+[[package]]
+name = "estafet-grumholt-300"
+source = { editable = "devices/grumholt-300" }
+dependencies = [
+    { name = "estafet-common", extra = ["grpc"] },
+]
+
+[package.metadata]
+requires-dist = [{ name = "estafet-common", extras = ["grpc"], editable = "common/python" }]
 
 [[package]]
 name = "estafet-launcher"
@@ -439,8 +425,22 @@ requires-dist = [
 ]
 
 [[package]]
-name = "estafet-vehicle"
-source = { editable = "vehicle" }
+name = "estafet-ostrimek-t6"
+source = { editable = "devices/ostrimek-t6" }
+dependencies = [
+    { name = "estafet-api" },
+    { name = "estafet-common", extra = ["grpc"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "estafet-api", editable = "common/python-api" },
+    { name = "estafet-common", extras = ["grpc"], editable = "common/python" },
+]
+
+[[package]]
+name = "estafet-trolvanti-v1"
+source = { editable = "devices/trolvanti-v1" }
 dependencies = [
     { name = "aiomqtt" },
     { name = "estafet-api" },

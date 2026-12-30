@@ -402,33 +402,42 @@ change of the planner or of the other plugins. The plugin can be a part of Estaf
 
 ## Repository
 
-| Folder          | Contents                                                                                                                                                          |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `api/`          | The [definitions of all APIs](api/README.md)                                                                                                                      |
-| `arm-grpc/`     | The program of an arm with a gRPC API, in Python                                                                                                                  |
-| `arm-ros2/`     | The program of an arm with a ROS 2 action, in C++                                                                                                                 |
-| `arm-text/`     | The program of an arm with text commands over TCP, in Python                                                                                                      |
-| `cnc-opcua/`    | The program of a CNC machine with an OPC UA API, in Python                                                                                                        |
-| `common/`       | Code that the programs of one language share                                                                                                                      |
-| `docs/`         | The [guide for plugins](docs/plugin-guide.md), and rules for [code](docs/coding-conventions.md), [versions](docs/versioning.md) and [releases](docs/releasing.md) |
-| `factories/`    | The factory files: all objects with their positions                                                                                                               |
-| `fleet/`        | The fleet manager with a REST API, in TypeScript                                                                                                                  |
-| `inspection/`   | The program of an inspection machine with a REST API, in TypeScript                                                                                               |
-| `launcher/`     | Checks the factory file, makes the 3D world and the list of programs from it, and has the program of the factory editor                                           |
-| `models/`       | How all objects look in the 3D world: Blender projects and the exported models                                                                                    |
-| `plugin-kit/`   | The example plugin and the template for a new one, see the [guide](docs/plugin-guide.md)                                                                          |
-| `plugins/`      | The [plugins from other people](#plugins-from-other-people). Git ignores this folder                                                                              |
-| `scenarios/`    | The scenario files: the parts of a run and their steps                                                                                                            |
-| `scheduler/`    | The scheduler with its GraphQL API, in C#                                                                                                                         |
-| `scripts/`      | The checks                                                                                                                                                        |
-| `storage-soap/` | The program of a storage robot with a SOAP 1.1 API, in TypeScript                                                                                                 |
-| `vehicle/`      | The program of a vehicle with the VDA 5050 interface, in Python                                                                                                   |
-| `wash-modbus/`  | The program of a wash machine with Modbus TCP, in C++                                                                                                             |
-| `web/`          | The web pages of a run and of the factory editor, in TypeScript with React                                                                                        |
-| `world/`        | The world program: it gives the clock and the world link, with Gazebo or with a simple calculation                                                                |
+| Folder        | Contents                                                                                                                                                          |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api/`        | The [definitions of all APIs](api/README.md)                                                                                                                      |
+| `common/`     | Code that the programs of one language share                                                                                                                      |
+| `devices/`    | The [programs that simulate the devices](#device-programs)                                                                                                        |
+| `docs/`       | The [guide for plugins](docs/plugin-guide.md), and rules for [code](docs/coding-conventions.md), [versions](docs/versioning.md) and [releases](docs/releasing.md) |
+| `factories/`  | The factory files: all objects with their positions                                                                                                               |
+| `launcher/`   | Checks the factory file, makes the 3D world and the list of programs from it, and has the program of the factory editor                                           |
+| `models/`     | How all objects look in the 3D world: Blender projects and the exported models                                                                                    |
+| `plugin-kit/` | The example plugin and the template for a new one, see the [guide](docs/plugin-guide.md)                                                                          |
+| `plugins/`    | The [plugins from other people](#plugins-from-other-people). Git ignores this folder                                                                              |
+| `scenarios/`  | The scenario files: the parts of a run and their steps                                                                                                            |
+| `scheduler/`  | The scheduler with its GraphQL API, in C#                                                                                                                         |
+| `scripts/`    | The checks                                                                                                                                                        |
+| `web/`        | The web pages of a run and of the factory editor, in TypeScript with React                                                                                        |
+| `world/`      | The world program: it gives the clock and the world link, with Gazebo or with a simple calculation                                                                |
 
 [How to contribute](CONTRIBUTING.md) lists the tools and the steps for a change.
 [Security](SECURITY.md) says how to report a security problem.
+
+### Device programs
+
+Each device has its own program in `devices/`. The folder has a name from the vendor and the
+model in the factory file, and the image, the package and the module have the same name.
+
+| Folder             | Device             | API                                       | Language   |
+| ------------------ | ------------------ | ----------------------------------------- | ---------- |
+| `brontavel-b6/`    | Arm                | [ROS 2 action](api/arm-ros2/README.md)    | C++        |
+| `frasmark-m5/`     | CNC machine        | [OPC UA](api/cnc-opcua/README.md)         | Python     |
+| `grumholt-300/`    | Arm                | [Text over TCP](api/arm-text/README.md)   | Python     |
+| `okulavo-s2/`      | Inspection machine | [REST](api/inspection/openapi.yaml)       | TypeScript |
+| `ostrimek-t6/`     | Arm                | [gRPC](api/arm-grpc/arm.proto)            | Python     |
+| `spulvana-w2/`     | Wash machine       | [Modbus TCP](api/wash-modbus/README.md)   | C++        |
+| `stavrack-h20/`    | Storage robot      | [SOAP 1.1](api/storage-soap/storage.wsdl) | TypeScript |
+| `trolvanti-fleet/` | Fleet manager      | [REST](api/fleet/openapi.yaml)            | TypeScript |
+| `trolvanti-v1/`    | Vehicle            | [VDA 5050](api/vda5050/README.md)         | Python     |
 
 ## License
 

@@ -1,0 +1,24 @@
+{
+  "name": "@estafet/trolvanti-fleet",
+  "description": "The program of the fleet manager",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "generate": "openapi-typescript ../../api/fleet/openapi.yaml --output src/generated/fleet-api.ts",
+    "build": "pnpm run generate && tsc --project tsconfig.build.json"
+  },
+  "dependencies": {
+    "@connectrpc/connect-node": "2.4.2",
+    "@estafet/common": "workspace:*",
+    "fastify": "5.12.10",
+    "mqtt": "5.18.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "aedes": "2.2.1",
+    "ajv": "8.20.0",
+    "openapi-typescript": "7.13.0",
+    "yaml": "2.9.1"
+  }
+}

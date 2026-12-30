@@ -1,6 +1,9 @@
 # The root of the Python workspace. Each Python program is a member and has its own pyproject.toml.
 [tool.uv.workspace]
-members = ["arm-grpc", "arm-text", "cnc-opcua", "common/python", "common/python-api", "launcher", "vehicle", "world"]
+members = [
+  "common/python", "common/python-api", "devices/frasmark-m5", "devices/grumholt-300", "devices/ostrimek-t6",
+  "devices/trolvanti-v1", "launcher", "world",
+]
 
 # The format and lint tools have the same version on each computer and in the automatic checks.
 [dependency-groups]
@@ -8,12 +11,12 @@ members = ["arm-grpc", "arm-text", "cnc-opcua", "common/python", "common/python-
 cpp = ["clang-format==23.1.8", "clang-tidy==23.1.8"]
 dev = [
   "estafet-api",
-  "estafet-arm-grpc",
-  "estafet-arm-text",
-  "estafet-cnc-opcua",
   "estafet-common",
+  "estafet-frasmark-m5",
+  "estafet-grumholt-300",
   "estafet-launcher",
-  "estafet-vehicle",
+  "estafet-ostrimek-t6",
+  "estafet-trolvanti-v1",
   "estafet-world",
   "mypy==2.5.0",
   "pytest==9.2.0",
@@ -27,12 +30,12 @@ dev = [
 
 [tool.uv.sources]
 estafet-api = { workspace = true }
-estafet-arm-grpc = { workspace = true }
-estafet-arm-text = { workspace = true }
-estafet-cnc-opcua = { workspace = true }
 estafet-common = { workspace = true }
+estafet-frasmark-m5 = { workspace = true }
+estafet-grumholt-300 = { workspace = true }
 estafet-launcher = { workspace = true }
-estafet-vehicle = { workspace = true }
+estafet-ostrimek-t6 = { workspace = true }
+estafet-trolvanti-v1 = { workspace = true }
 estafet-world = { workspace = true }
 
 [tool.ruff]

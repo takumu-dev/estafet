@@ -74,7 +74,7 @@ small differences of the times. Do no other work on the computer during such a r
   done. This command then does 20 picks with each part:
 
   ```sh
-  docker exec estafet-arm-2-1 /opt/estafet/bin/python -m estafet_arm_grpc.grip_test
+  docker exec estafet-arm-2-1 /opt/estafet/bin/python -m estafet_ostrimek_t6.grip_test
   ```
 
 ## Support a new device
@@ -96,8 +96,10 @@ A plugin that becomes a part of Estafet needs these steps:
    [Modbus TCP](scheduler/src/Estafet.Scheduler.Plugins.Spulvana) and
    [text over TCP](scheduler/src/Estafet.Scheduler.Plugins.Grumholt).
 2. Add the plugin to `BuiltInPlugins.cs` in `scheduler/src/Estafet.Scheduler`.
-3. Add the program that simulates the device to the `Dockerfile` and to `docker-bake.hcl`,
-   and its name to `device_programs.py` in `launcher/`. There, the vendor and the model
+3. Put the program that simulates the device into `devices/`, in a folder with a name from
+   the vendor and the model, for example `devices/frasmark-m5/`. Add it to the `Dockerfile`,
+   to `docker-bake.hcl` and to the table in the [README](README.md#device-programs), and its
+   name to `device_programs.py` in `launcher/`. There, the vendor and the model
    select the program. The factory editor takes the plugin, the type and the form of the
    address for a new device from the same place.
 
@@ -132,9 +134,9 @@ only a name.
    order, `WORKS` during an order, and `ERROR` after a failed order. Keep the call open.
    Send the state at each change, every 2 seconds, and after a lost connection. An order
    does not wait for this call. Good examples are the `...StateDisplay` classes in
-   [`cnc-opcua/`](cnc-opcua/src/estafet_cnc_opcua/world_link.py),
-   [`inspection/`](inspection/src/world-link.ts) and
-   [`wash-modbus/`](wash-modbus/src/world_link.cpp).
+   [`frasmark-m5/`](devices/frasmark-m5/src/estafet_frasmark_m5/world_link.py),
+   [`okulavo-s2/`](devices/okulavo-s2/src/world-link.ts) and
+   [`spulvana-w2/`](devices/spulvana-w2/src/world_link.cpp).
 4. Add the words for the machine and its work to the check of the general code in
    [`check-repository.sh`](scripts/check-repository.sh). The core of the scheduler must
    not have them.

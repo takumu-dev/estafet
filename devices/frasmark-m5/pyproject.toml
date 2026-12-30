@@ -1,0 +1,33 @@
+[project]
+name = "estafet-frasmark-m5"
+description = "A CNC machine with an OPC UA API"
+requires-python = ">=3.14"
+license = "Apache-2.0"
+dynamic = ["version"]
+dependencies = [
+  "asyncua==3.0.1",
+  "estafet-api",
+  "estafet-common[grpc]",
+]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "../../VERSION"
+pattern = "(?P<version>[0-9.]+)"
+
+# hatch_build.py copies the official definitions before each build.
+[tool.hatch.build.hooks.custom]
+
+[tool.hatch.build]
+artifacts = ["src/estafet_frasmark_m5/nodesets/*"]
+
+[tool.uv]
+cache-keys = [
+  { file = "pyproject.toml" },
+  { file = "hatch_build.py" },
+  { file = "../../VERSION" },
+  { file = "../../api/cnc-opcua/nodesets/*" },
+]

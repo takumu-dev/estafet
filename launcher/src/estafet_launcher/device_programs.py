@@ -33,23 +33,23 @@ def standard_image(program: str) -> str:
     return f"estafet-{program}:${{ESTAFET_TAG:?}}"
 
 
-# The devices of this repository, by the name of their plugin. The programs have the names of their
-# APIs. One vendor can have products with different APIs, and then it has more than one program.
+# The devices of this repository, by the name of their plugin. The programs are in devices/, and
+# each one has a name from the vendor and the model.
 _STANDARD_DEVICES = {
     "brontavel": SimulatedDevice(
-        "arm", "Brontavel", "B6", standard_image("arm-ros2"), address="/{ros_name}"
+        "arm", "Brontavel", "B6", standard_image("brontavel-b6"), address="/{ros_name}"
     ),
     "grumholt": SimulatedDevice(
-        "arm", "Grumholt", "300", standard_image("arm-text"), address="tcp://{name}:4001"
+        "arm", "Grumholt", "300", standard_image("grumholt-300"), address="tcp://{name}:4001"
     ),
     "ostrimek": SimulatedDevice(
-        "arm", "Ostrimek", "T6", standard_image("arm-grpc"), address="http://{name}:50051"
+        "arm", "Ostrimek", "T6", standard_image("ostrimek-t6"), address="http://{name}:50051"
     ),
     "frasmark": SimulatedDevice(
         "machine",
         "Frasmark",
         "M5",
-        standard_image("cnc-opcua"),
+        standard_image("frasmark-m5"),
         type="cnc",
         address="opc.tcp://{name}:4840",
     ),
@@ -57,7 +57,7 @@ _STANDARD_DEVICES = {
         "machine",
         "Okulavo",
         "S2",
-        standard_image("inspection"),
+        standard_image("okulavo-s2"),
         type="inspection",
         address="http://{name}:8080",
     ),
@@ -65,7 +65,7 @@ _STANDARD_DEVICES = {
         "machine",
         "Spulvana",
         "W2",
-        standard_image("wash-modbus"),
+        standard_image("spulvana-w2"),
         type="wash",
         address="tcp://{name}:502",
     ),
@@ -73,14 +73,14 @@ _STANDARD_DEVICES = {
         "storage robot",
         "Stavrack",
         "H20",
-        standard_image("storage-soap"),
+        standard_image("stavrack-h20"),
         address="http://{name}:8080",
     ),
     "trolvanti": SimulatedDevice(
         "fleet manager",
         "Trolvanti",
         "Fleet",
-        standard_image("fleet"),
+        standard_image("trolvanti-fleet"),
         address="http://{name}:8080",
     ),
 }
