@@ -110,6 +110,19 @@ public sealed class SqliteRunHistoryTests : IDisposable
             ReadRows("SELECT missed_at, reason FROM missed_plan"));
     }
 
+    /// <summary>A person can release a part at any time, so the scenario file does not have this time.
+    /// </summary>
+    [Fact]
+    public void The_file_shows_when_each_new_part_arrived()
+    {
+        using (SqliteRunHistory history = new(_folder, Example.Run(), "simulated"))
+        {
+            history.Observe(new PartArrived(Seconds(30.5), "B2"));
+        }
+
+        Assert.Equal(["B2 30.5"], ReadRows("SELECT part, arrived_at FROM part_arrival"));
+    }
+
     private static TimeSpan Seconds(double seconds) => TimeSpan.FromSeconds(seconds);
 
     private static ProcessStep Process(int number, string part, string machine, int program) =>

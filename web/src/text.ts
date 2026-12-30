@@ -1,4 +1,5 @@
-import type { DeviceState, RunState, Step, StepState, Vehicle } from "./run.js";
+import type { DeviceState, PartState, RunState, Step, StepState, Vehicle } from "./run.js";
+import type { WaitResult } from "./waits.js";
 
 export const runStateText: Record<RunState, string> = {
   WAITING: "Waiting for the devices",
@@ -13,6 +14,20 @@ export const stepStateText: Record<StepState, string> = {
   RUNNING: "Running",
   DONE: "Done",
   FAILED: "Failed",
+};
+
+export const partStateText: Record<PartState, string> = {
+  SPARE: "Spare part",
+  EXPECTED: "Arrives later",
+  IN_PROCESS: "In process",
+  COMPLETE: "Complete",
+  REJECTED: "Rejected",
+};
+
+export const waitResultText: Record<WaitResult, string> = {
+  GOOD: "Good",
+  LATE: "Over the planned limit",
+  TOO_LONG: "Over the maximum",
 };
 
 export const deviceStateText: Record<DeviceState, string> = {

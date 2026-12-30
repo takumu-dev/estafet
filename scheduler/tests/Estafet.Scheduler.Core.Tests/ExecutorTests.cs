@@ -285,6 +285,32 @@ public sealed class ExecutorTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_stop_refuses_each_release_also_before_the_active_order_ends()
+    {
+        using CancellationTokenSource stop = new();
+        SpareParts spareParts = new(Example.WithSpareParts(Example.Run(parts: 2), "B2"));
+        _arm.HoldOrders();
+
+        Task<RunEnded> execution = NewExecutor(_devices, _runningClock, spareParts).ExecuteAsync(
+            PlanOf(Move(1, "B1", "rack", "machine"), Process(2, "B1")), stop.Token, Cancellation);
+        await WaitForOrdersAsync(_arm);
+        await stop.CancelAsync();
+        // This type has no spare part, so the reason changes when the executor knows about the stop.
+        string beforeStop = "There is no spare part of the type A.";
+        while (spareParts.Release("A") == new Checked<string>.NotValid(beforeStop))
+        {
+            await Task.Delay(1, Cancellation);
+        }
+
+        Assert.False(execution.IsCompleted);
+        Assert.Equal(
+            new Checked<string>.NotValid("A spare part can come into the factory only during a run."),
+            spareParts.Release("B"));
+        _arm.Permit();
+        Assert.IsType<RunOutcome.Stopped>((await execution).Outcome);
+    }
+
+    [Fact]
     public async Task An_order_that_does_not_end_is_failed_after_the_abort()
     {
         using CancellationTokenSource abort = new();
@@ -369,7 +395,7 @@ public sealed class ExecutorTests : IAsyncDisposable
         Directory.Delete(folder, recursive: true);
         Executor executor = new(
             _devices, _runningClock, numbers, new RunEventPublisher([_recorder]), _keeper,
-            Example.NoStepLimits());
+            new SpareParts(Example.Run()), Example.NoStepLimits());
 
         (_, RunOutcome outcome) = await executor.ExecuteAsync(
             PlanOf(Move(1, "B1", "rack", "machine"), Process(2, "B1")), Cancellation, Cancellation);
@@ -655,12 +681,14 @@ public sealed class ExecutorTests : IAsyncDisposable
     private static ProcessStep Process(int number, string part) =>
         new(number, part, "machine", default, default, 1);
 
-    private Executor NewExecutor(DeviceSet devices, IRunningClock clock) => new(
+    private Executor NewExecutor(
+        DeviceSet devices, IRunningClock clock, SpareParts? spareParts = null) => new(
         devices,
         clock,
         Example.OrderNumbers(),
         new RunEventPublisher([_recorder]),
         _keeper,
+        spareParts ?? new SpareParts(Example.Run()),
         Example.NoStepLimits());
 
     private static Plan PlanOf(params PlannedStep[] steps) => new(1, "First plan", default, steps);

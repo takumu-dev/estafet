@@ -30,6 +30,12 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
     private readonly Dictionary<int, StepMessage> _steps = [];
     private readonly Dictionary<string, string> _partPlaces =
         run.Parts.ToDictionary(part => part.Name, part => part.Start);
+    private readonly List<MissedPlanMessage> _missedPlans = [];
+
+    /// <summary>The parts that somebody released, or that arrived at their time.</summary>
+    private readonly HashSet<string> _arrivedParts = [];
+
+    private readonly Dictionary<string, RejectionMessage> _rejections = [];
     private readonly HashSet<string> _readyDevices = [];
     private readonly Dictionary<string, VehicleUse> _vehicles =
         (run.Fleet?.Vehicles ?? []).ToDictionary(
@@ -57,11 +63,21 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
                 _endedAt?.TotalSeconds,
                 _error,
                 [.. _plans.Select(Translate)],
+                [.. _missedPlans],
                 [.. _steps.Values.OrderBy(step => step.Planned.Number)],
-                [.. run.Parts.Select(
-                    part => new PartMessage(part.Name, part.Type, _partPlaces[part.Name]))],
+                [.. run.TimeLimits.Select(limit => new TimeLimitMessage(
+                    limit.After,
+                    limit.Before,
+                    limit.Planned.TotalSeconds,
+                    limit.Maximum.TotalSeconds))],
+                [.. run.Parts.Select(part => new PartMessage(
+                    part.Name,
+                    part.Type,
+                    StateOf(part),
+                    _rejections.GetValueOrDefault(part.Name),
+                    _partPlaces[part.Name]))],
                 [.. run.Devices.Select(device => new DeviceMessage(
-                    device.Name, device.Vendor, device.Model, StateOf(device.Name)))],
+                    device.Name, (device as Machine)?.Type, device.Vendor, device.Model, StateOf(device.Name)))],
                 [.. (run.Fleet?.Vehicles ?? []).Select(Translate)]);
         }
     }
@@ -85,6 +101,15 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
                     break;
                 case PlanMade { Plan: Plan plan }:
                     UsePlan(plan);
+                    break;
+                case PlanMissed(TimeSpan time, string reason):
+                    _missedPlans.Add(new MissedPlanMessage(time.TotalSeconds, reason));
+                    break;
+                case PartArrived(_, string part):
+                    _ = _arrivedParts.Add(part);
+                    break;
+                case PartRejected(TimeSpan time, string part, string reason):
+                    _rejections[part] = new RejectionMessage(time.TotalSeconds, reason);
                     break;
                 case RunStarted(TimeSpan time):
                     _state = Change(_state, RunState.Running, _runChanges);
@@ -156,6 +181,25 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
         _ => throw new NotSupportedException($"The page does not know the step {step}."),
     };
 
+    /// <summary>A part that just arrived has no steps before the next plan.</summary>
+    private PartProgress StateOf(Part part)
+    {
+        if (_rejections.ContainsKey(part.Name))
+        {
+            return PartProgress.Rejected;
+        }
+
+        if ((part.IsSpare || part.Arrival is not null) && !_arrivedParts.Contains(part.Name))
+        {
+            return part.IsSpare ? PartProgress.Spare : PartProgress.Expected;
+        }
+
+        StepMessage[] steps = [.. _steps.Values.Where(step => step.Planned.Part == part.Name)];
+        return steps.Length > 0 && steps.All(step => step.State is StepState.Done)
+            ? PartProgress.Complete
+            : PartProgress.InProcess;
+    }
+
     /// <summary>The fleet manager can do more than one step at the same time.</summary>
     private DeviceState StateOf(string device) =>
         !_readyDevices.Contains(device) ? DeviceState.Connecting
@@ -194,7 +238,12 @@ internal sealed class RunView(RunFile run, IRunClock clock) : IRunObserver, IRun
         foreach (PlannedStep step in plan.Steps)
         {
             _steps[step.Number] = new StepMessage(
-                Translate(step), StepState.Planned, StartedAt: null, EndedAt: null, Failure: null);
+                Translate(step),
+                plan.Number,
+                StepState.Planned,
+                StartedAt: null,
+                EndedAt: null,
+                Failure: null);
         }
     }
 

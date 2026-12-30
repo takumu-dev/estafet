@@ -258,8 +258,20 @@ class Scenario:
     parts: dict[str, int]
     programs: dict[str, dict[str, float]] = field(default_factory=dict)
     time_limits: tuple[TimeLimit, ...] = ()
+    spare_parts: dict[str, int] = field(default_factory=dict)
     arrivals: tuple[ArrivalEntry, ...] = ()
     problems: tuple[ProblemEntry, ...] = ()
+
+    def part_names(self, type_name: str) -> list[str]:
+        """Return the names of the parts of a type, without the spare parts."""
+        return [f"{type_name}{number + 1}" for number in range(self.parts.get(type_name, 0))]
+
+    def spare_part_names(self, type_name: str) -> list[str]:
+        """Return the names of the spare parts of a type. They have the next numbers."""
+        first = self.parts.get(type_name, 0) + 1
+        return [
+            f"{type_name}{first + number}" for number in range(self.spare_parts.get(type_name, 0))
+        ]
 
 
 @dataclass(frozen=True, slots=True)

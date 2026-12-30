@@ -10,6 +10,7 @@
   --actual: light-dark(#257de0, #338ced);
   --good: #0aac23;
   --critical: #dc3c3d;
+  --warning: light-dark(#b36b00, #f2a72e);
   font-family:
     system-ui,
     -apple-system,
@@ -27,7 +28,7 @@ body {
 main {
   display: grid;
   gap: 16px;
-  max-width: 1120px;
+  max-width: 1440px;
   margin: 0 auto;
   padding: 24px;
 }
@@ -95,6 +96,38 @@ section {
   border-left-color: var(--critical);
 }
 
+/* Buttons and fields */
+
+button,
+input,
+select {
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--planned);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+:focus-visible {
+  outline: 2px solid var(--actual);
+  outline-offset: 2px;
+}
+
 /* States */
 
 .state {
@@ -111,17 +144,27 @@ section {
 }
 
 .state-running .state-icon,
+.state-in_process .state-icon,
 .state-busy .state-icon {
   color: var(--actual);
 }
 
 .state-done .state-icon,
+.state-complete .state-icon,
+.state-good .state-icon,
 .state-ready .state-icon {
   color: var(--good);
 }
 
-.state-failed .state-icon {
+.state-failed .state-icon,
+.state-rejected .state-icon,
+.state-too_long .state-icon {
   color: var(--critical);
+}
+
+.state-late .state-icon {
+  color: var(--warning);
+  font-weight: 700;
 }
 
 /* Timeline */
@@ -225,6 +268,7 @@ section {
   top: 14px;
   height: 24px;
   overflow: hidden;
+  container-type: inline-size;
 }
 
 .bar-text {
@@ -232,6 +276,13 @@ section {
   color: #ffffff;
   font-size: 13px;
   line-height: 24px;
+}
+
+/* A part of a name would look like a different name. The tooltip has the full name. */
+@container (width < 32px) {
+  .bar-text {
+    display: none;
+  }
 }
 
 .tooltip {
@@ -260,10 +311,196 @@ section {
   display: grid;
 }
 
+/* Plans */
+
+.badge {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--text);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.badge-missed {
+  border: 1px solid var(--text);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.mark {
+  position: absolute;
+  transform: translateX(-50%);
+  height: 20px;
+  border-radius: 10px;
+}
+
+.mark .badge {
+  vertical-align: top;
+}
+
+.mark-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--quiet);
+}
+
+.swatch.swatch-mark {
+  width: 0;
+  height: 12px;
+  border-left: 1px dashed var(--quiet);
+  border-radius: 0;
+  vertical-align: middle;
+}
+
+.mark:hover .tooltip,
+.mark:focus .tooltip {
+  display: grid;
+}
+
+.tooltip-below {
+  top: calc(100% + 4px);
+  bottom: auto;
+}
+
+.plans {
+  max-height: 420px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.plans li {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--grid);
+  font-size: 14px;
+}
+
+.plans .badge {
+  justify-self: start;
+}
+
+/* Time between two processes */
+
+.waits > ul:not(.legend) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wait {
+  display: grid;
+  grid-template-columns: 32px minmax(120px, 1fr) 232px;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.wait-track {
+  position: relative;
+  height: 32px;
+}
+
+.limit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 2px solid var(--warning);
+}
+
+.limit.limit-maximum {
+  border-left-color: var(--critical);
+}
+
+.limit-text {
+  position: absolute;
+  bottom: 0;
+  padding-right: 4px;
+  transform: translateX(-100%);
+  color: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.limit-text.limit-maximum {
+  padding: 0 0 0 4px;
+  transform: none;
+}
+
+.wait-bar {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  height: 6px;
+  border-radius: 0 3px 3px 0;
+}
+
+.wait-bar:not(.bar-planned) {
+  top: 13px;
+  height: 14px;
+  border-radius: 0 4px 4px 0;
+  background: var(--actual);
+}
+
+.wait-bar.wait-late {
+  background: var(--warning);
+}
+
+.wait-bar.wait-too_long {
+  background: var(--critical);
+}
+
+.wait-text {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 8px;
+}
+
+/* Spare parts */
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.release p {
+  min-height: 1.45em;
+  margin-top: 4px;
+}
+
+.part-place {
+  display: inline-block;
+  min-width: 104px;
+  margin-left: 12px;
+}
+
 /* Tables and lists */
 
 .table-frame {
-  overflow-x: auto;
+  max-height: 480px;
+  overflow: auto;
+}
+
+.table-frame thead {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
 }
 
 table {
@@ -299,6 +536,10 @@ th {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 16px;
+}
+
+.columns-wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(480px, 100%), 1fr));
 }
 
 dl > div {

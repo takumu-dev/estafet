@@ -90,14 +90,19 @@ internal sealed class PlanKeeper : IPlanKeeper
         }
     }
 
+    public void Arrive(string part, TimeSpan now)
+    {
+        _progress.Arrive(part);
+        _events.Publish(new PartArrived(now, part));
+        Change($"The part {part} arrived.", now);
+    }
+
     public TimeSpan? Look(TimeSpan now)
     {
         foreach ((string part, _) in _arrivals.Where(entry => entry.Value <= now).ToArray())
         {
             _ = _arrivals.Remove(part);
-            _progress.Arrive(part);
-            _events.Publish(new PartArrived(now, part));
-            Change($"The part {part} arrived.", now);
+            Arrive(part, now);
         }
 
         FactoryState state = _progress.StateAt(now);
@@ -114,7 +119,7 @@ internal sealed class PlanKeeper : IPlanKeeper
         }
         else if (!_isLate && MovesOthers(state, now))
         {
-            _isLate = true;
+            (_isLate, _missed) = (true, null);
             _planAfter ??= now;
         }
 
@@ -208,7 +213,8 @@ internal sealed class PlanKeeper : IPlanKeeper
     }
 
     /// <summary>The same delay is not a reason for one more search. But a new or a rejected part still
-    /// needs a plan, so the search starts again after a pause.</summary>
+    /// needs a plan, so the search starts again after a pause. The run tells the same reason again only for a
+    /// new change or a new delay.</summary>
     private void KeepOldPlan(FactoryState state, TimeSpan start, string reason)
     {
         _starts = Forecast(state, start).ToDictionary(step => step.Number, step => step.Start);
@@ -238,6 +244,7 @@ internal sealed class PlanKeeper : IPlanKeeper
     private void Change(string reason, TimeSpan now)
     {
         _changes.Add(reason);
+        _missed = null;
         // A change also ends the pause after a search without a plan.
         _planAfter = _planAfter < now ? _planAfter : now;
     }

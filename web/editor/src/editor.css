@@ -1,4 +1,4 @@
-/* The colors, the messages and the sections are in page.css. */
+/* The colors, the messages, the sections and the buttons are in page.css. */
 
 :root {
   --arm: light-dark(#d9cdf2, #4c3d73);
@@ -45,36 +45,6 @@
 }
 
 /* Fields */
-
-button,
-input,
-select {
-  box-sizing: border-box;
-  min-height: 36px;
-  padding: 6px 12px;
-  border: 1px solid var(--planned);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-}
-
-button {
-  cursor: pointer;
-}
-
-button:disabled,
-input:disabled,
-select:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-:focus-visible {
-  outline: 2px solid var(--actual);
-  outline-offset: 2px;
-}
 
 .button-main {
   border-color: transparent;

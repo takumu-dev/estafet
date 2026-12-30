@@ -502,11 +502,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _machine.End = new OrderReport(OrderState.Done, Result: PartResult.Rejected);
         _ = await StartAsync();
         await StartRunAsync();
-        while (!_recorder.Events.OfType<RunEnded>().Any())
-        {
-            _clock.AdvanceTo(_clock.Now + TimeSpan.FromSeconds(1));
-            await Task.Delay(10, Cancellation);
-        }
+        await AdvanceToEndAsync();
 
         Assert.Equal(
             ["1|First plan|54.0|0", "2|The part B1 is rejected.|0"],
@@ -586,6 +582,58 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_spare_part_that_the_page_releases_gets_a_new_plan_and_completes_its_route()
+    {
+        _run = Example.WithSpareParts(Example.Run(parts: 3), "B2", "B3");
+        HttpClient page = await StartAsync();
+        Assert.Equal(
+            """{"part":null,"refusal":"A spare part can come into the factory only during a run."}""",
+            await ReleaseAsync(page, "B"));
+        await StartRunAsync();
+
+        Assert.Equal("""{"part":"B2","refusal":null}""", await ReleaseAsync(page, "B"));
+        await AdvanceToEndAsync();
+
+        Assert.IsType<RunOutcome.Done>(_recorder.Events.OfType<RunEnded>().Single().Outcome);
+        JsonElement run = await QueryAsync(
+            page, "{ run { plans { number reason } parts { name state } } }");
+        Assert.Equal(
+            """
+            {"run":{"plans":[{"number":1,"reason":"First plan"},
+            {"number":2,"reason":"The part B2 arrived."}],
+            "parts":[{"name":"B1","state":"COMPLETE"},{"name":"B2","state":"COMPLETE"},
+            {"name":"B3","state":"SPARE"}]}}
+            """.ReplaceLineEndings(""),
+            run.GetRawText());
+        Assert.Equal(
+            """{"part":null,"refusal":"A spare part can come into the factory only during a run."}""",
+            await ReleaseAsync(page, "B"));
+    }
+
+    /// <summary>Nothing else can wake the scheduler, because no order is active after the last one.
+    /// </summary>
+    [Fact]
+    public async Task A_spare_part_can_come_during_the_last_step()
+    {
+        _run = Example.WithSpareParts(Example.Run(parts: 2), "B2");
+        _arm.HoldOrders(after: 1);
+        HttpClient page = await StartAsync();
+        await StartRunAsync();
+        _clock.AdvanceTo(TimeSpan.FromSeconds(40));
+        while (_arm.Orders.Count < 2)
+        {
+            await Task.Delay(1, Cancellation);
+        }
+
+        Assert.Equal("""{"part":"B2","refusal":null}""", await ReleaseAsync(page, "B"));
+        _arm.Permit();
+        await AdvanceToEndAsync();
+
+        Assert.IsType<RunOutcome.Done>(_recorder.Events.OfType<RunEnded>().Single().Outcome);
+        Assert.Contains(_recorder.Events.OfType<StepEnded>(), end => end.Step.Part == "B2");
+    }
+
+    [Fact]
     public async Task The_schema_is_the_one_in_the_api_folder()
     {
         ServiceCollection services = new();
@@ -639,6 +687,61 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         using HttpResponseMessage response = await page.SendAsync(request, Cancellation);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    /// <summary>A browser sends the address of the page with each request that can change something.
+    /// </summary>
+    [Theory]
+    [InlineData("http://attacker.example", HttpStatusCode.Forbidden)]
+    [InlineData("http://localhost:3000", HttpStatusCode.Forbidden)]
+    [InlineData("https://localhost", HttpStatusCode.Forbidden)]
+    [InlineData("null", HttpStatusCode.Forbidden)]
+    [InlineData("http://localhost", HttpStatusCode.OK)]
+    public async Task Only_the_own_page_can_use_the_api(string origin, HttpStatusCode status)
+    {
+        HttpClient page = await StartAsync();
+        using HttpRequestMessage request = new(HttpMethod.Post, "/graphql")
+        {
+            Content = JsonContent.Create(new { query = "{ run { state } }" }),
+        };
+        request.Headers.Add("Origin", origin);
+
+        using HttpResponseMessage response = await page.SendAsync(request, Cancellation);
+
+        Assert.Equal(status, response.StatusCode);
+    }
+
+    /// <summary>A different web site could show the page in a frame, and take the clicks of a person.
+    /// </summary>
+    [Fact]
+    public async Task No_other_page_can_show_the_page_in_a_frame()
+    {
+        HttpClient page = await StartAsync();
+
+        using HttpResponseMessage response = await page.GetAsync(
+            new Uri("/", UriKind.Relative), Cancellation);
+
+        Assert.Equal(
+            "frame-ancestors 'none'",
+            Assert.Single(response.Headers.GetValues("Content-Security-Policy")));
+    }
+
+    private static async Task<string> ReleaseAsync(HttpClient page, string type)
+    {
+        JsonElement answer = await QueryAsync(
+            page, $$"""mutation { releasePart(type: "{{type}}") { part refusal } }""");
+        return answer.GetProperty("releasePart").GetRawText();
+    }
+
+    /// <summary>Moves the clock in small steps, because the scheduler can wait for a new time after each
+    /// one.</summary>
+    private async Task AdvanceToEndAsync()
+    {
+        while (!_recorder.Events.OfType<RunEnded>().Any())
+        {
+            _clock.AdvanceTo(_clock.Now + TimeSpan.FromSeconds(1));
+            await Task.Delay(10, Cancellation);
+        }
     }
 
     private WebApplication App => _app ?? throw new InvalidOperationException("Not started.");

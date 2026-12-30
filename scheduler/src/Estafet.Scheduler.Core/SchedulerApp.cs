@@ -53,6 +53,8 @@ internal static class SchedulerApp
                 provider.GetRequiredService<TimeProvider>()));
 
         _ = services
+            .AddSingleton<SpareParts>()
+            .AddSingleton<IPartRelease>(provider => provider.GetRequiredService<SpareParts>())
             .AddSingleton<RunView>()
             .AddSingleton<IRunReader>(provider => provider.GetRequiredService<RunView>())
             .AddSingleton<RunEventFeed>()
@@ -86,6 +88,7 @@ internal static class SchedulerApp
         // Only names of this computer. Thus a web page from the internet cannot read the API with a
         // name that points to this computer.
         _ = app.UseHostFiltering();
+        _ = app.UseOwnPageOnly();
         _ = app.UseDefaultFiles();
         _ = app.UseStaticFiles();
         _ = app.MapGraphQL().WithOptions((GraphQLServerOptions options) => options.Tool.Enable = false);
@@ -102,6 +105,7 @@ internal static class SchedulerApp
         services
             .AddGraphQLServer()
             .AddQueryType<Query>()
+            .AddMutationType<Mutation>()
             .AddSubscriptionType<Subscription>()
             .AddMaxExecutionDepthRule(_maxDepth);
 

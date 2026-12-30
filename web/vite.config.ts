@@ -4,5 +4,9 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react()],
   // "pnpm run dev" shows the page with live changes, and takes the data from a scheduler that runs.
-  server: { host: "127.0.0.1", proxy: { "/graphql": "http://127.0.0.1:8080" } },
+  server: {
+    host: "127.0.0.1",
+    // The scheduler refuses the requests of other web sites, so it must see the address of this page.
+    proxy: { "/graphql": { target: "http://127.0.0.1:8080", changeOrigin: false } },
+  },
 });

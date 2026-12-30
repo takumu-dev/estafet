@@ -126,13 +126,15 @@ internal sealed record TimeLimit(string After, string Before, TimeSpan Planned, 
 /// <param name="EndType">The type of the place where the part must go after them.</param>
 /// <param name="Arrival">When the part arrives, as a time since the start of the first plan. Before this
 /// time, the scheduler does nothing with it. Without a value, the part is in the first plan.</param>
+/// <param name="IsSpare">The part is in no plan before a person releases it. It has no arrival.</param>
 internal sealed record Part(
     string Name,
     string Type,
     string Start,
     IReadOnlyList<RouteStep> Steps,
     PlaceType EndType,
-    TimeSpan? Arrival = null);
+    TimeSpan? Arrival = null,
+    bool IsSpare = false);
 
 /// <summary>One process of a part.</summary>
 internal sealed record RouteStep(string MachineType, int Program);

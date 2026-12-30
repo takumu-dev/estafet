@@ -10,14 +10,15 @@ def arrival_times(scenario: Scenario) -> dict[str, float] | FileProblems:
 
     A part that is in the factory at the start has no time.
     """
-    names = {
-        f"{type_name}{number}"
-        for type_name, count in scenario.parts.items()
-        for number in range(1, count + 1)
+    names = {name for type_name in scenario.parts for name in scenario.part_names(type_name)}
+    spare_names = {
+        name for type_name in scenario.spare_parts for name in scenario.spare_part_names(type_name)
     }
     entries = Counter(entry.part for entry in scenario.arrivals)
     problems = [
-        f"The run has no part {part}, but the scenario has a time when it arrives."
+        f"The part {part} is a spare part, so the scenario cannot have a time when it arrives."
+        if part in spare_names
+        else f"The run has no part {part}, but the scenario has a time when it arrives."
         for part in entries
         if part not in names
     ]

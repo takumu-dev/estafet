@@ -1,25 +1,34 @@
 import type { CSSProperties, ReactElement } from "react";
-import type { Run } from "../run.js";
 import { describeStep, formatDuration, formatTime, stepStateText } from "../text.js";
-import { makeTimeline, type Bar, type TimelineStep } from "../timeline.js";
+import type { Bar, PlanMark, Timeline, TimelineStep } from "../timeline.js";
+import { Legend } from "./legend.js";
+import { PlanBadge } from "./plan-list.js";
+
+/** In pixels, with the space between two levels. */
+const markHeight = 24;
 
 /** The plan beside the actual run, with one row for each device and each vehicle. */
-export function TimelineChart({ run }: { run: Run }): ReactElement {
-  const timeline = makeTimeline(run);
+export function TimelineChart({
+  timeline,
+  time,
+}: {
+  timeline: Timeline;
+  /** The clock of the run. */
+  time: number;
+}): ReactElement {
+  const levels = Math.max(0, ...timeline.marks.map(({ level }) => level + 1));
   return (
     <figure className="timeline">
-      <ul className="legend" aria-label="Legend">
-        <li>
-          <span className="swatch bar-planned" /> Plan
-        </li>
-        <li>
-          <span className="swatch bar-actual" /> Actual
-        </li>
-        <li>
-          <span className="swatch bar-failed" /> Failed
-        </li>
-      </ul>
+      <Legend names={["planned", "actual", "failed", "mark"]} />
       <div className="rows">
+        <div className="row marks">
+          <div className="row-name">Plans</div>
+          <div className="track" style={{ height: `${String(levels * markHeight)}px` }}>
+            {timeline.marks.map((mark) => (
+              <Mark key={`${String(mark.time)} ${String(mark.plan)}`} mark={mark} />
+            ))}
+          </div>
+        </div>
         {timeline.rows.map((row) => (
           <div className="row" key={row.name}>
             <div className="row-name">{row.name}</div>
@@ -27,8 +36,15 @@ export function TimelineChart({ run }: { run: Run }): ReactElement {
               {timeline.ticks.map((tick) => (
                 <span className="grid-line" key={tick.time} style={{ left: percent(tick.left) }} />
               ))}
+              {timeline.marks.map((mark) => (
+                <span
+                  className="mark-line"
+                  key={`${String(mark.time)} ${String(mark.plan)}`}
+                  style={{ left: percent(mark.left) }}
+                />
+              ))}
               {row.steps.map((step) => (
-                <StepBars key={step.step.planned.number} step={step} time={run.time} />
+                <StepBars key={step.step.planned.number} step={step} time={time} />
               ))}
               {timeline.now !== undefined && (
                 <span className="now" style={{ left: percent(timeline.now) }} />
@@ -48,6 +64,30 @@ export function TimelineChart({ run }: { run: Run }): ReactElement {
         </div>
       </div>
     </figure>
+  );
+}
+
+function Mark({ mark }: { mark: PlanMark }): ReactElement {
+  const what = mark.plan === undefined ? "No new plan" : `Plan ${String(mark.plan)}`;
+  return (
+    <div
+      className="mark"
+      tabIndex={0}
+      role="img"
+      aria-label={`${what} at ${formatTime(mark.time)}: ${mark.reason}`}
+      style={{ left: percent(mark.left), top: `${String(mark.level * markHeight)}px` }}
+    >
+      <PlanBadge plan={mark.plan} />
+      <span
+        className={`tooltip tooltip-below${mark.left > 50 ? " tooltip-left" : ""}`}
+        aria-hidden="true"
+      >
+        <strong>
+          {what} at {formatTime(mark.time)}
+        </strong>
+        <span>{mark.reason}</span>
+      </span>
+    </div>
   );
 }
 

@@ -92,6 +92,12 @@ internal static class Example
                 PlaceType.Waiting)),
         ]);
 
+    /// <summary>The same run, but some of its parts are spare parts.</summary>
+    public static RunFile WithSpareParts(RunFile run, params string[] names) => run with
+    {
+        Parts = [.. run.Parts.Select(part => part with { IsSpare = names.Contains(part.Name) })],
+    };
+
     /// <summary>A place whose position has no effect.</summary>
     public static Place Place(string name, string area, PlaceType type) =>
         new(name, area, type, 0, 0, 0);

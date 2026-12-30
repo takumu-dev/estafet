@@ -8,9 +8,9 @@ const root = document.getElementById("root");
 if (!root) {
   throw new Error("The page has no root element.");
 }
-const source = connectScheduler(new URL("/graphql", window.location.href).href);
+const scheduler = connectScheduler(new URL("/graphql", window.location.href).href);
 createRoot(root).render(
   <StrictMode>
-    <App source={source} />
+    <App source={scheduler} controls={scheduler} />
   </StrictMode>,
 );

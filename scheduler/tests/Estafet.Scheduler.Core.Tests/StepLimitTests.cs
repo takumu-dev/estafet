@@ -349,6 +349,7 @@ public sealed class StepLimitTests : IAsyncDisposable
             Example.OrderNumbers(),
             new RunEventPublisher([_recorder]),
             _keeper,
+            new SpareParts(Example.Run()),
             new StepLimits(longestDelay, clock, _realTime))
             .ExecuteAsync(new Plan(1, "First plan", default, steps), Cancellation, Cancellation);
 

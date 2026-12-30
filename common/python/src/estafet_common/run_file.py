@@ -144,6 +144,8 @@ class Part:
     end_type: EndPlaceType
     # The time since the start of the first plan. None is for a part that is there at the start.
     arrival: float | None
+    # Nobody uses the part before a person releases it.
+    is_spare: bool = False
 
 
 @dataclass(frozen=True, slots=True)

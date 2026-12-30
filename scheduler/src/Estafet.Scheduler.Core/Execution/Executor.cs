@@ -17,6 +17,7 @@ namespace Estafet.Scheduler.Execution;
 /// <param name="numbers">Gives the numbers of the orders.</param>
 /// <param name="events">Gets the events of the run.</param>
 /// <param name="keeper">Makes the new plans.</param>
+/// <param name="spareParts">Gives the parts that a person releases during the run.</param>
 /// <param name="limits">Knows how long each step can take.</param>
 internal sealed class Executor(
     DeviceSet devices,
@@ -24,12 +25,13 @@ internal sealed class Executor(
     OrderNumbers numbers,
     RunEventPublisher events,
     IPlanKeeper keeper,
+    SpareParts spareParts,
     StepLimits limits)
 {
     private readonly ActiveTransports _transports = new();
 
     /// <summary>What the executor must look at, in the sequence of its arrival. An entry without a report
-    /// only says that it must look at the clock or at the stop.</summary>
+    /// only says that it must look at the clock, at the spare parts or at the stop.</summary>
     private readonly Channel<News> _news = Channel.CreateUnbounded<News>(
         new UnboundedChannelOptions { SingleReader = true });
 
@@ -61,10 +63,12 @@ internal sealed class Executor(
             noMoreSteps.Token.Register(() => _news.Writer.TryWrite(new News()));
         OrderSender sender = new(devices, clock, _transports, events, limits);
         using WakeTimer timer = new(clock, hold => _news.Writer.TryWrite(new News(Hold: hold)));
+        // The clock stands still until the released part is in the run.
+        spareParts.Open(() => _news.Writer.TryWrite(new News(Hold: clock.Hold())));
         Use(plan, []);
         TimeSpan end = clock.Now;
         Continue();
-        while (_active.Count > 0 || timer.IsActive)
+        while (_active.Count > 0 || timer.IsActive || !spareParts.TryClose())
         {
             News news = await _news.Reader.ReadAsync(CancellationToken.None);
             using IClockHold? hold = news.Hold;
@@ -96,6 +100,16 @@ internal sealed class Executor(
 
         void Continue()
         {
+            if (!CanContinue())
+            {
+                spareParts.Close();
+            }
+
+            foreach (string part in spareParts.TakeReleased())
+            {
+                keeper.Arrive(part, clock.Now);
+            }
+
             TimeSpan? next = CanContinue() ? keeper.Look(clock.Now) : null;
             foreach (PlannedStep step in _waiting.Where(IsReady).ToArray())
             {

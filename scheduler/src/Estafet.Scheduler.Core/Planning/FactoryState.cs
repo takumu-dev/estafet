@@ -15,13 +15,13 @@ internal sealed record FactoryState(
     IReadOnlyList<VehicleState> Vehicles,
     IReadOnlyDictionary<string, TimeSpan> FreeAt)
 {
-    /// <summary>Returns the state before the first step of a run. The parts that arrive later stand at
-    /// their places, but no plan has them yet.</summary>
+    /// <summary>Returns the state before the first step of a run. The spare parts and the parts that arrive
+    /// later stand at their places, but no plan has them yet.</summary>
     public static FactoryState AtStart(RunFile run) => new(
         [
             .. run.Parts.Select(part => new PartState(
                 part,
-                part.Arrival is null ? PartPhase.InProcess : PartPhase.NotArrived,
+                part.Arrival is null && !part.IsSpare ? PartPhase.InProcess : PartPhase.NotArrived,
                 part.Start,
                 TimeSpan.Zero)),
         ],
