@@ -5,8 +5,11 @@ one scheduler plans the work to get the shortest total time. Each machine and
 each robot has its own API, and the scheduler controls the factory only through
 these APIs.
 
-The project is at its start, and there is no release yet. Until now, the factory
-has three areas: one with an inspection machine, one with a CNC machine and a wash machine,
+![The standard factory in the 3D world: the bay on the left, the area of the CNC machine and the wash machine at the back, and the storage rack with the inspection machine on the right](docs/images/factory.png)
+
+The project is at its start. Before version 1.0, the files and the interfaces can still change, and the
+[releases](https://github.com/takumu-dev/estafet/releases) say what you must do then. The standard
+factory has three areas: one with an inspection machine, one with a CNC machine and a wash machine,
 and the bay, where parts come into the factory and leave it. Each area has an arm, and two vehicles
 take the parts from one area to another. A robot puts parts into a high storage rack
 beside the inspection machine and takes them out. The scheduler plans all steps before the start,
@@ -15,14 +18,32 @@ and more than one device works at the same time.
 ## Start
 
 You need Linux, a graphics processor and Docker with Docker Compose and Buildx. The images
-need about 10 GB, and the first start takes some minutes.
+need about 10 GB, and the first start takes some minutes. Estafet was tested on a laptop with an Intel
+Core Ultra 5 225U processor, 16 GB of memory, no separate graphics card, and Manjaro Linux.
 
 ```sh
+git clone https://github.com/takumu-dev/estafet.git
+cd estafet
 ./start.sh
 ```
 
 Then open <http://localhost:8080>. The [web page](#web-page) shows the plan beside the actual run.
 Ctrl+C stops the run. An active movement of an arm ends first.
+
+Without a name, the command does the scenario `one-part`: one part goes through one inspection, in
+approximately one minute. The scenario `full-run` has 12 parts for four toy robots, and needs
+approximately one hour in 3D:
+
+```sh
+./start.sh full-run
+```
+
+Do no other heavy work on the computer during a run in 3D, because the devices can then be late.
+
+> [!WARNING]
+> Do not open the ports of Estafet to a network, for example with a proxy or a tunnel. The pages have no
+> user accounts, so each person who can open them can also change the run and the factory files. See
+> [security](#security).
 
 | Command                     | Effect                                                  |
 | --------------------------- | ------------------------------------------------------- |
@@ -36,6 +57,16 @@ Ctrl+C stops the run. An active movement of an arm ends first.
 | `./start.sh --help`         | Shows all options                                       |
 
 The option `--fast` is not possible together with `--window` or `--speed`.
+
+To remove Estafet, delete its folder and its Docker images:
+
+```sh
+docker image rm $(docker image ls --quiet --filter "reference=estafet-*")
+```
+
+After an update, Docker also keeps the older images, but without a name. It keeps a cache of the builds
+too. The commands `docker image prune` and `docker builder prune` remove these, but also those of your
+other projects.
 
 A device can be missing at the start, for example because its address in the factory file
 is wrong. The run then shows a warning with this address after 30 seconds, and waits for the
@@ -89,6 +120,8 @@ sqlite3 -header -column runs/<name>/*.sqlite "SELECT * FROM process"
 
 The page of a run shows why the scheduler selected each plan, and what really happened:
 
+![The web page during a run: the timeline has the plan and the actual run of each device and each vehicle](docs/images/run-page.png)
+
 - **Timeline:** the plan beside the actual run, with one row for each device and each vehicle. A line
   marks each new plan.
 - **Plans:** each plan with its reason. If the scheduler found no new plan, the list says why.
@@ -118,7 +151,7 @@ The timeline marks each problem in the row of its device. In a fast run, a vehic
 before the end of its trip.
 
 > [!NOTE]
-> A step that is late by more than `longest_delay` of the scenario file fails, and the run then ends
+> A step that is late by more than `longest_delay` of the factory file fails, and the run then ends
 > with an error. The standard value is 10 minutes, so one problem is not enough for this. Many stops
 > in one trip are.
 
@@ -180,7 +213,7 @@ If two machines of one type are in the same area, the planner selects the best o
 part. If they are in different areas, a part goes to the machine in its own area, or to the
 first one in the factory file.
 
-In the scenario `full-run` with 12 parts, the simple rule needs 75.1 minutes and rejects 4
+In the scenario `full-run` with 12 parts, the simple rule needs 98.5 minutes and rejects 3
 parts. The plan of the solver needs 63.5 minutes and rejects no part. The SQLite file of
 each run has this comparison:
 
@@ -339,6 +372,9 @@ No program is open to other computers. Only the web server of the page has a por
 this computer can connect to it. The page can change the run, and the factory editor can write
 files. So the two also refuse the requests of other web sites that are open in your browser.
 
+The pages have no user accounts and no passwords. Do not open their ports to a network: each person who
+can connect can then add parts, cause problems in the run and change the factory files.
+
 ## Programs
 
 ```mermaid
@@ -409,7 +445,7 @@ change of the planner or of the other plugins. The plugin can be a part of Estaf
 | `devices/`    | The [programs that simulate the devices](#device-programs)                                                                                                        |
 | `docs/`       | The [guide for plugins](docs/plugin-guide.md), and rules for [code](docs/coding-conventions.md), [versions](docs/versioning.md) and [releases](docs/releasing.md) |
 | `factories/`  | The factory files: all objects with their positions                                                                                                               |
-| `launcher/`   | Checks the factory file, makes the 3D world and the list of programs from it, and has the program of the factory editor                                           |
+| `launcher/`   | Checks the factory file, makes the 3D world and the list of programs from it, compares a run with its plan, and has the program of the factory editor             |
 | `models/`     | How all objects look in the 3D world: Blender projects and the exported models                                                                                    |
 | `plugin-kit/` | The example plugin and the template for a new one, see the [guide](docs/plugin-guide.md)                                                                          |
 | `plugins/`    | The [plugins from other people](#plugins-from-other-people). Git ignores this folder                                                                              |

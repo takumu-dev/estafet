@@ -21,7 +21,7 @@ expected="The run is done at [0-9.]* seconds"
 # What the scheduler must notice during the run.
 change=""
 case $scenario in
-  # The simple rule needs 75 minutes, and the start plan of the solver needs 71.
+  # The plan of the solver needs 63.5 minutes, and the simple rule needs 98.5.
   full-run) expected="The run is done at 3[78][0-9][0-9]\.[0-9]* seconds" ;;
   # One step takes 300 seconds more than planned.
   late-part)

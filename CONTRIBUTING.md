@@ -51,7 +51,7 @@ one with 12 parts. A change of a program or of the factory also needs runs in 3D
 | `start.sh`               | `./start.sh --window --stop-at-end`, and close the window during the run        |
 | The stop of a program    | `scripts/check-failed-device.sh last-move local`, after a `./start.sh`          |
 | The locks of the parts   | The test with 20 picks, and `storage`, `washing` and `two-areas` in 3D          |
-| A release                | `./start.sh full-run` in 3D, at the speed of the real factory                   |
+| A release                | `scripts/check-3d-run.sh full-run`, which also checks the limits of the run     |
 
 Do not do the scenario `full-run` in 3D for other changes. Only a change that has its
 effect in a long run needs it, for example one for many transports at the same time.

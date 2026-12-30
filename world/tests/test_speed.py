@@ -31,9 +31,9 @@ def test_the_reports_have_the_last_and_the_average_speed(caplog: pytest.LogCaptu
     report.show_average()
 
     assert caplog.messages == [
-        "The speed of the 3D world is 2.00, and the setting is 2.",
-        "The speed of the 3D world is 1.92, and the setting is 2.",
-        "The average speed of the 3D world was 1.96, and the setting is 2.",
+        "The speed of the 3D world is 2.000, and the setting is 2.",
+        "The speed of the 3D world is 1.920, and the setting is 2.",
+        "The average speed of the 3D world was 1.960, and the setting is 2.",
     ]
 
 

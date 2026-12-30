@@ -51,6 +51,7 @@ class SpeedReport:
         if real <= 0:
             return
         speed = simulated / real
-        _LOG.info("%s %.2f, and the setting is %g.", text, speed, self._setting)
+        # With two digits, a speed of 0.945 looks like 0.95, which is the limit of a release.
+        _LOG.info("%s %.3f, and the setting is %g.", text, speed, self._setting)
         if speed < _SUFFICIENT * self._setting:
             _LOG.warning("The computer is too slow for this setting, so the run needs more time.")
