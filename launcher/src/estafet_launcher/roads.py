@@ -54,6 +54,7 @@ class Roads:
     def __init__(self, objects: Sequence[Footprint]) -> None:
         """Keep the vehicles away from these objects."""
         self._taken = {cell for item in objects for cell in _cells_near(item)}
+        self._lengths: dict[frozenset[_Cell], float] = {}
         self._closed_regions: list[Collection[_Cell]] = []
         size = max((math.hypot(item.length, item.depth) for item in objects), default=0.0)
         self._x_range, self._y_range = (
@@ -74,11 +75,16 @@ class Roads:
             last = self._cell(end)
             if last is None:
                 continue
+            both = frozenset((first, last))
+            if both in self._lengths:
+                # The way back has the same length.
+                found[name] = self._lengths[both]
+                continue
             if any((first in region) != (last in region) for region in self._closed_regions):
                 continue
             distances = self._search(first, last)
             if last in distances:
-                found[name] = distances[last]
+                found[name] = self._lengths[both] = distances[last]
             else:
                 # Without a path, the search looked at each point that a vehicle can go to. This is
                 # slow, so the program does it only one time for a region.

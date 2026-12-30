@@ -36,9 +36,11 @@ export function App({ source }: { source: EditorSource }): ReactElement {
   const [failure, setFailure] = useState<Failure>();
   const [starts, setStarts] = useState(1);
   const [hasChanges, setHasChanges] = useState(false);
+  const [isOpening, setIsOpening] = useState(false);
 
   const open = useCallback(
     async (name: string, isNew: boolean) => {
+      setIsOpening(true);
       try {
         const [all, content] = await Promise.all([
           source.readFactories(),
@@ -50,6 +52,8 @@ export function App({ source }: { source: EditorSource }): ReactElement {
         setFailure(undefined);
       } catch (error) {
         setFailure({ text: messageOf(error), factory: { name, isNew } });
+      } finally {
+        setIsOpening(false);
       }
     },
     [source],
@@ -82,6 +86,9 @@ export function App({ source }: { source: EditorSource }): ReactElement {
   // A file with an error has no changes.
   const isChanged = hasChanges && opened?.content.kind === "factory";
   const leave = (name: string): void => {
+    if (isOpening) {
+      return;
+    }
     const question = "There are changes that are not saved. Do you want to lose them?";
     if (!isChanged || window.confirm(question)) {
       void open(name, false);
@@ -131,21 +138,24 @@ export function App({ source }: { source: EditorSource }): ReactElement {
       )}
       {!opened && failure === undefined && <p role="status">The page reads the factories.</p>}
       {basics && opened?.content.kind === "factory" && (
-        <FactoryView
-          key={opened.count}
-          source={source}
-          summary={opened.summary}
-          factory={opened.content.factory}
-          revision={opened.content.revision}
-          products={basics.products}
-          plannedTimes={basics.plannedTimes}
-          isNew={opened.isNew}
-          onChanges={setHasChanges}
-          onCopied={onCopied}
-          onSaved={() => {
-            setFailure(undefined);
-          }}
-        />
+        // The next factory replaces this one, so a change during this time would go away.
+        <div className="editor-factory" inert={isOpening}>
+          <FactoryView
+            key={opened.count}
+            source={source}
+            summary={opened.summary}
+            factory={opened.content.factory}
+            revision={opened.content.revision}
+            products={basics.products}
+            plannedTimes={basics.plannedTimes}
+            isNew={opened.isNew}
+            onChanges={setHasChanges}
+            onCopied={onCopied}
+            onSaved={() => {
+              setFailure(undefined);
+            }}
+          />
+        </div>
       )}
       {opened?.content.kind === "problems" && (
         <div className="message message-error" role="alert">

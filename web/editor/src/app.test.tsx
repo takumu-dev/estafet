@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { App } from "./app.js";
+import type { OpenedFactory } from "./editor-source.js";
 import {
   exampleCheck,
   exampleFactory,
@@ -588,6 +589,27 @@ describe("a problem", () => {
 
     expect(await screen.findByText(/Nobody can change the standard factory/)).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("cannot come from a change while a different factory opens", async () => {
+    await openCopy();
+    let answer: (factory: OpenedFactory) => void = () => undefined;
+    const open = vi.spyOn(source, "openFactory");
+    open.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    expect(onPlan("wash-1").closest("[inert]")).toBeNull();
+
+    write(screen.getByLabelText("Factory"), "standard");
+    write(screen.getByLabelText("Factory"), "standard");
+
+    expect(open).toHaveBeenCalledOnce();
+    expect(onPlan("wash-1").closest("[inert]")).not.toBeNull();
+    answer({ kind: "factory", factory: exampleFactory, revision: "1" });
+    expect(await screen.findByText(/Nobody can change the standard factory/)).toBeDefined();
+    expect(onPlan("wash-1").closest("[inert]")).toBeNull();
   });
 
   it("after a copy does not ask about changes that are in the copy", async () => {
