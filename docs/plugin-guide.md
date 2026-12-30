@@ -254,6 +254,10 @@ The file `simulated-devices.yaml` in the folder of the plugin names a Docker ima
 product. The [schema](../api/plugin-folder/simulated-devices.schema.json) explains each field.
 Without this file, the plugin can only use the simulated devices of this repository.
 
+With `address`, and for a machine also `type`, people can select your product in the
+[factory editor](../README.md#factory-editor), and the editor fills in the plugin and the
+address. Without them, they write the device into the factory file with a text editor.
+
 `start.sh` starts this image in the same way as the programs of this repository. You can write
 the program in each language. These are the rules:
 

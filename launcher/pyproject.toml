@@ -6,6 +6,7 @@ license = "Apache-2.0"
 dynamic = ["version"]
 dependencies = [
   "estafet-common",
+  "graphql-core==3.3.3",
   "jsonschema==4.26.0",
   "pyyaml==6.0.5",
 ]

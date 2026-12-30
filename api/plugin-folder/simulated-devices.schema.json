@@ -24,6 +24,17 @@
             "description": "The name of a Docker image on this computer, for example acme-eye:1.0.",
             "type": "string",
             "pattern": "^[a-z0-9][a-zA-Z0-9._/:@-]*$"
+          },
+          "type": {
+            "description": "What a machine does, for example inspection. With the type and the address, people can select the machine in the factory editor. The type of a machine selects its model for the 3D world.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "maxLength": 40
+          },
+          "address": {
+            "description": "The address of the simulated device in the factory file, with {name} in the place of its name, for example http://{name}:8080. The start command gives each simulated device its name as its network name. {ros_name} is the name with underscores in the place of hyphens. With an address, people can select the device in the factory editor.",
+            "type": "string",
+            "minLength": 1
           }
         }
       }

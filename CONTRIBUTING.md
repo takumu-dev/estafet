@@ -32,7 +32,8 @@ pull request.
 `scripts/check-runs.sh` does each scenario with all programs as a
 [fast run](README.md#fast-runs). It fails if a run has a wrong end, or if a clock
 step needs more than 15 ms on average. It also does runs with a missing or stopped
-device, or without the Docker image of a device, which must end with an error that names it.
+device, or without the Docker image of a device, which must end with an error that names it. Then it
+starts the factory editor, and asks for its page with `curl`.
 
 The tests of the ROS 2 plugin need the libraries of ROS 2. `scripts/check-csharp.sh`
 runs them in the image of the scheduler, and `dotnet test` skips them on a computer
@@ -62,6 +63,10 @@ small differences of the times. Do no other work on the computer during such a r
 
 - **Web page:** start a run, and then run `pnpm --filter @estafet/web run dev`.
   The page then shows each change of the code immediately.
+- **Factory editor:** start `./start.sh --edit`, and then run
+  `pnpm --filter @estafet/web run dev:editor`. A change of its
+  [GraphQL schema](api/factory-editor/schema.graphql) starts in this file, and the program in
+  `launcher/` reads the file.
 - **GraphQL API:** the C# code makes the schema. After a change, run the tests
   of the scheduler with `UPDATE_SCHEMA=<path to api/scheduler/schema.graphql>`.
   This writes the file again.
@@ -93,7 +98,8 @@ A plugin that becomes a part of Estafet needs these steps:
 2. Add the plugin to `BuiltInPlugins.cs` in `scheduler/src/Estafet.Scheduler`.
 3. Add the program that simulates the device to the `Dockerfile` and to `docker-bake.hcl`,
    and its name to `device_programs.py` in `launcher/`. There, the vendor and the model
-   select the program.
+   select the program. The factory editor takes the plugin, the type and the form of the
+   address for a new device from the same place.
 
 ### Change the plugin development kit
 

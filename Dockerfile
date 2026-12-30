@@ -196,6 +196,11 @@ ENTRYPOINT ["node", "/opt/estafet/dist/main.js"]
 FROM node-build AS web-build
 RUN pnpm --filter @estafet/web run build
 
+# The factory editor is a part of the launcher, because both check a factory in the same way.
+FROM launcher AS factory-editor
+COPY --from=web-build /source/web/editor/dist /opt/estafet/page
+ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_launcher.editor", "--root", "/estafet", "--page", "/opt/estafet/page"]
+
 # C# ---------------------------------------------------------------------------------------------
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0-resolute@sha256:2f692499d06717e99ff5015fa81fb7b62850abcff58bb3934f453d1c3c300995 AS scheduler-build

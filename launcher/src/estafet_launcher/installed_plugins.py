@@ -3,20 +3,24 @@
 import hashlib
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
-from estafet_launcher.device_programs import DEVICES_FILE, SimulatedDevice
-from estafet_launcher.input_files import Factory, FileProblems, read_simulated_devices
+from estafet_launcher.device_programs import DEVICES_FILE
+from estafet_launcher.input_files import (
+    Factory,
+    FileProblems,
+    SimulatedDevice,
+    read_simulated_devices,
+)
+from estafet_launcher.problems import FactoryProblem
 
 
-def _plugin_names(factory: Factory) -> Iterator[str]:
-    for area in factory.areas.values():
-        yield area.arm.plugin
-        yield from (machine.plugin for machine in area.machines)
-        if area.storage is not None:
-            yield area.storage.robot.plugin
-    if factory.fleet_manager is not None:
-        yield factory.fleet_manager.plugin
+@dataclass(frozen=True, slots=True)
+class WrongPlugins:
+    """Why the start command cannot use the plugins of a factory."""
+
+    problems: tuple[FactoryProblem, ...]
 
 
 def _repeated(devices: Iterable[SimulatedDevice]) -> Iterator[str]:
@@ -26,30 +30,55 @@ def _repeated(devices: Iterable[SimulatedDevice]) -> Iterator[str]:
             yield f"{DEVICES_FILE} has {count} images for the {kind} {vendor} {model}."
 
 
+def _devices_of(
+    folder: Path, plugin: str, api_folder: Path
+) -> tuple[SimulatedDevice, ...] | FileProblems:
+    path = folder / plugin / DEVICES_FILE
+    if not path.exists():
+        return ()
+    devices = read_simulated_devices(path, api_folder)
+    if isinstance(devices, FileProblems):
+        problems = devices.problems
+    else:
+        problems = tuple(_repeated(devices.devices))
+        if not problems:
+            return devices.devices
+    return FileProblems(tuple(f"The plugin {plugin}: {problem}" for problem in problems))
+
+
 def installed_plugins(
     folder: Path, factory: Factory, api_folder: Path
-) -> dict[str, tuple[SimulatedDevice, ...]] | FileProblems:
+) -> dict[str, tuple[SimulatedDevice, ...]] | WrongPlugins:
     """Return the simulated devices of each plugin that the factory uses from the folder.
 
     A plugin without the file has no simulated devices of its own.
     """
-    plugins: dict[str, tuple[SimulatedDevice, ...]] = {}
-    problems: list[str] = []
-    for name in sorted(set(_plugin_names(factory))):
-        if not (folder / name).is_dir():
-            continue
-        path = folder / name / DEVICES_FILE
-        if not path.exists():
-            plugins[name] = ()
-            continue
-        devices = read_simulated_devices(path, api_folder)
-        if isinstance(devices, FileProblems):
-            found = list(devices.problems)
-        else:
-            plugins[name] = devices.devices
-            found = list(_repeated(devices.devices))
-        problems += (f"The plugin {name}: {problem}" for problem in found)
-    return FileProblems(tuple(problems)) if problems else plugins
+    names = sorted({device.plugin for _, device in factory.devices})
+    found = {
+        name: _devices_of(folder, name, api_folder) for name in names if (folder / name).is_dir()
+    }
+    problems = [
+        FactoryProblem(
+            text, tuple(device.name for _, device in factory.devices if device.plugin == name)
+        )
+        for name, devices in found.items()
+        if isinstance(devices, FileProblems)
+        for text in devices.problems
+    ]
+    if problems:
+        return WrongPlugins(tuple(problems))
+    return {
+        name: devices for name, devices in found.items() if not isinstance(devices, FileProblems)
+    }
+
+
+def usable_plugins(folder: Path, api_folder: Path) -> dict[str, tuple[SimulatedDevice, ...]]:
+    """Return the simulated devices of each plugin in the folder, without those with an error."""
+    names = sorted(path.name for path in folder.glob("*") if path.is_dir())
+    found = {name: _devices_of(folder, name, api_folder) for name in names}
+    return {
+        name: devices for name, devices in found.items() if not isinstance(devices, FileProblems)
+    }
 
 
 def checksums(folder: Path, plugins: Iterable[str]) -> str:

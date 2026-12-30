@@ -10,7 +10,7 @@ from estafet_launcher.compose_file import compose_file
 from estafet_launcher.detailed_models import DetailedModels
 from estafet_launcher.device_programs import DevicePrograms
 from estafet_launcher.input_files import FileProblems, read_factory, read_scenario
-from estafet_launcher.installed_plugins import checksums, installed_plugins
+from estafet_launcher.installed_plugins import WrongPlugins, checksums, installed_plugins
 from estafet_launcher.planned_problems import planned_problems
 from estafet_launcher.window_layout import window_layout
 from estafet_launcher.world_model import world_model
@@ -81,13 +81,13 @@ def main(arguments: list[str] | None = None) -> int:
         return _show(factory)
     plugin_folder = options.root / "plugins"
     installed = installed_plugins(plugin_folder, factory, api_folder)
-    if isinstance(installed, FileProblems):
-        return _show(installed)
+    if isinstance(installed, WrongPlugins):
+        return _show(FileProblems(tuple(problem.text for problem in installed.problems)))
     programs = DevicePrograms(installed)
     run = combine(RunLabel(options.run, options.version, options.seed), factory, scenario, programs)
     if isinstance(run, FileProblems):
         return _show(run)
-    problems = planned_problems(scenario, run)
+    problems = planned_problems(scenario, run.parts)
     if isinstance(problems, FileProblems):
         return _show(problems)
 
@@ -105,7 +105,9 @@ def main(arguments: list[str] | None = None) -> int:
         )
         (output / "window.config").write_text(window_layout(run), encoding="utf-8")
     speed = None if options.fast else options.speed
-    (output / "compose.yaml").write_text(compose_file(run, programs, speed), encoding="utf-8")
+    (output / "compose.yaml").write_text(
+        compose_file(run, programs.images(factory), speed), encoding="utf-8"
+    )
     return 0
 
 

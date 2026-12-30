@@ -9,6 +9,7 @@ from estafet_common.arm_kinematics import (
     Side,
     hand_pose,
     joints_for,
+    longest_reach,
     reaches,
     side_between,
 )
@@ -111,3 +112,10 @@ def test_a_place_is_in_reach_when_the_arm_can_take_a_part_and_lift_it(
     x: float, surface: float, *, is_in_reach: bool
 ) -> None:
     assert reaches(x, 0.0, surface) == is_in_reach
+
+
+@pytest.mark.parametrize("surface", [0.30, 0.45, 0.60])
+def test_the_longest_reach_is_the_border_of_what_the_arm_reaches(surface: float) -> None:
+    reach = longest_reach(surface)
+    assert reaches(reach - 0.001, 0.0, surface)
+    assert not reaches(reach + 0.001, 0.0, surface)

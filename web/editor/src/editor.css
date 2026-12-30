@@ -1,0 +1,412 @@
+/* The colors, the messages and the sections are in page.css. */
+
+:root {
+  --arm: light-dark(#d9cdf2, #4c3d73);
+  --machine: light-dark(#cfe1f7, #28486b);
+  --places: light-dark(#e6ddcf, #51483a);
+  --dock: light-dark(#ececec, #2a2a2a);
+  --storage: light-dark(#cfe8d5, #2b5238);
+  --vehicle: light-dark(#f7dd8a, #75601a);
+  --outline: light-dark(#6b6b6b, #a3a3a3);
+}
+
+.editor-page {
+  max-width: 1600px;
+}
+
+.editor-factory {
+  display: contents;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: 16px;
+}
+
+.editor-plan,
+.editor-side {
+  display: grid;
+  gap: 16px;
+}
+
+@media (width < 900px) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Fields */
+
+button,
+input,
+select {
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--planned);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+:focus-visible {
+  outline: 2px solid var(--actual);
+  outline-offset: 2px;
+}
+
+.button-main {
+  border-color: transparent;
+  background: light-dark(#1b66bd, #2a76c9);
+  color: #ffffff;
+}
+
+.button-danger {
+  border-color: var(--critical);
+  color: light-dark(#b92829, #f08081);
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fields {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.field {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.field input,
+.field select {
+  width: 100%;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--critical);
+}
+
+/* The rule is above the next fields. If it moved them, a click on one of them would miss it. */
+
+.field-rule {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 4px);
+  left: 0;
+  width: max-content;
+  max-width: 280px;
+  padding: 6px 10px;
+  border: 1px solid var(--critical);
+  border-radius: 6px;
+  background: var(--surface);
+  color: light-dark(#b92829, #f08081);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.field-pair > :last-child .field-rule {
+  right: 0;
+  left: auto;
+}
+
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.turn {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 14px;
+}
+
+.choice legend {
+  margin-bottom: 4px;
+}
+
+.choice label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.choice input {
+  min-height: 0;
+  margin: 0;
+}
+
+.copy-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+header .field {
+  grid-template-columns: auto 220px;
+  align-items: center;
+  gap: 8px;
+}
+
+section > .message {
+  margin-top: 12px;
+}
+
+/* Results of the check */
+
+.results {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+
+.result:disabled {
+  opacity: 1;
+}
+
+.result-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--critical);
+  color: #ffffff;
+  font-weight: 700;
+  line-height: 1;
+}
+
+details {
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+details ul {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+
+.command code {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--page);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+/* The floor plan stays in view while the user looks at a long list beside it. */
+
+@media (width >= 900px) {
+  .editor-plan {
+    position: sticky;
+    top: 16px;
+  }
+}
+
+.plan-help {
+  margin-top: 12px;
+}
+
+/* Floor plan. The lengths in the drawing are in metres. */
+
+.plan {
+  display: block;
+  width: 100%;
+  max-height: 78vh;
+  /* The mouse moves the objects, and must not select text or scroll the page. */
+  touch-action: none;
+  user-select: none;
+}
+
+.plan text {
+  fill: var(--text);
+  font-size: 0.1px;
+}
+
+.plan-grid line {
+  stroke: var(--grid);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-grid text {
+  fill: var(--quiet);
+  font-size: 0.09px;
+}
+
+.plan-reach {
+  fill: rgb(124 92 200 / 7%);
+  stroke: light-dark(#8c6fce, #9d85d8);
+  stroke-dasharray: 6 5;
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.plan-object {
+  outline: none;
+  cursor: pointer;
+}
+
+.plan-object.is-movable {
+  cursor: grab;
+}
+
+.plan-object.is-movable:active {
+  cursor: grabbing;
+}
+
+.plan-outline {
+  stroke: var(--outline);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-arm .plan-outline {
+  fill: var(--arm);
+}
+
+.plan-machine .plan-outline {
+  fill: var(--machine);
+}
+
+.plan-places .plan-outline {
+  fill: var(--places);
+}
+
+.plan-dock .plan-outline {
+  fill: var(--dock);
+}
+
+.plan-storage .plan-outline {
+  fill: var(--storage);
+}
+
+.plan-vehicle .plan-outline {
+  fill: var(--vehicle);
+}
+
+.plan-entrance {
+  fill: none;
+  stroke: var(--outline);
+  stroke-dasharray: 3 4;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-place {
+  fill: var(--surface);
+  stroke: var(--outline);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-object:hover .plan-outline {
+  stroke: var(--actual);
+}
+
+.plan-object.has-error .plan-outline {
+  stroke: var(--critical);
+  stroke-width: 3px;
+}
+
+.plan-object.is-selected .plan-outline,
+.plan-object:focus-visible .plan-outline {
+  stroke: var(--actual);
+  stroke-width: 3.5px;
+}
+
+.plan-name,
+.plan-area-name {
+  dominant-baseline: middle;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-linejoin: round;
+  stroke-width: 0.025px;
+  text-anchor: middle;
+}
+
+.plan .plan-area-name {
+  font-size: 0.17px;
+  font-weight: 600;
+}
+
+.plan-area.is-selected .plan-area-name,
+.plan-area:focus-visible .plan-area-name,
+.plan-area:hover .plan-area-name {
+  fill: var(--actual);
+}
+
+.plan-error circle {
+  fill: var(--critical);
+  stroke: var(--surface);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan .plan-error text {
+  fill: #ffffff;
+  font-size: 0.13px;
+  font-weight: 700;
+  dominant-baseline: central;
+  text-anchor: middle;
+}

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Does each scenario with all programs, as fast as possible and without the 3D world, and the runs in which
-# a device has a problem. This needs only Docker with Docker Compose and Buildx.
+# a device has a problem, and checks the edit mode. This needs only Docker with Docker Compose and Buildx,
+# and curl.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -18,6 +19,7 @@ remove_images() {
 trap remove_images EXIT
 trap 'exit 130' INT TERM
 scripts/build-images.sh "$images" world-fast
+scripts/build-images.sh "$images" factory-editor
 
 # These runs wait most of their time, so they start first and use little of the processors.
 for case in missing no-image stopped; do
@@ -26,4 +28,5 @@ done
 for file in scenarios/*.yaml; do
   set -- "$@" "scripts/check-run.sh $(basename "$file" .yaml) $images"
 done
+set -- "$@" "scripts/check-editor.sh $images"
 scripts/run-together.sh "$runs_together" "$@"

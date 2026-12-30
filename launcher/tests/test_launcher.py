@@ -970,6 +970,30 @@ def test_the_planned_time_of_a_transport_comes_from_the_length_of_the_way(root: 
         assert item.duration - 5 == pytest.approx(2 * old, abs=0.2)
 
 
+def test_the_planned_time_is_for_the_shortest_way_around_the_objects(root: Path) -> None:
+    path = root / "factories/standard.yaml"
+    factory = yaml.safe_load(path.read_text(encoding="utf-8"))
+    area = factory["areas"]["machining"]
+    # The docks of the area are now behind it, so each way goes around its objects.
+    for entry in [area["arm"], *area["machines"], *area["places"], *area["docks"]]:
+        x, y = entry["position"]
+        entry["position"] = [round(x + 2, 3), round(y - 8, 3)]
+    path.write_text(yaml.safe_dump(factory, sort_keys=False), encoding="utf-8")
+
+    assert _launch(root) == 0
+
+    assert {
+        (item.start_area, item.end_area): item.duration for item in _fleet(root).planned_transports
+    } == {
+        ("bay", "inspection"): 17.7,
+        ("bay", "machining"): 27.1,
+        ("inspection", "bay"): 17.7,
+        ("inspection", "machining"): 23.2,
+        ("machining", "bay"): 27.1,
+        ("machining", "inspection"): 23.2,
+    }
+
+
 def test_each_vehicle_stands_in_its_dock_in_the_3d_world(root: Path) -> None:
     assert _launch(root) == 0
 
