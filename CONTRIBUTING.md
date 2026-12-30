@@ -32,7 +32,8 @@ pull request.
 `scripts/check-runs.sh` does each scenario with all programs as a
 [fast run](README.md#fast-runs). It fails if a run has a wrong end, or if a clock
 step needs more than 15 ms on average. It also does runs with a missing or stopped
-device, or without the Docker image of a device, which must end with an error that names it.
+device, or without the Docker image of a device, which must end with an error that names it. Then it
+starts the factory editor, and asks for its page with `curl`.
 
 The tests of the ROS 2 plugin need the libraries of ROS 2. `scripts/check-csharp.sh`
 runs them in the image of the scheduler, and `dotnet test` skips them on a computer

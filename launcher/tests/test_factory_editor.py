@@ -468,7 +468,7 @@ def test_a_repeated_save_is_correct(page: Page) -> None:
     assert page.save("mine", factory, old) == (True, [])
 
 
-def test_a_large_factory_does_not_need_a_long_time(page: Page) -> None:
+def _large_factory(page: Page) -> dict[str, Any]:
     factory = page.open("standard")
     for name, (x, y) in {"inspection": (30, 30), "machining": (-34, 26), "bay": (32, -31)}.items():
         area = factory["areas"][name]
@@ -476,8 +476,35 @@ def test_a_large_factory_does_not_need_a_long_time(page: Page) -> None:
         for entry in [*entries, *([area["storage"]] if "storage" in area else [])]:
             entry["position"] = [entry["position"][0] + x, entry["position"][1] + y]
 
+    return factory
+
+
+def test_a_large_factory_does_not_need_a_long_time(page: Page) -> None:
     # The page waits 30 seconds for an answer, and this test waits 10 seconds.
-    assert page.errors(factory) == []
+    assert page.errors(_large_factory(page)) == []
+
+
+def test_a_closed_area_in_a_large_factory_does_not_need_a_long_time(page: Page) -> None:
+    factory = _large_factory(page)
+    bay = factory["areas"]["bay"]
+    x, y = bay["arm"]["position"]
+    walls: list[tuple[float, float, int]] = [
+        (-3, -1.5, 90),
+        (-3, 1.5, 90),
+        (3, -1.5, 90),
+        (3, 1.5, 90),
+    ]
+    walls += [(-1.5, -3, 0), (1.5, -3, 0), (-1.5, 3, 0), (1.5, 3, 0)]
+    bay["places"] += [
+        {"name": f"wall-{number}", "type": "waiting", "count": 20}
+        | {"position": [x + right, y + up], "turn": turn}
+        for number, (right, up, turn) in enumerate(walls)
+    ]
+
+    no_way = {text for text, _ in page.errors(factory) if text.startswith("No vehicle can drive")}
+
+    # In each direction, two docks of the bay have no way to the four docks of the other areas.
+    assert len(no_way) == 16
 
 
 def test_a_large_number_of_a_browser_does_not_stop_the_editor(page: Page) -> None:

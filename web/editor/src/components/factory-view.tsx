@@ -9,7 +9,7 @@ import {
   turnObject,
 } from "../changes.js";
 import type { EditorSource, FactorySummary } from "../editor-source.js";
-import { hasChanges, reduce, startEditing } from "../editor-state.js";
+import { hasChanges, reduce, startEditing, type EditorAction } from "../editor-state.js";
 import type { Factory, PlannedTimes } from "../factory.js";
 import { allObjects, startAt, type FactoryObject } from "../objects.js";
 import type { Product } from "../products.js";
@@ -37,12 +37,6 @@ interface FactoryViewProps {
   onSaved: () => void;
 }
 
-/** Why a factory was not saved. After the next change, the reasons can be different. */
-interface Refusal {
-  readonly factory: Factory;
-  readonly reasons: readonly string[];
-}
-
 /** One factory with all that the user can do with it. */
 export function FactoryView(props: FactoryViewProps): ReactElement {
   const { source, summary, products, plannedTimes, onChanges, onCopied, onSaved } = props;
@@ -52,7 +46,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
   const [isSaving, setIsSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(props.isNew);
   const [revision, setRevision] = useState(props.revision);
-  const [refusal, setRefusal] = useState<Refusal>();
+  const [refusal, setRefusal] = useState<readonly string[]>();
 
   const factory = state.history.present;
   const { checked, factory: checkedFactory, failure } = useCheck(source, factory);
@@ -75,8 +69,14 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
     };
   }, [isChanged, onChanges]);
 
+  const edit = (action: EditorAction): void => {
+    dispatch(action);
+    // After a change, the reasons can be different.
+    setRefusal(undefined);
+  };
+
   const change = (next: Factory, field?: string, path = state.selected): void => {
-    dispatch({
+    edit({
       kind: "change",
       factory: next,
       field: field === undefined ? undefined : `${path ?? ""} ${field}`,
@@ -94,7 +94,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
     const around: Surroundings = { placeNames: checked.placeNames, plannedTimes };
     const added = add(factory, addition, around);
     if (added) {
-      dispatch({ kind: "change", factory: added.factory, select: added.path });
+      edit({ kind: "change", factory: added.factory, select: added.path });
     }
   };
 
@@ -104,7 +104,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
     try {
       const result = await source.saveFactory(name, factory, isNew ? undefined : revision);
       if (result.kind === "refused") {
-        setRefusal({ factory, reasons: result.errors.map((error) => error.text) });
+        setRefusal(result.errors.map((error) => error.text));
       } else if (isNew) {
         onCopied(name);
       } else {
@@ -114,7 +114,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
         setIsSaved(true);
       }
     } catch (error) {
-      setRefusal({ factory, reasons: [messageOf(error)] });
+      setRefusal([messageOf(error)]);
     } finally {
       setIsSaving(false);
     }
@@ -131,7 +131,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
               type="button"
               disabled={state.history.past.length === 0}
               onClick={() => {
-                dispatch({ kind: "undo" });
+                edit({ kind: "undo" });
               }}
             >
               Undo
@@ -140,7 +140,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
               type="button"
               disabled={state.history.future.length === 0}
               onClick={() => {
-                dispatch({ kind: "redo" });
+                edit({ kind: "redo" });
               }}
             >
               Redo
@@ -184,10 +184,10 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
           }}
         />
       )}
-      {refusal?.factory === factory && (
+      {refusal && (
         <div className="message message-error" role="alert">
           <strong>The factory is not saved.</strong>
-          {refusal.reasons.map((reason) => (
+          {refusal.map((reason) => (
             <p key={reason}>{reason}</p>
           ))}
         </div>
@@ -259,7 +259,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
               isReadOnly={isReadOnly}
               onChange={change}
               onRename={(name) => {
-                dispatch({
+                edit({
                   kind: "change",
                   factory: renameObject(factory, selected, name, products),
                   // The path of an area has its name.

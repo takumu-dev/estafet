@@ -81,15 +81,18 @@ export function App({ source }: { source: EditorSource }): ReactElement {
 
   // A file with an error has no changes.
   const isChanged = hasChanges && opened?.content.kind === "factory";
-  const leave = (name: string, isNew: boolean): void => {
+  const leave = (name: string): void => {
     const question = "There are changes that are not saved. Do you want to lose them?";
     if (!isChanged || window.confirm(question)) {
-      void open(name, isNew);
+      void open(name, false);
     }
   };
   const tryAgain = ({ factory }: Failure): void => {
-    if (factory) {
-      leave(factory.name, factory.isNew);
+    if (factory?.isNew) {
+      // The new copy has all changes.
+      void open(factory.name, true);
+    } else if (factory) {
+      leave(factory.name);
     } else {
       setStarts(starts + 1);
     }
@@ -108,7 +111,7 @@ export function App({ source }: { source: EditorSource }): ReactElement {
               text: isReadOnly ? `${name} (read-only)` : name,
             }))}
             onChange={(name) => {
-              leave(name, false);
+              leave(name);
             }}
           />
         )}

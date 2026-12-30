@@ -402,6 +402,16 @@ describe("a copy", () => {
     expect(await screen.findByText("All changes are saved.")).toBeDefined();
   });
 
+  it("shows why it was not saved also when the user continues during the save", async () => {
+    await openCopy();
+    drag("wash-1", 10, 0);
+    const errors = [{ text: "It is wrong.", paths: [] }];
+    vi.spyOn(source, "saveFactory").mockResolvedValueOnce({ kind: "refused", errors });
+    fireEvent.click(button("Save"));
+    drag("wash-1", 10, 0);
+    expect(await screen.findByText("It is wrong.")).toBeDefined();
+  });
+
   it("does not show the reason of an old save after a change", async () => {
     await openCopy();
     drag("wash-1", 10, 0);
@@ -472,6 +482,17 @@ describe("a copy", () => {
 
     fireEvent.click(button("Undo"));
     expect(field(/^x/).value).toBe("0.7");
+  });
+
+  it("loses only one object when the user presses Delete two times", async () => {
+    await openCopy();
+    write(field("Object"), "Wash: Spulvana W2");
+    fireEvent.click(button("Add"));
+    onPlan("wash-1").focus();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Delete" });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Delete" });
+    expect(screen.queryByRole("button", { name: /^wash-1,/ })).toBeNull();
+    expect(onPlan("wash-2")).toBeDefined();
   });
 
   it("keeps the last area", async () => {

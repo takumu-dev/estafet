@@ -108,7 +108,7 @@ export function FloorPlan(props: FloorPlanProps): ReactElement {
     setDrag(undefined);
   };
 
-  const press = (object: FactoryObject, event: KeyboardEvent): void => {
+  const press = (object: FactoryObject, event: KeyboardEvent<SVGElement>): void => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       props.onSelect(object.path);
@@ -125,6 +125,8 @@ export function FloorPlan(props: FloorPlanProps): ReactElement {
     } else if (event.key.toLowerCase() === "r") {
       props.onTurn(object);
     } else if (event.key === "Delete") {
+      // The next object can get the element of this one. A second key press must not remove it.
+      event.currentTarget.blur();
       props.onRemove(object);
     }
   };
@@ -246,7 +248,7 @@ interface ObjectProps {
   "aria-pressed": boolean;
   "aria-label": string;
   onPointerDown: (event: PointerEvent) => void;
-  onKeyDown: (event: KeyboardEvent) => void;
+  onKeyDown: (event: KeyboardEvent<SVGElement>) => void;
 }
 
 function positionOf(factory: Factory, object: FactoryObject): Position | undefined {

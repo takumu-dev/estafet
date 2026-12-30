@@ -7,7 +7,7 @@ before the start if there is a path.
 import heapq
 import itertools
 import math
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 
 from estafet_common.vehicle_shape import CLEARANCE, TURN_RADIUS
 
@@ -54,6 +54,7 @@ class Roads:
     def __init__(self, objects: Sequence[Footprint]) -> None:
         """Keep the vehicles away from these objects."""
         self._taken = {cell for item in objects for cell in _cells_near(item)}
+        self._closed_regions: list[Collection[_Cell]] = []
         size = max((math.hypot(item.length, item.depth) for item in objects), default=0.0)
         self._x_range, self._y_range = (
             (
@@ -73,17 +74,15 @@ class Roads:
             last = self._cell(end)
             if last is None:
                 continue
+            if any((first in region) != (last in region) for region in self._closed_regions):
+                continue
             distances = self._search(first, last)
             if last in distances:
                 found[name] = distances[last]
             else:
-                # Without a path, the search looked at each point that a vehicle can go to.
-                reached = {other: self._cell(point) for other, point in ends.items()}
-                return {
-                    other: distances[cell]
-                    for other, cell in reached.items()
-                    if cell is not None and cell in distances
-                }
+                # Without a path, the search looked at each point that a vehicle can go to. This is
+                # slow, so the program does it only one time for a region.
+                self._closed_regions.append(distances.keys())
         return found
 
     def _search(self, first: _Cell, last: _Cell) -> dict[_Cell, float]:
