@@ -2,7 +2,6 @@ using System.ComponentModel;
 
 namespace Estafet.Scheduler.WebApi;
 
-
 [GraphQLName("Run")]
 [GraphQLDescription("One run of the factory. All times are in seconds on the clock of the run.")]
 public sealed record RunMessage(
@@ -18,8 +17,13 @@ public sealed record RunMessage(
     [property: GraphQLDescription("All plans of the run. The last one is active.")]
     IReadOnlyList<PlanMessage> Plans,
     [property: GraphQLDescription(
+        "Each time when the run needed a new plan and there was none, so the old one continued.")]
+    IReadOnlyList<MissedPlanMessage> MissedPlans,
+    [property: GraphQLDescription(
         "The steps of the active plan, and all steps that started before it, with what really happened.")]
     IReadOnlyList<StepMessage> Steps,
+    [property: GraphQLDescription("How long a part can wait between two processes.")]
+    IReadOnlyList<TimeLimitMessage> TimeLimits,
     IReadOnlyList<PartMessage> Parts,
     IReadOnlyList<DeviceMessage> Devices,
     [property: GraphQLDescription("The vehicles of the fleet manager. It is one of the devices.")]
@@ -50,6 +54,10 @@ public sealed record PlanMessage(
     [property: GraphQLDescription("Why the scheduler made this plan.")] string Reason,
     double MadeAt,
     IReadOnlyList<PlannedStepMessage> Steps);
+
+[GraphQLName("MissedPlan")]
+public sealed record MissedPlanMessage(
+    double Time, [property: GraphQLDescription("Why there was no new plan.")] string Reason);
 
 [GraphQLName("PlannedStep")]
 public sealed record PlannedStepMessage(
@@ -88,6 +96,7 @@ public enum StepTask
 [GraphQLName("Step")]
 public sealed record StepMessage(
     [property: GraphQLDescription("What the plan says about this step.")] PlannedStepMessage Planned,
+    [property: GraphQLDescription("The number of the plan that made this step.")] int Plan,
     StepState State,
     double? StartedAt,
     double? EndedAt,
@@ -105,15 +114,53 @@ public enum StepState
     Failed,
 }
 
+[GraphQLName("TimeLimit")]
+[GraphQLDescription(
+    "The time starts at the end of a process and ends at the start of the next process of the part.")]
+public sealed record TimeLimitMessage(
+    [property: GraphQLDescription("The type of the machine of the first process.")] string After,
+    [property: GraphQLDescription("The type of the machine of the next process.")] string Before,
+    [property: GraphQLDescription("The scheduler keeps this time when it is possible, in seconds.")]
+    double Planned,
+    [property: GraphQLDescription("After this time, in seconds, the part is rejected.")]
+    double Maximum);
+
 [GraphQLName("Part")]
 public sealed record PartMessage(
     string Name,
     string Type,
+    PartProgress State,
+    [property: GraphQLDescription("Why and when the part was rejected. It is null for all other parts.")]
+    RejectionMessage? Rejection,
     [property: GraphQLDescription("The place of the part, or the robot or vehicle that moves it.")] string Place);
+
+[GraphQLName("Rejection")]
+public sealed record RejectionMessage(double Time, string Reason);
+
+[GraphQLName("PartState")]
+public enum PartProgress
+{
+    [Description("Nobody released this spare part, so it is in no plan.")]
+    Spare,
+    [Description("The part arrives later, so it is in no plan.")]
+    Expected,
+    [Description("The part is on its route.")]
+    InProcess,
+    [Description("The part did all steps of its route.")]
+    Complete,
+    [Description("The part is not good. It goes to the reject place, or it is there.")]
+    Rejected,
+}
+
+[GraphQLName("ReleaseResult")]
+[GraphQLDescription("The released part, or the reason why no part was released.")]
+public sealed record ReleaseMessage(string? Part, string? Refusal);
 
 [GraphQLName("Device")]
 public sealed record DeviceMessage(
     string Name,
+    [property: GraphQLDescription("The type of a machine. It is null for all other devices.")]
+    string? MachineType,
     [property: GraphQLDescription("The company that makes the device.")] string Vendor,
     string Model,
     DeviceState State);

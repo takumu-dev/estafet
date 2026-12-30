@@ -1,9 +1,15 @@
 import type { ReactElement } from "react";
 import { RunPage } from "./components/run-page.js";
-import type { RunSource } from "./run-source.js";
+import type { RunControls, RunSource } from "./run-source.js";
 import { useRun } from "./use-run.js";
 
-export function App({ source }: { source: RunSource }): ReactElement {
+export function App({
+  source,
+  controls,
+}: {
+  source: RunSource;
+  controls: RunControls;
+}): ReactElement {
   const { run, isConnected } = useRun(source);
   if (!run) {
     return (
@@ -13,5 +19,5 @@ export function App({ source }: { source: RunSource }): ReactElement {
       </main>
     );
   }
-  return <RunPage run={run} isConnected={isConnected} />;
+  return <RunPage run={run} isConnected={isConnected} controls={controls} />;
 }

@@ -21,8 +21,8 @@ need about 10 GB, and the first start takes some minutes.
 ./start.sh
 ```
 
-Then open <http://localhost:8080>. The page shows the plan, and when each step
-starts and ends. Ctrl+C stops the run. An active movement of an arm ends first.
+Then open <http://localhost:8080>. The [web page](#web-page) shows the plan beside the actual run.
+Ctrl+C stops the run. An active movement of an arm ends first.
 
 | Command                     | Effect                                                  |
 | --------------------------- | ------------------------------------------------------- |
@@ -84,6 +84,31 @@ same part. For example, this is the time between the cut and the wash:
 ```sh
 sqlite3 -header -column runs/<name>/*.sqlite "SELECT * FROM process"
 ```
+
+## Web page
+
+The page of a run shows why the scheduler selected each plan, and what really happened:
+
+- **Timeline:** the plan beside the actual run, with one row for each device and each vehicle. A line
+  marks each new plan.
+- **Plans:** each plan with its reason. If the scheduler found no new plan, the list says why.
+- **Time between two processes:** how long each part waits, for example from the CNC to the wash,
+  with the two [limits](#plan) of the scenario file.
+- **Parts:** the state and the place of each part, and why a part is rejected.
+- **Devices, vehicles and steps:** the products, their states, and the times of all steps.
+
+You can open the page at any time during the run. It always shows the full run from the start.
+
+With a button, you can add a part during the run. The scenario `full-run` has one spare part of
+each type for this:
+
+```yaml
+spare_parts: { A: 1, B: 1, C: 1 }
+```
+
+A spare part stands at its place from the start. The scheduler does nothing with it before you add it,
+and the run does not wait for it. After that, the scheduler makes a [new plan](#new-plan-during-a-run),
+and the part does its full route. This is also possible with `--fast`, but such a run is short.
 
 ## Factory editor
 
@@ -180,7 +205,8 @@ orders start, the other active orders end, and the run ends with an error. The r
 when a device never accepts an order. The device can still be active after this, so look at it
 before you start the next run.
 
-The table `plan` has each plan of a run and its reason:
+The table `plan` has each plan of a run and its reason, and the table `part_arrival` has the time when
+each new part arrived:
 
 ```sh
 sqlite3 -header -column runs/<name>/*.sqlite "SELECT number, made_at, reason FROM plan"
@@ -296,8 +322,8 @@ model for the 3D world.
 ## Security
 
 No program is open to other computers. Only the web page has a port, and only
-this computer can connect to it. The factory editor can write files, so it also refuses the
-requests of other web sites that are open in your browser.
+this computer can connect to it. The page can change the run, and the factory editor can write
+files. So the two also refuse the requests of other web sites that are open in your browser.
 
 ## Programs
 

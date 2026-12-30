@@ -36,6 +36,10 @@ internal sealed class FakePlanKeeper : IPlanKeeper
         }
     }
 
+    public void Arrive(string part, TimeSpan now)
+    {
+    }
+
     public TimeSpan? Look(TimeSpan now) => null;
 
     public bool CanStart(PlannedStep step) => !WaitingParts.Contains(step.Part);

@@ -1,17 +1,26 @@
 import type { ReactElement } from "react";
-import type { DeviceState, RunState, StepState } from "../run.js";
+import type { DeviceState, PartState, RunState, StepState } from "../run.js";
+import type { WaitResult } from "../waits.js";
 
-type State = RunState | StepState | DeviceState;
+type State = RunState | StepState | DeviceState | PartState | WaitResult;
 
 const icons: Record<State, string> = {
   CONNECTING: "○",
   WAITING: "○",
   PLANNED: "○",
+  SPARE: "○",
+  EXPECTED: "○",
   STOPPED: "■",
   READY: "✓",
   DONE: "✓",
+  COMPLETE: "✓",
+  GOOD: "✓",
   RUNNING: "▶",
   BUSY: "▶",
+  IN_PROCESS: "▶",
+  LATE: "!",
+  TOO_LONG: "✕",
+  REJECTED: "✕",
   FAILED: "✕",
 };
 

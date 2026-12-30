@@ -108,6 +108,7 @@ public sealed class DeviceConnectionsTests
                 Example.OrderNumbers(),
                 new RunEventPublisher([]),
                 new FakePlanKeeper(),
+                new SpareParts(run),
                 Example.NoStepLimits())
             .ExecuteAsync(plan, Cancellation, Cancellation);
 

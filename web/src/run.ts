@@ -21,7 +21,18 @@ export const runQuery = /* GraphQL */ `
         reason
         madeAt
       }
+      missedPlans {
+        time
+        reason
+      }
+      timeLimits {
+        after
+        before
+        planned
+        maximum
+      }
       steps {
+        plan
         state
         startedAt
         endedAt
@@ -45,10 +56,16 @@ export const runQuery = /* GraphQL */ `
       parts {
         name
         type
+        state
+        rejection {
+          time
+          reason
+        }
         place
       }
       devices {
         name
+        machineType
         vendor
         model
         state
@@ -74,6 +91,15 @@ export const runEventsQuery = /* GraphQL */ `
   }
 `;
 
+export const releaseQuery = /* GraphQL */ `
+  mutation ReleasePart($type: String!) {
+    releasePart(type: $type) {
+      part
+      refusal
+    }
+  }
+`;
+
 export const runStates = ["WAITING", "RUNNING", "DONE", "FAILED", "STOPPED"] as const;
 export const stepStates = ["PLANNED", "RUNNING", "DONE", "FAILED"] as const;
 export const stepTasks = [
@@ -85,9 +111,11 @@ export const stepTasks = [
   "DRIVE",
   "RELEASE_VEHICLE",
 ] as const;
+export const partStates = ["SPARE", "EXPECTED", "IN_PROCESS", "COMPLETE", "REJECTED"] as const;
 export const deviceStates = ["CONNECTING", "READY", "BUSY"] as const;
 
 const stepSchema = z.object({
+  plan: z.int(),
   state: z.enum(stepStates),
   startedAt: z.number().nullable(),
   endedAt: z.number().nullable(),
@@ -120,11 +148,29 @@ export const runSchema = z.object({
   endedAt: z.number().nullable(),
   error: z.object({ device: z.string().nullable(), reason: z.string() }).nullable(),
   plans: z.array(z.object({ number: z.int(), reason: z.string(), madeAt: z.number() })),
+  missedPlans: z.array(z.object({ time: z.number(), reason: z.string() })),
+  timeLimits: z.array(
+    z.object({
+      after: z.string(),
+      before: z.string(),
+      planned: z.number(),
+      maximum: z.number(),
+    }),
+  ),
   steps: z.array(stepSchema),
-  parts: z.array(z.object({ name: z.string(), type: z.string(), place: z.string() })),
+  parts: z.array(
+    z.object({
+      name: z.string(),
+      type: z.string(),
+      state: z.enum(partStates),
+      rejection: z.object({ time: z.number(), reason: z.string() }).nullable(),
+      place: z.string(),
+    }),
+  ),
   devices: z.array(
     z.object({
       name: z.string(),
+      machineType: z.string().nullable(),
       vendor: z.string(),
       model: z.string(),
       state: z.enum(deviceStates),
@@ -147,5 +193,8 @@ export type Run = z.infer<typeof runSchema>;
 export type Step = z.infer<typeof stepSchema>;
 export type Vehicle = Run["vehicles"][number];
 export type RunState = Run["state"];
+export type TimeLimit = Run["timeLimits"][number];
+export type Part = Run["parts"][number];
+export type PartState = Part["state"];
 export type StepState = Step["state"];
 export type DeviceState = Run["devices"][number]["state"];

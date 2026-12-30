@@ -1,3 +1,6 @@
+using Estafet.Scheduler.Execution;
+using Estafet.Scheduler.Plugins;
+
 namespace Estafet.Scheduler.WebApi;
 
 /// <summary>Gives the state of the run to the web page.</summary>
@@ -31,6 +34,21 @@ public sealed class Query(IRunReader reader)
     /// <param name="number">The number of the plan.</param>
     [GraphQLDescription("One plan of the run, or null for an unknown number.")]
     public PlanMessage? GetPlan(int number) => reader.ReadPlan(number);
+}
+
+/// <summary>The GraphQL mutations of the web page.</summary>
+/// <param name="parts">The spare parts of the run.</param>
+public sealed class Mutation(IPartRelease parts)
+{
+    /// <summary>Releases the next spare part of a type.</summary>
+    /// <param name="type">The type of the part.</param>
+    [GraphQLDescription("Brings the next spare part of a type into the run.")]
+    public ReleaseMessage ReleasePart(string type) => parts.Release(type) switch
+    {
+        Checked<string>.Valid(string part) => new ReleaseMessage(part, Refusal: null),
+        Checked<string>.NotValid(string reason) => new ReleaseMessage(Part: null, reason),
+        _ => throw new InvalidOperationException("The result of the release is unknown."),
+    };
 }
 
 /// <summary>The GraphQL subscriptions of the web page.</summary>

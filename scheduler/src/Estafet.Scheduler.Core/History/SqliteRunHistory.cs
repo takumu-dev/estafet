@@ -51,6 +51,11 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
           missed_at REAL NOT NULL,
           reason TEXT NOT NULL
         ) STRICT;
+        -- The parts that came during the run, also the spare parts that a person released.
+        CREATE TABLE part_arrival (
+          part TEXT PRIMARY KEY,
+          arrived_at REAL NOT NULL
+        ) STRICT;
         -- The steps of a plan that did not start before it. Each number is unique in the run.
         CREATE TABLE planned_step (
           plan INTEGER NOT NULL REFERENCES plan (number),
@@ -174,6 +179,12 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
                     "INSERT INTO missed_plan (missed_at, reason) VALUES ($time, $reason)",
                     ("$time", time),
                     ("$reason", reason));
+                break;
+            case PartArrived(TimeSpan time, string part):
+                Write(
+                    "INSERT INTO part_arrival (part, arrived_at) VALUES ($part, $time)",
+                    ("$part", part),
+                    ("$time", time));
                 break;
             case RunStarted(TimeSpan time):
                 Write("UPDATE run SET state = 'running', started_at = $time", ("$time", time));

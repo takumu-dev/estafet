@@ -56,6 +56,38 @@ describe("makeTimeline", () => {
     expect(makeTimeline({ ...exampleRun, state: "WAITING", startedAt: null }).now).toBeUndefined();
   });
 
+  it("marks each new plan, and each time without a new plan", () => {
+    const marks = makeTimeline({
+      ...exampleRun,
+      plans: [
+        { number: 1, reason: "First plan", madeAt: 0 },
+        { number: 2, reason: "The part B2 arrived.", madeAt: 30 },
+      ],
+      missedPlans: [{ time: 15, reason: "The search needed more than 2 seconds." }],
+    }).marks;
+
+    expect(marks).toEqual([
+      { time: 0, left: 0, level: 0, plan: 1, reason: "First plan" },
+      {
+        time: 15,
+        left: 25,
+        level: 0,
+        plan: undefined,
+        reason: "The search needed more than 2 seconds.",
+      },
+      { time: 30, left: 50, level: 0, plan: 2, reason: "The part B2 arrived." },
+    ]);
+  });
+
+  it("puts marks that are near each other on different levels", () => {
+    const madeAt = [10, 10.5, 11, 40];
+    const plans = madeAt.map((time, index) => ({ number: index + 1, reason: "", madeAt: time }));
+
+    const marks = makeTimeline({ ...exampleRun, plans }).marks;
+
+    expect(marks.map((mark) => mark.level)).toEqual([0, 1, 2, 0]);
+  });
+
   it("has a readable number of times on the axis", () => {
     expect(makeTimeline(exampleRun).ticks.map((tick) => tick.time)).toEqual([
       0, 10, 20, 30, 40, 50, 60,

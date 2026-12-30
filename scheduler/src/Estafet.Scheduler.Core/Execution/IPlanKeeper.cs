@@ -7,7 +7,8 @@ namespace Estafet.Scheduler.Execution;
 /// </summary>
 internal interface IPlanKeeper
 {
-    /// <summary>False when a part did not arrive yet, or when a change is not in the plan yet.</summary>
+    /// <summary>False when a part did not arrive yet, or when a change is not in the plan yet. A run does
+    /// not wait for a spare part that nobody released.</summary>
     bool IsComplete { get; }
 
     /// <summary>Says that the order for a step is on its way to the device.</summary>
@@ -21,6 +22,9 @@ internal interface IPlanKeeper
     /// <param name="report">The report.</param>
     /// <param name="time">The end of the step.</param>
     void End(PlannedStep step, OrderReport report, TimeSpan time);
+
+    /// <summary>Brings a part that no plan has into the run.</summary>
+    void Arrive(string part, TimeSpan now);
 
     /// <summary>Looks for late steps, new parts and parts that waited too long.</summary>
     /// <returns>When it must look again, also without a report. Null if this is not necessary.</returns>

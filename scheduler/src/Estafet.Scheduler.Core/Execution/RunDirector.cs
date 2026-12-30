@@ -14,6 +14,7 @@ internal sealed class RunDirector(
     OrderNumbers numbers,
     Planner planner,
     PlanUpdater updater,
+    SpareParts spareParts,
     RunEventPublisher events,
     StartLimits startLimits,
     TimeProvider realTime) : BackgroundService
@@ -115,6 +116,7 @@ internal sealed class RunDirector(
                     numbers,
                     events,
                     keeper,
+                    spareParts,
                     new StepLimits(run.LongestDelay, clock, realTime));
                 Task<RunEnded> execution = executor.ExecuteAsync(plan, stop, abort);
                 hold.Dispose();

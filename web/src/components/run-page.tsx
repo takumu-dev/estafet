@@ -1,13 +1,28 @@
 import type { ReactElement } from "react";
+import type { RunControls } from "../run-source.js";
 import type { Run, Vehicle } from "../run.js";
 import { describeVehicle, deviceStateText, formatTime, runStateText } from "../text.js";
+import { makeTimeline } from "../timeline.js";
+import { findWaits } from "../waits.js";
+import { PartList } from "./part-list.js";
+import { PlanList } from "./plan-list.js";
+import { ReleaseButtons } from "./release-buttons.js";
 import { StateMark } from "./state-mark.js";
 import { StepTable } from "./step-table.js";
 import { TimelineChart } from "./timeline-chart.js";
+import { WaitChart } from "./wait-chart.js";
 
 /** The full page for one state of the run. */
-export function RunPage({ run, isConnected }: { run: Run; isConnected: boolean }): ReactElement {
-  const plan = run.plans.at(-1);
+export function RunPage({
+  run,
+  isConnected,
+  controls,
+}: {
+  run: Run;
+  isConnected: boolean;
+  controls: RunControls;
+}): ReactElement {
+  const timeline = makeTimeline(run);
   return (
     <main>
       <header>
@@ -40,36 +55,32 @@ export function RunPage({ run, isConnected }: { run: Run; isConnected: boolean }
 
       <section aria-labelledby="timeline-title">
         <h2 id="timeline-title">Timeline</h2>
-        {plan ? (
-          <p className="quiet">
-            Plan {plan.number}, made at {formatTime(plan.madeAt)}: {plan.reason}
-          </p>
-        ) : (
-          <p className="quiet">There is no plan until all devices are ready.</p>
-        )}
-        <TimelineChart run={run} />
+        <TimelineChart timeline={timeline} time={run.time} />
       </section>
 
-      {run.steps.length > 0 && (
-        <section aria-labelledby="steps-title">
-          <h2 id="steps-title">Steps</h2>
-          <StepTable steps={run.steps} />
+      <div className="columns columns-wide">
+        <section aria-labelledby="plans-title">
+          <h2 id="plans-title">Plans</h2>
+          <PlanList marks={timeline.marks} />
         </section>
-      )}
+        {findWaits(run).map((group) => {
+          const { after, before } = group.limit;
+          return (
+            <section key={`${after} ${before}`} aria-label={`Time from ${after} to ${before}`}>
+              <h2>
+                Time from {after} to {before}
+              </h2>
+              <WaitChart group={group} />
+            </section>
+          );
+        })}
+      </div>
 
       <div className="columns">
         <section aria-labelledby="parts-title">
           <h2 id="parts-title">Parts</h2>
-          <dl>
-            {run.parts.map((part) => (
-              <div key={part.name}>
-                <dt>
-                  {part.name} <span className="quiet">type {part.type}</span>
-                </dt>
-                <dd>{part.place}</dd>
-              </div>
-            ))}
-          </dl>
+          <ReleaseButtons run={run} isConnected={isConnected} controls={controls} />
+          <PartList parts={run.parts} />
         </section>
         <section aria-labelledby="devices-title">
           <h2 id="devices-title">Devices</h2>
@@ -113,6 +124,13 @@ export function RunPage({ run, isConnected }: { run: Run; isConnected: boolean }
           </section>
         )}
       </div>
+
+      {run.steps.length > 0 && (
+        <section aria-labelledby="steps-title">
+          <h2 id="steps-title">Steps</h2>
+          <StepTable steps={run.steps} />
+        </section>
+      )}
     </main>
   );
 }

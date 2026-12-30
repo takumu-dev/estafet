@@ -105,6 +105,12 @@
       "propertyNames": { "$ref": "#/$defs/type" },
       "additionalProperties": { "type": "integer", "minimum": 0 }
     },
+    "spare_parts": {
+      "description": "How many more parts of each type a person can release on the web page during the run. A spare part stands at its place from the start, and it gets the next number of its type. The run does not wait for a spare part that nobody released.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/type" },
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
     "arrivals": {
       "description": "The parts that arrive during the run. All other parts are in the factory at the start. The scheduler gets a part at its time, and then it makes a new plan. In the 3D world, the part stands at its place from the start.",
       "type": "array",

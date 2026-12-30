@@ -91,6 +91,16 @@ public sealed class RunFileReaderTests
     }
 
     [Fact]
+    public void A_part_can_be_a_spare_part()
+    {
+        Assert.False(ReadChanged("\"arrival\": null", "\"arrival\": null").Parts[0].IsSpare);
+
+        RunFile run = ReadChanged("\"arrival\": null", "\"arrival\": null, \"is_spare\": true");
+
+        Assert.True(run.Parts[0].IsSpare);
+    }
+
+    [Fact]
     public void A_place_can_be_for_the_rejected_parts()
     {
         RunFile run = ReadChanged("\"type\": \"waiting\"", "\"type\": \"reject\"");

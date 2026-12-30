@@ -257,6 +257,26 @@ public sealed class PlanKeeperTests : IDisposable
         Assert.True(keeper.IsComplete);
     }
 
+    [Fact]
+    public async Task A_run_waits_for_a_spare_part_only_after_somebody_released_it()
+    {
+        (PlanKeeper keeper, Plan plan) = Start(Example.WithSpareParts(RunWith(parts: 2), "B2"));
+        Assert.DoesNotContain(plan.Steps, step => step.Part == "B2");
+        Assert.True(keeper.IsComplete);
+        _ = Do(keeper, plan.Steps[0], Seconds(17));
+
+        keeper.Arrive("B2", Seconds(30));
+
+        Assert.False(keeper.IsComplete);
+        Assert.Equal(Seconds(30) + _moment, keeper.Look(Seconds(30)));
+        Plan next = await MakePlanAsync(keeper, Seconds(30) + _moment);
+        Assert.Equal("The part B2 arrived.", next.Reason);
+        Assert.Equal(3, next.Steps.Count(step => step.Part == "B2"));
+        Assert.True(keeper.IsComplete);
+        Assert.Equal(
+            new PartArrived(Seconds(30), "B2"), Assert.Single(_recorder.Events.OfType<PartArrived>()));
+    }
+
     /// <summary>The pause is only for a search that would find the same problem again.</summary>
     [Fact]
     public async Task A_new_change_does_not_wait_for_the_end_of_the_pause_after_a_slow_search()
@@ -322,6 +342,35 @@ public sealed class PlanKeeperTests : IDisposable
         // The new part still needs a plan.
         Assert.False(keeper.NeedsPlan(Seconds(11)));
         Assert.True(keeper.NeedsPlan(Seconds(12)));
+    }
+
+    [Fact]
+    public async Task Each_change_without_a_new_plan_is_told_but_not_each_search()
+    {
+        _clock.StandsStillForWork = false;
+        (PlanKeeper keeper, _) =
+            Start(WithArrival(Example.WithSpareParts(RunWith(parts: 3), "B3"), "B2", Seconds(1)), _endless);
+        _ = keeper.Look(Seconds(1));
+        await SearchWithoutResultAsync();
+        await SearchWithoutResultAsync();
+        _ = Assert.Single(_recorder.Events.OfType<PlanMissed>());
+
+        keeper.Arrive("B3", Seconds(20));
+        await SearchWithoutResultAsync();
+
+        Assert.Equal(2, _recorder.Events.OfType<PlanMissed>().Count());
+
+        async Task SearchWithoutResultAsync()
+        {
+            Task<PlanChange> search = keeper.MakePlanAsync(Cancellation);
+            while (!search.IsCompleted)
+            {
+                _realTime.Advance(PlanKeeper.TimeForPlan);
+                await Task.Delay(1, Cancellation);
+            }
+
+            Assert.Equal(new PlanChange.Same(), await search);
+        }
     }
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;

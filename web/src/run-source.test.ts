@@ -1,5 +1,6 @@
 import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { text } from "node:stream/consumers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { exampleRun } from "./example-run.js";
 import { connectScheduler } from "./run-source.js";
@@ -9,11 +10,15 @@ describe("connectScheduler", () => {
   let answer: (response: ServerResponse) => void = () => undefined;
   let server: Server;
   let url = "";
+  let lastRequest = "";
   const signal = new AbortController().signal;
 
   beforeEach(async () => {
-    server = createServer((_request, response) => {
-      answer(response);
+    server = createServer((request, response) => {
+      void text(request).then((body) => {
+        lastRequest = body;
+        answer(response);
+      });
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     url = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/graphql`;
@@ -39,6 +44,36 @@ describe("connectScheduler", () => {
     answerRun({ run: { ...exampleRun, state: "FLYING" } });
 
     await expect(connectScheduler(url).readRun(signal)).rejects.toThrow("state");
+  });
+
+  it.each([
+    [
+      { part: "B5", refusal: null },
+      { kind: "released", part: "B5" },
+    ],
+    [
+      { part: null, refusal: "There is no spare part of the type B." },
+      { kind: "refused", reason: "There is no spare part of the type B." },
+    ],
+  ])("releases a spare part, or tells why there is none", async (releasePart, release) => {
+    answerRun({ releasePart });
+
+    expect(await connectScheduler(url).releasePart("B")).toEqual(release);
+    expect(JSON.parse(lastRequest)).toMatchObject({ variables: { type: "B" } });
+  });
+
+  it("tells that a release failed when the scheduler refuses the page", async () => {
+    answer = (response) => {
+      response.writeHead(403).end();
+    };
+
+    expect(await connectScheduler(url).releasePart("B")).toEqual({ kind: "failed" });
+  });
+
+  it("tells that a release failed when there is no scheduler", async () => {
+    expect(await connectScheduler("http://127.0.0.1:1/").releasePart("B")).toEqual({
+      kind: "failed",
+    });
   });
 
   it("tells about each change until the connection ends", async () => {

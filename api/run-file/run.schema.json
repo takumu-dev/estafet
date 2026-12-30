@@ -246,6 +246,11 @@
             "description": "When the part arrives, as the time since the start of the first plan. It is null when the part is in the factory at the start. Before this time, only its place is known, and no program uses the part.",
             "type": ["number", "null"],
             "exclusiveMinimum": 0
+          },
+          "is_spare": {
+            "description": "A person can release this part during the run. Before that, only its place is known, and no program uses the part. The run does not wait for it. The arrival of a spare part is null.",
+            "type": "boolean",
+            "default": false
           }
         }
       }

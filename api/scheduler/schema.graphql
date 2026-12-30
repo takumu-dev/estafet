@@ -1,5 +1,6 @@
 schema {
   query: Query
+  mutation: Mutation
   subscription: Subscription
 }
 
@@ -11,6 +12,12 @@ type Query {
   plan("The number of the plan." number: Int!): Plan
 }
 
+"The GraphQL mutations of the web page."
+type Mutation {
+  "Brings the next spare part of a type into the run."
+  releasePart("The type of the part." type: String!): ReleaseResult!
+}
+
 "The GraphQL subscriptions of the web page."
 type Subscription {
   "The events of the run from now on."
@@ -19,15 +26,26 @@ type Subscription {
 
 type Device {
   name: String!
+  "The type of a machine. It is null for all other devices."
+  machineType: String
   "The company that makes the device."
   vendor: String!
   model: String!
   state: DeviceState!
 }
 
+type MissedPlan {
+  time: Float!
+  "Why there was no new plan."
+  reason: String!
+}
+
 type Part {
   name: String!
   type: String!
+  state: PartState!
+  "Why and when the part was rejected. It is null for all other parts."
+  rejection: Rejection
   "The place of the part, or the robot or vehicle that moves it."
   place: String!
 }
@@ -60,6 +78,17 @@ type PlannedStep {
   end: Float!
 }
 
+type Rejection {
+  time: Float!
+  reason: String!
+}
+
+"The released part, or the reason why no part was released."
+type ReleaseResult {
+  part: String
+  refusal: String
+}
+
 "One run of the factory. All times are in seconds on the clock of the run."
 type Run {
   name: String!
@@ -75,8 +104,12 @@ type Run {
   error: RunError
   "All plans of the run. The last one is active."
   plans: [Plan!]!
+  "Each time when the run needed a new plan and there was none, so the old one continued."
+  missedPlans: [MissedPlan!]!
   "The steps of the active plan, and all steps that started before it, with what really happened."
   steps: [Step!]!
+  "How long a part can wait between two processes."
+  timeLimits: [TimeLimit!]!
   parts: [Part!]!
   devices: [Device!]!
   "The vehicles of the fleet manager. It is one of the devices."
@@ -100,6 +133,8 @@ type RunEvent {
 type Step {
   "What the plan says about this step."
   planned: PlannedStep!
+  "The number of the plan that made this step."
+  plan: Int!
   state: StepState!
   startedAt: Float
   endedAt: Float
@@ -109,6 +144,18 @@ type Step {
   expectedEnd: Float
   "The vehicle that does the step of a transport."
   vehicle: String
+}
+
+"The time starts at the end of a process and ends at the start of the next process of the part."
+type TimeLimit {
+  "The type of the machine of the first process."
+  after: String!
+  "The type of the machine of the next process."
+  before: String!
+  "The scheduler keeps this time when it is possible, in seconds."
+  planned: Float!
+  "After this time, in seconds, the part is rejected."
+  maximum: Float!
 }
 
 type Vehicle {
@@ -129,6 +176,14 @@ enum DeviceState {
   CONNECTING
   READY
   BUSY
+}
+
+enum PartState {
+  SPARE
+  EXPECTED
+  IN_PROCESS
+  COMPLETE
+  REJECTED
 }
 
 enum RunEventKind {

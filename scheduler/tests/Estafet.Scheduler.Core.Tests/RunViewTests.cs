@@ -2,6 +2,7 @@ using Estafet.Scheduler.Execution;
 using Estafet.Scheduler.Planning;
 using Estafet.Scheduler.Plugins;
 using Estafet.Scheduler.Plugins.Testing;
+using Estafet.Scheduler.Runs;
 using Estafet.Scheduler.WebApi;
 
 namespace Estafet.Scheduler.Tests;
@@ -108,6 +109,75 @@ public sealed class RunViewTests
             (run.Steps[0].Planned.Task, run.Steps[0].Planned.From, run.Steps[0].Planned.To));
         Assert.Contains(run.Devices, device => device is { Name: "robot-inspection", Vendor: "Acme" });
     }
+
+    [Fact]
+    public void The_page_shows_the_state_of_each_part()
+    {
+        RunFile run = Example.WithSpareParts(Example.Run(parts: 4), "B2", "B3");
+        RunView view = new(
+            run with
+            {
+                Parts = [.. run.Parts.Select(part =>
+                    part.Name == "B4" ? part with { Arrival = TimeSpan.FromSeconds(60) } : part)],
+            },
+            new JumpingClock());
+        MoveStep move = new(1, "B1", "arm-2", default, default, "waiting-1", "inspection-1");
+        MoveStep last = move with { Number = 2, From = "inspection-1", To = "waiting-1" };
+        view.Observe(PlanWith(move, last));
+        Assert.Equal(
+            [PartProgress.InProcess, PartProgress.Spare, PartProgress.Spare, PartProgress.Expected],
+            StatesIn(view));
+
+        view.Observe(new RunStarted(default));
+        view.Observe(new PartArrived(default, "B2"));
+        Do(view, move, new OrderReport(OrderState.Done));
+        Assert.Equal([PartProgress.InProcess, PartProgress.InProcess], StatesIn(view).Take(2));
+        Do(view, last, new OrderReport(OrderState.Done));
+        view.Observe(new PartRejected(TimeSpan.FromSeconds(70), "B2", "It is not good."));
+
+        Assert.Equal(
+            [PartProgress.Complete, PartProgress.Rejected, PartProgress.Spare, PartProgress.Expected],
+            StatesIn(view));
+        Assert.Equal(
+            [null, new RejectionMessage(70, "It is not good."), null, null],
+            view.Read().Parts.Select(part => part.Rejection));
+    }
+
+    [Fact]
+    public void The_page_shows_when_the_old_plan_continued_and_why()
+    {
+        _view.Observe(new PlanMissed(TimeSpan.FromSeconds(30), "The search needed too much time."));
+
+        Assert.Equal(
+            [new MissedPlanMessage(30, "The search needed too much time.")],
+            _view.Read().MissedPlans);
+    }
+
+    /// <summary>The page gets the limits of the scenario, so it has no times of its own.</summary>
+    [Fact]
+    public void The_page_shows_the_time_limits_between_the_types_of_machines()
+    {
+        RunView view = new(
+            Example.Run() with
+            {
+                TimeLimits =
+                [
+                    new TimeLimit(
+                        "heat", "inspection", TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(60)),
+                ],
+            },
+            new JumpingClock());
+
+        RunMessage run = view.Read();
+
+        Assert.Equal([new TimeLimitMessage("heat", "inspection", 40, 60)], run.TimeLimits);
+        Assert.Equal(
+            [("arm-2", null), ("inspection-1", "inspection")],
+            run.Devices.Select(device => (device.Name, device.MachineType)));
+    }
+
+    private static IEnumerable<PartProgress> StatesIn(RunView view) =>
+        view.Read().Parts.Select(part => part.State);
 
     private static readonly OrderReport _atStart =
         new(OrderState.Done, Vehicle: "vehicle-1", Place: "machining-dock-1");
