@@ -34,7 +34,7 @@ the standard tests, the connection libraries and the template. The scheduler nev
 version, because a plugin brings its own copies and the tests stay with the person who wrote them.
 With the version of the interface, a change of the tests would make each present plugin invalid.
 
-Before the first release, the version is `0.0.0`. The first release is `v0.1.0`.
+The first release is `v0.1.0`. The code before it has the version `0.0.0`.
 
 ## What each number means
 

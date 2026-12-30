@@ -33,6 +33,21 @@ This is the first release.
 You need Linux, a graphics processor and Docker with Docker Compose and Buildx. The
 [README](README.md#start) says how to start.
 
+### The full run in 3D
+
+This is the scenario `full-run` with 12 parts in the standard factory, at the speed of a real factory. The
+computer was a laptop with an Intel Core Ultra 5 225U processor, 16 GB of memory and no separate graphics
+card:
+
+|                | First plan   | Actual run   | Simple rule  |
+| -------------- | ------------ | ------------ | ------------ |
+| Total time     | 63.5 minutes | 63.1 minutes | 98.5 minutes |
+| Late processes | 0            | 0            | 4            |
+| Rejected parts | 0            | 0            | 3            |
+
+The average speed of the 3D world was 0.999 of real time. The simple rule gives each device the part that
+waited for the longest time.
+
 ### Breaking changes
 
 No older release exists. This section is for you only if you used the code before this release. Then change
