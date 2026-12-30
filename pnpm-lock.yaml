@@ -345,12 +345,18 @@ importers:
       '@vitejs/plugin-react':
         specifier: 6.4.0
         version: 6.4.0(vite@8.4.6(@types/node@24.19.5)(yaml@2.9.1))
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
       jsdom:
         specifier: 31.3.0
         version: 31.3.0(@noble/hashes@1.8.2)
       vite:
         specifier: 8.4.6
         version: 8.4.6(@types/node@24.19.5)(yaml@2.9.1)
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
 packages:
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleRun, exampleRunWithVehicles } from "./example-run.js";
+import type { Problem } from "./problems.js";
 import { makeTimeline } from "./timeline.js";
 
 describe("makeTimeline", () => {
@@ -76,6 +77,30 @@ describe("makeTimeline", () => {
         reason: "The search needed more than 2 seconds.",
       },
       { time: 30, left: 50, level: 0, plan: 2, reason: "The part B2 arrived." },
+    ]);
+  });
+
+  it("marks a problem in the row of its device, with the additional time until now", () => {
+    const problem: Problem = {
+      number: 1,
+      device: "inspection-1",
+      kind: "slow",
+      seconds: 180,
+      reportedAt: 15,
+      startedAt: null,
+      state: "waiting",
+    };
+    const started: Problem = { ...problem, number: 2, startedAt: 24, state: "active" };
+    const ended: Problem = { ...problem, number: 3, seconds: 3, startedAt: 18, state: "ended" };
+
+    const [arm, machine] = makeTimeline(exampleRun, [problem, started, ended]).rows;
+
+    expect(arm?.problems).toEqual([]);
+    expect(machine?.problems).toEqual([
+      { problem, left: 25, delay: undefined },
+      // The clock of the run is at 30 seconds, and the axis has 60 seconds.
+      { problem: started, left: 25, delay: { left: 40, width: 10 } },
+      { problem: ended, left: 25, delay: { left: 30, width: 5 } },
     ]);
   });
 

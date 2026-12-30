@@ -14,6 +14,7 @@ target "programs" {
     program = [
       WORLD, "arm-grpc", "arm-ros2", "arm-text", "cnc-opcua", "fleet", "inspection", "launcher",
       "scheduler", "storage-soap", "vehicle", "vehicle-broker", "wash-modbus",
+      "web-proxy",
     ]
   }
   name   = program

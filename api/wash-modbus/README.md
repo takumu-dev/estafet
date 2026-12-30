@@ -49,9 +49,9 @@ addresses start at 0. A number with 32 bits has its high word first.
 - The number of a refused order stays free, and a later start can use it.
 - The wash does one order at a time. The work continues also without a connection.
 - The state stays `done` or `failed` until the next accepted order. An order is failed only
-  when the program of the wash stopped before the end.
-- The remaining time is rounded up, so it is 0 only at the end. A longer time than 65535
-  seconds shows as 65535.
+  when the program of the wash stopped before the end, or lost the connection to its hardware.
+- The remaining time is rounded up, so it is 0 only at the end. If the wash is late, the
+  time stays at 0 until the order ends. A longer time than 65535 seconds shows as 65535.
 
 When its program stops, the wash ends the active order first. An open connection then
 stays for 3 more seconds, so that the scheduler can read the last state.

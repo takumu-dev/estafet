@@ -278,6 +278,10 @@ the program in each language. These are the rules:
   calls `StartProcess` when it starts to work. The answer has the planned problems of the scenario,
   and it is an error when there is no part in the machine. A machine also shows its state with
   `ShowMachineState`. Without this call, its light is red in the 3D world. The template does both.
+- A person can make a machine slow on the web page. So a machine calls `GetDelay` at the end of its
+  process. If the answer is more than 0 seconds, the machine works for this additional time, and then
+  asks again. The template does this. A machine that does not ask operates at its normal speed, and
+  the problem of the web page then has no effect.
 
 A report can have the times that the device gives. The scheduler uses them only when the
 devices follow the clock of the run.

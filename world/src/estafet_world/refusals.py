@@ -8,7 +8,7 @@ from typing import Literal
 class UnknownName:
     """The run has no object with this name."""
 
-    kind: Literal["arm", "machine", "part", "place", "storage robot", "vehicle"]
+    kind: Literal["arm", "device", "machine", "part", "place", "storage robot", "vehicle"]
     name: str
 
 

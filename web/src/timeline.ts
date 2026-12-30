@@ -1,3 +1,4 @@
+import type { Problem } from "./problems.js";
 import type { Run, Step } from "./run.js";
 
 /** A bar on the timeline. The numbers are in percent of the full width. */
@@ -26,8 +27,23 @@ export interface PlanMark {
   readonly reason: string;
 }
 
+/** A problem that a person made, in the row of its device. */
+export interface ProblemMark {
+  readonly problem: Problem;
+  /** The time when the person made it. */
+  readonly left: number;
+  /** The additional time until now, or undefined before its start. */
+  readonly delay: Bar | undefined;
+}
+
+export interface TimelineRow {
+  readonly name: string;
+  readonly steps: readonly TimelineStep[];
+  readonly problems: readonly ProblemMark[];
+}
+
 export interface Timeline {
-  readonly rows: readonly { readonly name: string; readonly steps: readonly TimelineStep[] }[];
+  readonly rows: readonly TimelineRow[];
   /** In the order of their times. */
   readonly marks: readonly PlanMark[];
   readonly ticks: readonly { readonly time: number; readonly left: number }[];
@@ -45,7 +61,7 @@ const markWidth = 2.5;
  * Puts the plan and the actual run on one time axis, with one row for each device and each vehicle. A
  * step of a transport goes to the row of its vehicle when the fleet manager selected the vehicle.
  */
-export function makeTimeline(run: Run): Timeline {
+export function makeTimeline(run: Run, problems: readonly Problem[] = []): Timeline {
   const isActive = run.endedAt === null;
   const longest = Math.max(
     1,
@@ -74,6 +90,19 @@ export function makeTimeline(run: Run): Timeline {
               : toBar(step.startedAt, step.endedAt ?? run.endedAt ?? run.time);
           return { step, box: around(planned, actual ?? planned), planned, actual };
         }),
+      problems: problems
+        .filter(({ device }) => device === name)
+        .map((problem) => ({
+          problem,
+          left: toPercent(problem.reportedAt),
+          delay:
+            problem.startedAt === null
+              ? undefined
+              : toBar(
+                  problem.startedAt,
+                  Math.min(problem.startedAt + problem.seconds, run.endedAt ?? run.time),
+                ),
+        })),
     })),
     marks: makeMarks(run, toPercent),
     ticks: Array.from({ length: Math.round(end / tickStep) + 1 }, (_, index) => ({

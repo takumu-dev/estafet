@@ -28,5 +28,6 @@ done
 for file in scenarios/*.yaml; do
   set -- "$@" "scripts/check-run.sh $(basename "$file" .yaml) $images"
 done
+set -- "$@" "scripts/check-problem.sh $images"
 set -- "$@" "scripts/check-editor.sh $images"
 scripts/run-together.sh "$runs_together" "$@"

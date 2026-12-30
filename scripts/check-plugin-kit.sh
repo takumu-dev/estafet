@@ -61,6 +61,8 @@ scripts/build-images.sh "$images" world-fast
 scripts/check-run.sh one-part "$images" "../runs/$images"
 # In this scenario, the machine finds a part that is not good.
 scripts/check-run.sh rejected-part "$images" "../runs/$images"
+# The machine of the plugin asks the world program for the problems of the web page.
+scripts/check-problem.sh "$images" "../runs/$images"
 
 echo "A new plugin from the template:"
 new=$work/norvell

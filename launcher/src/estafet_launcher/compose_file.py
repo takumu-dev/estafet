@@ -15,7 +15,12 @@ _RUN_FILE_VOLUME = "./run.json:/run/estafet/run.json:ro"
 # Only the world reads this file. The other programs get to know a problem when it occurs.
 _PROBLEMS_FILE_VOLUME = "./problems.json:/run/estafet/problems.json:ro"
 _BROKER = "vehicle-broker"
-_WORLD_NETWORKS = {"devices": {"aliases": ["world-clock"]}, "link": {"aliases": ["world-link"]}}
+_WEB_PROXY = "web-proxy"
+_WORLD_NETWORKS = {
+    "devices": {"aliases": ["world-clock"]},
+    "link": {"aliases": ["world-link"]},
+    "problems": {"aliases": ["world-problems"]},
+}
 # The user of the computer, so that the saved runs belong to this user.
 _USER = "${ESTAFET_USER:?}"
 
@@ -139,8 +144,19 @@ def _fleet(images: Mapping[str, str], fleet: Fleet | None, *options: str) -> dic
     }
 
 
+def _web_proxy() -> _Service:
+    """Return the web server for the browser. Only it can send a problem to the world."""
+    service = _service(standard_image(_WEB_PROXY), ["devices", "problems"])
+    # The image has no program that makes the ready file.
+    del service["healthcheck"]
+    service["volumes"] = []
+    service["ports"] = ["127.0.0.1:${ESTAFET_PORT:?}:8080"]
+    return service
+
+
 def _scheduler(devices: list[str]) -> _Service:
-    # Not on the network "link": the scheduler uses only the APIs of the devices and the clock.
+    # Not on the network "link": the scheduler uses only the APIs of the devices and the clock. Also
+    # not on the network "problems": only the devices can tell it that a step is late.
     service = _service(standard_image("scheduler"), ["devices"])
     service["volumes"] = [
         _RUN_FILE_VOLUME,
@@ -152,8 +168,8 @@ def _scheduler(devices: list[str]) -> _Service:
         "OrderNumbers": "/var/lib/estafet-numbers/last",
         "StopAtEnd": "${ESTAFET_STOP_AT_END:?}",
     }
-    service["ports"] = ["127.0.0.1:${ESTAFET_PORT:?}:8080"]
-    service["depends_on"] = _after("world", *devices)
+    # The page shows the run until the scheduler stops, so the web server stops after it.
+    service["depends_on"] = _after("world", _WEB_PROXY, *devices)
     service["stop_grace_period"] = _STOP_TIME
     return service
 
@@ -176,9 +192,20 @@ def compose_file(run: RunFile, images: Mapping[str, str], speed: float | None) -
         robot.name: _device(images[robot.name], robot.name, *moves) for robot in run.storage_robots
     }
     devices |= _fleet(images, run.fleet, *moves)
-    services = {**world, **devices, "scheduler": _scheduler(list(devices))}
+    services = {
+        **world,
+        **devices,
+        _WEB_PROXY: _web_proxy(),
+        "scheduler": _scheduler(list(devices)),
+    }
     # Docker connects an internal network only to the containers on it.
-    networks = {"devices": {}, "link": {"internal": True}, "vehicles": {"internal": True}}
+    internal = {"internal": True}
+    networks = {
+        "devices": {},
+        "link": internal.copy(),
+        "vehicles": internal.copy(),
+        "problems": internal.copy(),
+    }
     content = {"name": "estafet", "services": services, "networks": networks}
     return "# The start command makes this file again at each start.\n" + yaml.safe_dump(
         content, sort_keys=False

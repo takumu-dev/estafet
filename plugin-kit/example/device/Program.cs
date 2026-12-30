@@ -31,8 +31,9 @@ WebApplication server = builder.Build();
 server.MapPost("/inspections", async (
     NewInspection request, Inspections inspections, CancellationToken cancellation) =>
     ToMessage(await inspections.StartAsync(request, cancellation)));
-server.MapGet("/inspections/{number:int}", (int number, Inspections inspections) =>
-    ToMessage(inspections.Get(number)));
+server.MapGet("/inspections/{number:int}", async (
+    int number, Inspections inspections, CancellationToken cancellation) =>
+    ToMessage(await inspections.GetAsync(number, cancellation)));
 
 await server.RunAsync();
 return 0;

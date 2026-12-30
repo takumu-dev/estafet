@@ -448,7 +448,19 @@ def test_only_the_device_programs_and_the_world_are_on_the_network_of_the_world_
     assert services["world"]["networks"] == {
         "devices": {"aliases": ["world-clock"]},
         "link": {"aliases": ["world-link"]},
+        "problems": {"aliases": ["world-problems"]},
     }
+
+
+def test_only_the_web_server_can_send_a_problem_to_the_world(root: Path) -> None:
+    assert _launch(root) == 0
+
+    services = _compose(root)["services"]
+    on_network = {
+        name for name, service in services.items() if "problems" in service.get("networks", [])
+    }
+    assert on_network == {"world", "web-proxy"}
+    assert _compose(root)["networks"]["problems"] == {"internal": True}
 
 
 def test_only_the_fleet_manager_and_the_vehicles_are_on_the_network_of_the_broker(
@@ -475,11 +487,12 @@ def test_a_factory_without_vehicles_has_no_broker(root: Path) -> None:
 def test_other_computers_cannot_connect_to_the_programs(root: Path) -> None:
     assert _launch(root) == 0
 
-    ports = [
-        port for service in _compose(root)["services"].values() for port in service.get("ports", [])
-    ]
-    assert ports
-    assert all(port.startswith("127.0.0.1:") for port in ports)
+    ports = {
+        name: service["ports"]
+        for name, service in _compose(root)["services"].items()
+        if "ports" in service
+    }
+    assert ports == {"web-proxy": ["127.0.0.1:${ESTAFET_PORT:?}:8080"]}
 
 
 def test_the_scheduler_stops_before_the_devices_and_the_devices_before_the_world(
@@ -491,7 +504,8 @@ def test_the_scheduler_stops_before_the_devices_and_the_devices_before_the_world
     devices = {"arm-1", "arm-2", "arm-3", "cnc-1", "inspection-1", "storage-robot-1", "wash-1"}
     vehicles = {"vehicle-1", "vehicle-2"}
     after = {name: service.get("depends_on", {}).keys() for name, service in services.items()}
-    assert after["scheduler"] == {"world", "vehicle-broker", "fleet-1", *devices, *vehicles}
+    others = {"world", "web-proxy", "vehicle-broker", "fleet-1"}
+    assert after["scheduler"] == {*others, *devices, *vehicles}
     assert after["fleet-1"] == {"world", "vehicle-broker", *vehicles}
     for device in devices:
         assert after[device] == {"world"}
@@ -836,7 +850,7 @@ def test_a_fast_run_has_the_same_data_and_no_3d_world(root: Path) -> None:
     services = _compose(root)["services"]
     movers = {"arm-1", "arm-2", "arm-3", "storage-robot-1", "vehicle-1", "vehicle-2"}
     devices = {"cnc-1", "inspection-1", "wash-1", "fleet-1", *movers}
-    assert services.keys() == {"world", *devices, "vehicle-broker", "scheduler"}
+    assert services.keys() == {"world", *devices, "vehicle-broker", "web-proxy", "scheduler"}
     assert services["world"]["image"].startswith("estafet-world-fast:")
     assert "devices" not in services["world"]
     for mover in movers:
@@ -1106,6 +1120,7 @@ def test_the_last_area_needs_a_waiting_place_for_each_part(
             "vehicle-1: The start command has no simulated vehicle A/b V1.",
         ),
         (("name: vehicle-1", "name: vehicle-broker"), "The name vehicle-broker is reserved."),
+        (("name: vehicle-1", "name: web-proxy"), "The name web-proxy is reserved."),
         (("name: vehicle-1", "name: arm-1"), "The name arm-1 is not unique."),
     ],
 )

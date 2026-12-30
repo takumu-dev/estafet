@@ -16,10 +16,12 @@ from estafet_common.program import READY_FILE, start_log, stop_event
 from estafet_common.run_file import RunFile, RunFileError, read_run_file
 
 from estafet_world.calculated import CalculatedWorld
+from estafet_world.delays import Delays, delay_kinds_of
 from estafet_world.holders import grippers_of, stands_of
 from estafet_world.machine_hardware import MachineHardware
 from estafet_world.machines import Machines, MachineState
 from estafet_world.part_locks import PartLocks
+from estafet_world.problem_server import ProblemServer
 from estafet_world.processes import Places, Processes
 from estafet_world.service import (
     ArmHardwareService,
@@ -46,7 +48,10 @@ _CLOSE_SECONDS = 1.0
 
 @asynccontextmanager
 async def _serve(
-    options: argparse.Namespace, clock: clock_pb2_grpc.ClockServicer, link_server: grpc.aio.Server
+    options: argparse.Namespace,
+    clock: clock_pb2_grpc.ClockServicer,
+    link_server: grpc.aio.Server,
+    delays: Delays,
 ) -> AsyncIterator[None]:
     """Give the services to the other programs during the block."""
     clock_server = grpc.aio.server()
@@ -55,9 +60,11 @@ async def _serve(
     link_server.add_insecure_port(options.link_address)
     await clock_server.start()
     await link_server.start()
-    READY_FILE.touch()
-    _LOG.info("The world is ready.")
-    yield
+    host, port = options.problems_address.rsplit(":", 1)
+    with ProblemServer(delays, (host, int(port))).serving():
+        READY_FILE.touch()
+        _LOG.info("The world is ready.")
+        yield
     await link_server.stop(_CLOSE_SECONDS)
     await clock_server.stop(None)
 
@@ -78,11 +85,12 @@ def _link_server(
     places: Places,
     problems: ProblemsFile,
     show_state: Callable[[str, MachineState], None],
+    delays: Delays,
 ) -> grpc.aio.Server:
     """Make the server with the functions that both worlds have."""
     names = [machine.name for machine in run.machines]
     processes = Processes(names, places, problems.problems)
-    link = WorldLinkService(places, processes, Machines(names, show_state))
+    link = WorldLinkService(places, processes, Machines(names, show_state), delays)
     server = grpc.aio.server()
     world_pb2_grpc.add_WorldLinkServicer_to_server(link, server)
     return server
@@ -125,15 +133,16 @@ async def _simulate(run: RunFile, problems: ProblemsFile, options: argparse.Name
 
         world = World(run, gazebo)
         machines = MachineHardware(run.machines, gazebo)
-        link_server = _link_server(run, world, problems, machines.show_state)
+        delays = Delays(delay_kinds_of(run), lambda: gazebo.clock.now)
+        link_server = _link_server(run, world, problems, machines.show_state, delays)
         world_pb2_grpc.add_ArmHardwareServicer_to_server(ArmHardwareService(world), link_server)
         world_pb2_grpc.add_VehicleHardwareServicer_to_server(
-            VehicleHardwareService(world), link_server
+            VehicleHardwareService(world, delays), link_server
         )
         world_pb2_grpc.add_StorageHardwareServicer_to_server(
             StorageHardwareService(StorageHardware(run.storage_robots, gazebo)), link_server
         )
-        async with _serve(options, ClockService(gazebo.clock, _programs(run)), link_server):
+        async with _serve(options, ClockService(gazebo.clock, _programs(run)), link_server, delays):
             speed = SpeedReport(gazebo.clock, options.speed)
             reports = asyncio.create_task(speed.repeat())
             holding = asyncio.create_task(locks.repeat())
@@ -159,9 +168,10 @@ async def _calculate(run: RunFile, problems: ProblemsFile, options: argparse.Nam
     stop = stop_event()
     clock = SteppedClock(_devices(run))
     world = CalculatedWorld(run)
-    link_server = _link_server(run, world, problems, _show_nothing)
+    delays = Delays(delay_kinds_of(run), lambda: clock.now)
+    link_server = _link_server(run, world, problems, _show_nothing, delays)
     world_pb2_grpc.add_CalculatedMovesServicer_to_server(CalculatedMovesService(world), link_server)
-    async with _serve(options, SteppedClockService(clock), link_server):
+    async with _serve(options, SteppedClockService(clock), link_server, delays):
         moving = asyncio.create_task(clock.run())
         await stop.wait()
         moving.cancel()
@@ -184,9 +194,11 @@ def main() -> int:
     for command in (simulate, calculate):
         command.add_argument("--run-file", type=Path, default=Path("/run/estafet/run.json"))
         command.add_argument("--problems", type=Path, default=Path("/run/estafet/problems.json"))
-        # Each address is on a different network, so that the scheduler can reach only the clock.
+        # Each address is on a different network, so that the scheduler can reach only the clock,
+        # and only the web page can make problems.
         command.add_argument("--clock-address", default="world-clock:50052")
         command.add_argument("--link-address", default="world-link:50051")
+        command.add_argument("--problems-address", default="world-problems:8080")
     window = subcommands.add_parser("window", help="show the simulation in a window")
     window.add_argument("--layout", default="/run/estafet/window.config")
     options = parser.parse_args()

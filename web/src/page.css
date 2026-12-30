@@ -335,11 +335,32 @@ select:disabled {
   color: var(--text);
 }
 
+.badge-problem {
+  background: var(--warning);
+}
+
+/* The actual bar of the step stays visible behind the time of its problem. */
+.bar-delay {
+  background: repeating-linear-gradient(135deg, var(--warning) 0 4px, var(--surface) 4px 6px);
+}
+
+.delay {
+  position: absolute;
+  top: 38px;
+  height: 6px;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
 .mark {
   position: absolute;
   transform: translateX(-50%);
   height: 20px;
   border-radius: 10px;
+}
+
+.mark-problem {
+  top: -4px;
 }
 
 .mark .badge {
@@ -403,7 +424,7 @@ select:disabled {
 
 .wait {
   display: grid;
-  grid-template-columns: 32px minmax(120px, 1fr) 232px;
+  grid-template-columns: 32px minmax(120px, 1fr) 288px;
   align-items: center;
   gap: 8px;
   font-size: 14px;
@@ -479,7 +500,8 @@ select:disabled {
   margin-top: 12px;
 }
 
-.release p {
+.release p,
+.problems > p {
   min-height: 1.45em;
   margin-top: 4px;
 }

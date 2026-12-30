@@ -71,6 +71,16 @@ class Motion:
         self._speed = _STOP
         self._time: float | None = None
 
+    def brake(self, time: float) -> Speed:
+        """Return the speed until the next position while something stops the vehicle."""
+        step = 0.0 if self._time is None else time - self._time
+        self._time = time
+        self._speed = Speed(
+            _change(self._speed.forward, 0.0, _ACCELERATION * step),
+            _change(self._speed.turn, 0.0, _TURN_ACCELERATION * step),
+        )
+        return self._speed
+
     def next_speed(self, time: float, pose: Pose) -> Speed | DriveFailure | None:
         """Return the speed until the next position, or None at the end of the trip."""
         step = 0.0 if self._time is None else time - self._time

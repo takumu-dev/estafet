@@ -5,6 +5,7 @@ import { type Client, ConnectError, createClient, type Transport } from "@connec
 
 import { MachineState, WorldLink } from "./generated/world/world_pb.js";
 import type {
+  Delay,
   Inspection,
   PartInPlace,
   PartPlace,
@@ -61,6 +62,18 @@ export class WorldPartPlace implements PartPlace {
         { timeoutMs: this.#answerMs },
       );
       return { kind: "step", extraSeconds, result: rejected ? "rejected" : "accepted" };
+    } catch (error) {
+      return unavailable(error);
+    }
+  }
+
+  async readDelay(): Promise<Delay | Unavailable> {
+    try {
+      const { seconds } = await this.#client.getDelay(
+        { device: this.#place },
+        { timeoutMs: this.#answerMs },
+      );
+      return { kind: "delay", seconds };
     } catch (error) {
       return unavailable(error);
     }

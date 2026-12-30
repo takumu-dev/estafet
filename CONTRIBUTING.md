@@ -212,6 +212,8 @@ again. The numbers start with the seconds since the year 2000. If a run can have
 more orders than seconds, also give the scheduler a file that keeps the largest
 number, for example `--OrderNumbers=/var/lib/estafet/order-numbers`.
 
+The web page then has no buttons for problems, because these belong to the world program.
+
 [`api/run-file/example.json`](api/run-file/example.json) shows a run file. Give the
 run a new name (`run`) before each start, because each run has its own history
 file. A stop can need 40 seconds, because the active orders continue to their end.

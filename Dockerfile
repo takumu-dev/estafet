@@ -201,6 +201,13 @@ FROM launcher AS factory-editor
 COPY --from=web-build /source/web/editor/dist /opt/estafet/page
 ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_launcher.editor", "--root", "/estafet", "--page", "/opt/estafet/page"]
 
+# The only program with a port on the computer of the user. The start script of the image changes its
+# files, and this is not possible in a read-only container.
+FROM nginx:1.30.6-alpine-slim@sha256:e2355aa95529a7999dad94ddcb45a8768abf6fb0b204c93b1a3ffce477d7b893 AS web-proxy
+COPY web/proxy/nginx.conf /etc/nginx/nginx.conf
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["nginx", "-g", "daemon off;"]
+
 # C# ---------------------------------------------------------------------------------------------
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0-resolute@sha256:2f692499d06717e99ff5015fa81fb7b62850abcff58bb3934f453d1c3c300995 AS scheduler-build

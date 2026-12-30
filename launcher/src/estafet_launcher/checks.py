@@ -24,10 +24,12 @@ _RESERVED_NAMES = {
     "floor",
     "scheduler",
     "vehicle-broker",
+    "web-proxy",
     "window",
     "world",
     "world-clock",
     "world-link",
+    "world-problems",
 }
 
 

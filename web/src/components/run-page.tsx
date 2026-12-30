@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import type { RunProblems } from "../use-problems.js";
 import type { RunControls } from "../run-source.js";
 import type { Run, Vehicle } from "../run.js";
 import { describeVehicle, deviceStateText, formatTime, runStateText } from "../text.js";
@@ -6,6 +7,7 @@ import { makeTimeline } from "../timeline.js";
 import { findWaits } from "../waits.js";
 import { PartList } from "./part-list.js";
 import { PlanList } from "./plan-list.js";
+import { ProblemPanel } from "./problem-panel.js";
 import { ReleaseButtons } from "./release-buttons.js";
 import { StateMark } from "./state-mark.js";
 import { StepTable } from "./step-table.js";
@@ -17,12 +19,14 @@ export function RunPage({
   run,
   isConnected,
   controls,
+  problems: { list, makeProblem },
 }: {
   run: Run;
   isConnected: boolean;
   controls: RunControls;
+  problems: RunProblems;
 }): ReactElement {
-  const timeline = makeTimeline(run);
+  const timeline = makeTimeline(run, list?.problems);
   return (
     <main>
       <header>
@@ -100,6 +104,17 @@ export function RunPage({
             ))}
           </dl>
         </section>
+        {list !== undefined && (
+          <section className="problems" aria-labelledby="problems-title">
+            <h2 id="problems-title">Problems</h2>
+            <ProblemPanel
+              run={run}
+              isConnected={isConnected}
+              list={list}
+              makeProblem={makeProblem}
+            />
+          </section>
+        )}
         {run.vehicles.length > 0 && (
           <section aria-labelledby="vehicles-title">
             <h2 id="vehicles-title">Vehicles</h2>

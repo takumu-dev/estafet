@@ -131,7 +131,7 @@ internal sealed class ModbusWash(
                 return new ConnectionEnd.Ended(new OrderReport(OrderState.Done));
             case WashState.Failed:
                 return new ConnectionEnd.Ended(OrderReport.Failed(
-                    "The wash did not complete the order, because its program stopped."));
+                    "The wash did not complete the order. Its log has the reason."));
             case WashState.Ready:
             default:
                 return new ConnectionEnd.Lost("The state of the wash is not valid.");

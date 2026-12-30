@@ -1,5 +1,6 @@
 import type { Run } from "./run.js";
 import type { RunSource } from "./run-source.js";
+import { isAborted, wait } from "./wait.js";
 
 export interface RunListener {
   onRun(run: Run): void;
@@ -51,24 +52,4 @@ export async function followClock(
       // followRun shows that there is no connection.
     }
   }
-}
-
-function isAborted(signal: AbortSignal): boolean {
-  return signal.aborted;
-}
-
-function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-      return;
-    }
-    const end = (): void => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", end);
-      resolve();
-    };
-    const timer = setTimeout(end, milliseconds);
-    signal.addEventListener("abort", end);
-  });
 }

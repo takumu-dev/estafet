@@ -65,6 +65,10 @@ ignore = [
 "**/test_part_place.py" = ["N802"]
 "**/test_*world_link.py" = ["N802"]
 
+# http.server takes the names of the functions from the methods of HTTP.
+"**/server.py" = ["N802"]
+"**/problem_server.py" = ["N802"]
+
 "**/hatch_build.py" = ["INP001"] # Hatch runs this file, and it is in no package.
 
 [tool.mypy]

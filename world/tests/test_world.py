@@ -11,6 +11,7 @@ from estafet_common import RunClock
 from estafet_common.arm_kinematics import REST_JOINTS, Joints
 from estafet_common.problems_file import Problem
 from estafet_common.run_file import RunFile, read_run_file
+from estafet_world.delays import DelayKind, Delays
 from estafet_world.machines import Machines
 from estafet_world.processes import Processes
 from estafet_world.service import (
@@ -75,7 +76,12 @@ def simulation() -> FakeSimulation:
 
 
 @pytest.fixture
-async def channel(simulation: FakeSimulation) -> AsyncIterator[grpc.aio.Channel]:
+def delays(simulation: FakeSimulation) -> Delays:
+    return Delays({"vehicle-2": DelayKind("stopped", 60.0)}, lambda: simulation.clock.now)
+
+
+@pytest.fixture
+async def channel(simulation: FakeSimulation, delays: Delays) -> AsyncIterator[grpc.aio.Channel]:
     run, with_vehicles = read_run_file(EXAMPLE), read_run_file(WITH_VEHICLES)
     assert isinstance(run, RunFile)
     assert isinstance(with_vehicles, RunFile)
@@ -86,10 +92,12 @@ async def channel(simulation: FakeSimulation) -> AsyncIterator[grpc.aio.Channel]
     processes = Processes(["inspection-1"], world, [Problem("B1", 1, 12.5, rejected=False)])
     machines = Machines(["inspection-1"], lambda _machine, _state: None)
     world_pb2_grpc.add_WorldLinkServicer_to_server(
-        WorldLinkService(world, processes, machines), server
+        WorldLinkService(world, processes, machines, delays), server
     )
     world_pb2_grpc.add_ArmHardwareServicer_to_server(ArmHardwareService(world), server)
-    world_pb2_grpc.add_VehicleHardwareServicer_to_server(VehicleHardwareService(world), server)
+    world_pb2_grpc.add_VehicleHardwareServicer_to_server(
+        VehicleHardwareService(world, delays), server
+    )
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
     async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
@@ -319,6 +327,30 @@ async def test_a_vehicle_drives_with_the_speed_and_sends_its_position(
     assert 5.02 <= second.result().time < 5.5
     await call.write(world_pb2.DriveRequest(speed=-0.2))
     await _wait_for_speed(simulation, (-0.2, 0.0))
+
+
+async def test_a_vehicle_with_a_problem_must_stop_until_the_problem_ends(
+    simulation: FakeSimulation, vehicles: world_pb2_grpc.VehicleHardwareAsyncStub, delays: Delays
+) -> None:
+    async def next_answer() -> bool:
+        answer = asyncio.ensure_future(anext(poses))
+        await _finish(simulation, answer)
+        return answer.result().must_stop
+
+    call = vehicles.Drive()
+    await call.write(world_pb2.DriveRequest(vehicle="vehicle-2", speed=0.5))
+    poses = aiter(call)
+    assert not await next_answer()
+
+    delays.add("vehicle-2")
+    while not await next_answer():
+        pass
+    simulation.clock.advance_to(simulation.clock.now + 60.0)
+    while await next_answer():
+        pass
+
+    assert simulation.clock.now < 65
+    call.cancel()
 
 
 async def test_a_vehicle_stops_when_its_program_is_lost(

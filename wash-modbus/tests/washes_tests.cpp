@@ -79,6 +79,29 @@ TEST_CASE("the plan of the scenario can make a wash longer") {
     CHECK(wash.washes.status().remaining_seconds == 200.0);
 }
 
+TEST_CASE("a problem during the work makes a wash longer") {
+    TestWash wash;
+    wash.place.delays = {180.0, 5.0};
+    REQUIRE(wash.washes.start({.number = 7, .program = 4}));
+
+    wash.end_order_at(280.0);
+    wash.end_order_at(460.0);
+    CHECK(wash.washes.status() == WashStatus{.state = WashState::running, .order = 7});
+    wash.end_order_at(465.0);
+
+    CHECK(wash.washes.status() == WashStatus{.state = WashState::done, .order = 7});
+}
+
+TEST_CASE("a wash fails when nobody knows if it can end") {
+    TestWash wash;
+    wash.place.delays = {std::unexpected{Failure{"The world is away."}}};
+    REQUIRE(wash.washes.start({.number = 7, .program = 4}));
+
+    wash.end_order_at(280.0);
+
+    CHECK(wash.washes.status() == WashStatus{.state = WashState::failed, .order = 7});
+}
+
 TEST_CASE("the same order number does not start the wash again") {
     TestWash wash;
     REQUIRE(wash.washes.start({.number = 7, .program = 4}));
