@@ -383,6 +383,13 @@ def test_an_error_of_a_plugin_in_the_factory_blocks_the_save(root: Path, page: P
 
     assert not is_saved
     assert any("The plugin broken" in error for error in errors)
+    paths = {
+        path
+        for text, paths in page.errors(factory)
+        if "The plugin broken" in text
+        for path in paths
+    }
+    assert paths == {"$.areas.machining.machines[1]"}
 
 
 def test_a_saved_factory_has_all_fields_and_starts(root: Path, page: Page) -> None:
@@ -448,6 +455,39 @@ def test_a_save_never_replaces_the_changes_of_a_different_program(root: Path, pa
     path.unlink()
     assert page.save("mine", factory, old) == (False, [changed])
     assert not path.exists()
+
+
+def test_a_repeated_save_is_correct(page: Page) -> None:
+    factory = page.open("standard")
+    assert page.save("mine", factory) == (True, [])
+    # The page did not get the answer, so it saves the same factory again.
+    assert page.save("mine", factory) == (True, [])
+    old = page.revision("mine")
+    factory["longest_delay"] = 700
+    assert page.save("mine", factory, old) == (True, [])
+    assert page.save("mine", factory, old) == (True, [])
+
+
+def test_a_large_factory_does_not_need_a_long_time(page: Page) -> None:
+    factory = page.open("standard")
+    for name, (x, y) in {"inspection": (30, 30), "machining": (-34, 26), "bay": (32, -31)}.items():
+        area = factory["areas"][name]
+        entries = [area["arm"], *area.get("machines", []), *area["places"], *area["docks"]]
+        for entry in [*entries, *([area["storage"]] if "storage" in area else [])]:
+            entry["position"] = [entry["position"][0] + x, entry["position"][1] + y]
+
+    # The page waits 30 seconds for an answer, and this test waits 10 seconds.
+    assert page.errors(factory) == []
+
+
+def test_a_large_number_of_a_browser_does_not_stop_the_editor(page: Page) -> None:
+    factory = page.open("standard")
+    _device(factory, "machining", "cnc-1")["accepts"] = {"max_mass": 10**20}
+
+    assert page.save("mine", factory) == (True, [])
+
+    device = _device(page.open("mine"), "machining", "cnc-1")
+    assert device["accepts"] == {"max_mass": 1e20}
 
 
 def test_a_saved_file_is_easy_to_read(root: Path, page: Page) -> None:
@@ -598,7 +638,7 @@ def test_no_other_site_can_show_the_page_in_a_frame(page: Page) -> None:
     assert "frame-ancestors 'none'" in policy
 
 
-def test_hint_when_a_rejected_part_has_no_place(page: Page) -> None:
+def test_a_factory_without_a_reject_place_gets_a_hint(page: Page) -> None:
     factory = page.open("standard")
     assert page.check(factory)["hints"] == []
 
@@ -614,7 +654,7 @@ def test_hint_when_a_rejected_part_has_no_place(page: Page) -> None:
 
 
 @pytest.mark.parametrize("plugin", ["nobody", "brontavel"])
-def test_hint_when_the_plugin_of_a_device_is_unknown(root: Path, page: Page, plugin: str) -> None:
+def test_an_unknown_plugin_gives_a_hint(root: Path, page: Page, plugin: str) -> None:
     factory = page.open("standard")
     _device(factory, "machining", "cnc-1")["plugin"] = plugin
 

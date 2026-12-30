@@ -19,7 +19,7 @@ from estafet_launcher.input_files import (
     parse_factory,
     read_scenario,
 )
-from estafet_launcher.installed_plugins import installed_plugins, usable_plugins
+from estafet_launcher.installed_plugins import WrongPlugins, installed_plugins, usable_plugins
 from estafet_launcher.parts import parts_of
 from estafet_launcher.planned_problems import planned_problems
 from estafet_launcher.problems import FactoryProblem
@@ -28,7 +28,7 @@ _FIRST_LINE = (
     "# The factory editor wrote this file. api/factory-file/factory.schema.json explains it.\n"
 )
 # JavaScript has all whole numbers only up to this one.
-_LARGEST_NUMBER = 2**53 - 1
+LARGEST_NUMBER = 2**53 - 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,7 +105,7 @@ def _large_numbers(value: object) -> Iterator[int]:
         case list():
             for item in value:
                 yield from _large_numbers(item)
-        case int() if abs(value) > _LARGEST_NUMBER:
+        case int() if abs(value) > LARGEST_NUMBER:
             yield value
         case _:
             pass
@@ -185,20 +185,16 @@ class FactoryEditor:
                 tuple(FactoryError(value.text, (value.path,)) for value in factory.values)
             )
         installed = installed_plugins(self._plugin_folder, factory, self._api_folder)
-        if isinstance(installed, FileProblems):
+        wrong_plugins: tuple[FactoryProblem, ...] = ()
+        if isinstance(installed, WrongPlugins):
             wrong_plugins, installed = installed.problems, {}
-        else:
-            wrong_plugins = ()
         equipment = equipment_of(factory, {})
         fleet = fleet_of(factory, equipment)
         programs = DevicePrograms(installed)
         problems = factory_problems(factory, equipment, fleet, programs)
         objects = tuple(floor_objects(factory))
         return FactoryCheck(
-            errors=(
-                *(FactoryError(problem) for problem in wrong_plugins),
-                *(_error(problem, objects) for problem in problems),
-            ),
+            errors=tuple(_error(problem, objects) for problem in (*wrong_plugins, *problems)),
             hints=tuple(factory_hints(factory, equipment, programs)),
             objects=objects,
             scenarios=tuple(self._scenarios(factory, equipment)),

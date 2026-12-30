@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { App } from "./app.js";
-import { ExampleSource } from "./example-factory.js";
+import {
+  exampleCheck,
+  exampleFactory,
+  exampleProducts,
+  ExampleSource,
+  exampleWash,
+} from "./example-factory.js";
 
 let source: ExampleSource;
 
@@ -55,10 +61,19 @@ async function openStandard(): Promise<void> {
 
 async function openCopy(): Promise<void> {
   await openStandard();
-  fireEvent.click(button("Make a copy"));
-  write(field("Name of the copy"), "mine");
-  fireEvent.click(button("Save the copy"));
+  saveCopy("mine");
   await screen.findByText("./start.sh one-part --factory mine");
+}
+
+function saveCopy(name: string): void {
+  fireEvent.click(button("Make a copy"));
+  write(field("Name of the copy"), name);
+  fireEvent.click(button("Save the copy"));
+}
+
+/** Selects the option with a text. */
+function choose(list: HTMLElement, text: string): void {
+  write(list, within(list).getByRole<HTMLOptionElement>("option", { name: text }).value);
 }
 
 describe("the standard factory", () => {
@@ -163,6 +178,57 @@ describe("a copy", () => {
     expect(await screen.findByText("No errors")).toBeDefined();
   });
 
+  it("shows the error of an area at its name", async () => {
+    await openCopy();
+    const errors = [{ text: "The area bay needs 3 docks.", paths: ["$.areas.bay"] }];
+    const check = exampleCheck(exampleFactory);
+    vi.spyOn(source, "checkFactory").mockResolvedValue({ ...check, errors });
+    drag("wash-1", 10, 0);
+    await screen.findByRole("button", { name: /The area bay needs 3 docks/ });
+    expect(onPlan("bay").textContent).toBe("bay!");
+    expect(onPlan("machining").textContent).toBe("machining");
+  });
+
+  it("does not select the area when the selected object goes away", async () => {
+    await openCopy();
+    write(field("Object"), "Dock");
+    fireEvent.click(button("Add"));
+    expect(screen.getByRole("heading", { name: /^Dock / })).toBeDefined();
+    fireEvent.click(button("Undo"));
+    expect(screen.queryByRole("heading", { name: /^(Dock|Area) / })).toBeNull();
+  });
+
+  it("can use a product with the simulated device of a different plugin", async () => {
+    vi.spyOn(source, "readProducts").mockResolvedValue([
+      ...exampleProducts,
+      { ...exampleWash, plugin: "acme" },
+    ]);
+    await openCopy();
+    const plugins = (): string[] =>
+      (source.factories.get("mine")?.areas["machining"]?.machines ?? []).map((one) => one.plugin);
+    const name = `${exampleWash.vendor} ${exampleWash.model}`;
+
+    write(field("Object"), `Wash: ${name}, plugin acme`);
+    fireEvent.click(button("Add"));
+    await screen.findByText("No errors");
+    fireEvent.click(button("Save"));
+    await screen.findByText("All changes are saved.");
+    expect(plugins()).toEqual([exampleWash.plugin, "acme"]);
+
+    choose(field("Product"), `${name}, plugin ${exampleWash.plugin ?? ""} (wash)`);
+    expect(screen.getByText(new RegExp(`^Plugin ${exampleWash.plugin ?? ""} `))).toBeDefined();
+  });
+
+  it.each([
+    [() => Promise.resolve(), "Copied"],
+    [() => Promise.reject(new Error("No permission.")), "Select the command, and copy it."],
+  ])("gives a command that the user can copy", async (writeText, answer) => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    await openCopy();
+    fireEvent.click(button("Copy"));
+    expect(await screen.findByText(answer)).toBeDefined();
+  });
+
   it("gets a second machine with its plugin and address", async () => {
     await openCopy();
     write(field("Object"), "Wash: Spulvana W2");
@@ -173,7 +239,7 @@ describe("a copy", () => {
     expect(screen.getByText("Plugin spulvana · address tcp://wash-2:502")).toBeDefined();
     expect(onPlan("wash-2")).toBeDefined();
 
-    write(field("Product"), "Frasmark M5");
+    choose(field("Product"), "Frasmark M5 (cnc)");
     expect(screen.getByText("Plugin frasmark · address opc.tcp://wash-2:4840")).toBeDefined();
 
     fireEvent.click(button("Remove wash-2"));
@@ -228,6 +294,35 @@ describe("a copy", () => {
       expect(screen.getByText("All changes are saved.")).toBeDefined();
     },
   );
+
+  it("has no change after a wrong number in a field that the file does not have", async () => {
+    await openCopy();
+    for (const [name, label, texts] of [
+      ["wash-1", /^Max width/, ["1", "0"]],
+      ["rack", /^Turn d/, ["7", "720"]],
+    ] as const) {
+      select(name);
+      for (const text of texts) {
+        write(field(label), text);
+      }
+      fireEvent.blur(field(label));
+      expect(await screen.findByText("All changes are saved.")).toBeDefined();
+      expect(button("Undo").disabled).toBe(true);
+    }
+  });
+
+  it("moves an object also when the area gets its new name with the same click", async () => {
+    await openCopy();
+    select("machining");
+    field("Name").focus();
+    write(field("Name"), "metal");
+
+    drag("wash-1", 10, 0);
+
+    expect(screen.getByRole("heading", { name: "Machine wash-1" })).toBeDefined();
+    expect(field(/^x/).value).toBe("0.8");
+    expect(onPlan("metal")).toBeDefined();
+  });
 
   it("gets the new name of an object also with a click on a different object", async () => {
     await openCopy();
@@ -289,6 +384,38 @@ describe("a copy", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("a different one");
     expect(source.factories.get("mine")).toBe(newer);
+  });
+
+  it("can be saved with its old name after a different program removed the file", async () => {
+    await openCopy();
+    drag("wash-1", 10, 0);
+    source.factories.delete("mine");
+    fireEvent.click(button("Save"));
+    await screen.findByRole("alert");
+
+    saveCopy("mine");
+
+    expect(await screen.findByText("All changes are saved.")).toBeDefined();
+    expect(screen.queryByLabelText("Name of the copy")).toBeNull();
+    drag("wash-1", 10, 0);
+    fireEvent.click(button("Save"));
+    expect(await screen.findByText("All changes are saved.")).toBeDefined();
+  });
+
+  it("does not show the reason of an old save after a change", async () => {
+    await openCopy();
+    drag("wash-1", 10, 0);
+    vi.spyOn(source, "saveFactory").mockResolvedValueOnce({
+      kind: "refused",
+      errors: [{ text: "It is wrong.", paths: [] }],
+    });
+    fireEvent.click(button("Save"));
+    await screen.findByText("It is wrong.");
+
+    drag("wash-1", -10, 0);
+
+    expect(await screen.findByText("All changes are saved.")).toBeDefined();
+    expect(screen.queryByText("It is wrong.")).toBeNull();
   });
 
   it("can be saved again and again", async () => {
@@ -428,6 +555,14 @@ describe("a problem", () => {
     write(screen.getByLabelText("Factory"), "standard");
     expect((await screen.findByRole("alert")).textContent).toContain("Failed to fetch");
 
+    drag("wash-1", 10, 0);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
+    fireEvent.click(button("Try again"));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(onPlan("wash-1")).toBeDefined();
+    expect(screen.getByRole("alert")).toBeDefined();
+
+    confirm.mockReturnValueOnce(true);
     fireEvent.click(button("Try again"));
 
     expect(await screen.findByText(/Nobody can change the standard factory/)).toBeDefined();
@@ -446,19 +581,20 @@ describe("a problem", () => {
   it("of a check is visible until the check is possible again", async () => {
     await openCopy();
     const check = vi.spyOn(source, "checkFactory").mockRejectedValue(new Error("Failed to fetch"));
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     drag("wash-1", 10, 0);
-    expect((await screen.findByRole("alert")).textContent).toContain("Failed to fetch");
+    await act(() => Promise.resolve());
+    expect(screen.getByRole("alert").textContent).toContain("Failed to fetch");
     // The old result is not the one of this factory.
     expect(screen.queryByText("No errors")).toBeNull();
 
     // The page tries it again, and the user does nothing.
     check.mockRestore();
-    await waitFor(
-      () => {
-        expect(screen.queryByRole("alert")).toBeNull();
-      },
-      { timeout: 4000 },
-    );
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText("No errors")).toBeDefined();
   });
 

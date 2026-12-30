@@ -11,7 +11,7 @@ import {
 import type { EditorSource, FactorySummary } from "../editor-source.js";
 import { hasChanges, reduce, startEditing } from "../editor-state.js";
 import type { Factory, PlannedTimes } from "../factory.js";
-import { objectAt, type FactoryObject } from "../objects.js";
+import { allObjects, startAt, type FactoryObject } from "../objects.js";
 import type { Product } from "../products.js";
 import { messageOf, useCheck } from "../use-check.js";
 import { AddForm } from "./add-form.js";
@@ -37,6 +37,12 @@ interface FactoryViewProps {
   onSaved: () => void;
 }
 
+/** Why a factory was not saved. After the next change, the reasons can be different. */
+interface Refusal {
+  readonly factory: Factory;
+  readonly reasons: readonly string[];
+}
+
 /** One factory with all that the user can do with it. */
 export function FactoryView(props: FactoryViewProps): ReactElement {
   const { source, summary, products, plannedTimes, onChanges, onCopied, onSaved } = props;
@@ -46,13 +52,14 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
   const [isSaving, setIsSaving] = useState(false);
   const [isSaved, setIsSaved] = useState(props.isNew);
   const [revision, setRevision] = useState(props.revision);
-  const [refusal, setRefusal] = useState<readonly string[]>([]);
+  const [refusal, setRefusal] = useState<Refusal>();
 
   const factory = state.history.present;
   const { checked, factory: checkedFactory, failure } = useCheck(source, factory);
   const isChecked = checkedFactory === factory;
   const isChanged = hasChanges(state);
-  const selected = state.selected === undefined ? undefined : objectAt(factory, state.selected);
+  // After Undo, there can be no such object.
+  const selected = allObjects(factory).find((object) => object.path === state.selected);
 
   useEffect(() => {
     onChanges(isChanged);
@@ -93,11 +100,11 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
 
   const save = async (name: string, isNew: boolean): Promise<void> => {
     setIsSaving(true);
-    setRefusal([]);
+    setRefusal(undefined);
     try {
       const result = await source.saveFactory(name, factory, isNew ? undefined : revision);
       if (result.kind === "refused") {
-        setRefusal(result.errors.map((error) => error.text));
+        setRefusal({ factory, reasons: result.errors.map((error) => error.text) });
       } else if (isNew) {
         onCopied(name);
       } else {
@@ -107,7 +114,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
         setIsSaved(true);
       }
     } catch (error) {
-      setRefusal([messageOf(error)]);
+      setRefusal({ factory, reasons: [messageOf(error)] });
     } finally {
       setIsSaving(false);
     }
@@ -173,14 +180,14 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
           }}
           onCancel={() => {
             setIsCopying(false);
-            setRefusal([]);
+            setRefusal(undefined);
           }}
         />
       )}
-      {refusal.length > 0 && (
+      {refusal?.factory === factory && (
         <div className="message message-error" role="alert">
           <strong>The factory is not saved.</strong>
-          {refusal.map((reason) => (
+          {refusal.reasons.map((reason) => (
             <p key={reason}>{reason}</p>
           ))}
         </div>
@@ -213,7 +220,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
                 change(moveTo(factory, object, position), field, object.path);
               }}
               onStart={(vehicle, dock) => {
-                change(moveVehicle(factory, vehicle.entry, `${dock.area}/${dock.name}`));
+                change(moveVehicle(factory, vehicle.entry, startAt(dock.area, dock.name)));
               }}
               onTurn={(object) => {
                 if ("area" in object && object.kind !== "arm") {

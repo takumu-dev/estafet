@@ -97,6 +97,7 @@ fieldset {
 }
 
 .field {
+  position: relative;
   display: grid;
   gap: 4px;
   min-width: 0;
@@ -112,9 +113,27 @@ fieldset {
   border-color: var(--critical);
 }
 
+/* The rule is above the next fields. If it moved them, a click on one of them would miss it. */
+
 .field-rule {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 4px);
+  left: 0;
+  width: max-content;
+  max-width: 280px;
+  padding: 6px 10px;
+  border: 1px solid var(--critical);
+  border-radius: 6px;
+  background: var(--surface);
   color: light-dark(#b92829, #f08081);
   font-size: 13px;
+  pointer-events: none;
+}
+
+.field-pair > :last-child .field-rule {
+  right: 0;
+  left: auto;
 }
 
 .field-pair {

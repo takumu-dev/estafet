@@ -14,8 +14,29 @@ export const productSchema = z.object({
 export type Product = z.infer<typeof productSchema>;
 export type ProductKind = Product["kind"];
 
-export function productName({ vendor, model }: { vendor: string; model: string }): string {
+/** What a product and a device of this product have. A vehicle has no plugin. */
+interface ProductNames {
+  readonly plugin?: string | null;
+  readonly vendor: string;
+  readonly model: string;
+}
+
+export function productName({ vendor, model }: ProductNames): string {
   return `${vendor} ${model}`;
+}
+
+/** What makes a product different from all others of its kind. */
+export function productKey({ plugin, vendor, model }: ProductNames): string {
+  return [plugin ?? "", vendor, model].join("/");
+}
+
+/** The name of a product. More than one plugin can have a simulated device for the same product. */
+export function productText(product: ProductNames, products: readonly Product[]): string {
+  const name = productName(product);
+  const isUnique = products.every(
+    (one) => productName(one) !== name || productKey(one) === productKey(product),
+  );
+  return isUnique ? name : `${name}, plugin ${product.plugin ?? ""}`;
 }
 
 /** The address that the start command gives to a simulated device of a product. */
@@ -23,16 +44,6 @@ export function addressOf(product: Product, name: string): string {
   return (product.address ?? "")
     .replaceAll("{name}", name)
     .replaceAll("{ros_name}", name.replaceAll("-", "_"));
-}
-
-export function findProduct(
-  products: readonly Product[],
-  kind: ProductKind,
-  { vendor, model }: { vendor: string; model: string },
-): Product | undefined {
-  return products.find(
-    (product) => product.kind === kind && product.vendor === vendor && product.model === model,
-  );
 }
 
 /** Makes the entry of a new device. The user only selects the vendor and the model. */

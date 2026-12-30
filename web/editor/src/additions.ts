@@ -1,7 +1,7 @@
 import { changeArea } from "./changes.js";
 import type { Area, Factory, PlannedTimes, Places, PlaceType, Position } from "./factory.js";
 import { freest, normalTurn, plus, pointAt, snap } from "./geometry.js";
-import { allObjects, deviceOf, floorObjects } from "./objects.js";
+import { allObjects, deviceOf, floorObjects, startAt } from "./objects.js";
 import { makeDevice, type Product } from "./products.js";
 
 /** What the user can add to a factory. */
@@ -250,7 +250,7 @@ function addVehicle(
   const used = usedNames(factory, around);
   const starts = floorObjects(factory)
     .filter((object) => object.kind === "dock")
-    .map((dock) => `${dock.area}/${dock.name}`);
+    .map((dock) => startAt(dock.area, dock.name));
   const taken = new Set(factory.vehicles?.map((vehicle) => vehicle.start));
   const start = starts.find((one) => !taken.has(one)) ?? starts[0];
   if (start === undefined) {

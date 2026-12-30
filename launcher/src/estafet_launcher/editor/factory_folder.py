@@ -92,7 +92,11 @@ class FactoryFolder:
         if refusal := self.refusal(name):
             return refusal
         path = self._folder / f"{name}.yaml"
+        new = _revision_of(text.encode())
         with self._lock:
+            # A page that did not get the answer to its save sends the same save again.
+            if _revision(path) == new:
+                return new
             if revision is not None and _revision(path) != revision:
                 return NotSaved(
                     f"The file {path.name} is not the one that you opened, because a different "
@@ -104,7 +108,7 @@ class FactoryFolder:
                 return NotSaved(f"There is already a factory with the name {name}.")
             except OSError as error:
                 return NotSaved(f"The file {path.name} cannot be written: {error.strerror}.")
-        return _revision_of(text.encode())
+        return new
 
     def _replace(self, path: Path, text: str, *, is_new: bool) -> None:
         with tempfile.NamedTemporaryFile(

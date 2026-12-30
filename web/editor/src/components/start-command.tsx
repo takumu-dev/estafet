@@ -17,7 +17,7 @@ export function StartCommand({
     .filter((scenario) => scenario.problems.length === 0)
     .map((scenario) => scenario.name);
   const [selected, setSelected] = useState(favorite);
-  const [isCopied, setIsCopied] = useState(false);
+  const [copy, setCopy] = useState<"done" | "refused">();
   const scenario = possible.includes(selected) ? selected : possible[0];
   if (scenario === undefined) {
     return (
@@ -38,13 +38,19 @@ export function StartCommand({
         <button
           type="button"
           onClick={() => {
-            void navigator.clipboard.writeText(command).then(() => {
-              setIsCopied(true);
-            });
+            navigator.clipboard.writeText(command).then(
+              () => {
+                setCopy("done");
+              },
+              () => {
+                setCopy("refused");
+              },
+            );
           }}
         >
-          {isCopied ? "Copied" : "Copy"}
+          {copy === "done" ? "Copied" : "Copy"}
         </button>
+        {copy === "refused" && <p role="status">Select the command, and copy it.</p>}
       </div>
       <SelectField
         label="Scenario"
@@ -52,7 +58,7 @@ export function StartCommand({
         options={possible.map((one) => ({ value: one, text: one }))}
         onChange={(value) => {
           setSelected(value);
-          setIsCopied(false);
+          setCopy(undefined);
         }}
       />
       <p className="quiet">A factory that runs now does not change.</p>

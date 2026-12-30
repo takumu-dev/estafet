@@ -150,9 +150,14 @@ export function keyOf(object: FactoryObject): string {
   return `${object.kind}/${"area" in object ? object.area : ""}/${object.name}`;
 }
 
+/** How the factory file names the dock where a vehicle starts. */
+export function startAt(area: string, dock: string): string {
+  return `${area}/${dock}`;
+}
+
 /** The dock where a vehicle is at the start. It is undefined when there is no such dock. */
 export function startOf(factory: Factory, vehicle: Vehicle): FloorObject | undefined {
   return floorObjects(factory).find(
-    (object) => object.kind === "dock" && `${object.area}/${object.name}` === vehicle.start,
+    (object) => object.kind === "dock" && startAt(object.area, object.name) === vehicle.start,
   );
 }

@@ -13,8 +13,14 @@ import {
 } from "../changes.js";
 import type { FactoryError } from "../editor-source.js";
 import { placeTypes, type Factory, type Position } from "../factory.js";
-import { deviceOf, floorObjects, type FactoryObject, type FloorObject } from "../objects.js";
-import { findProduct, productName, type Product, type ProductKind } from "../products.js";
+import {
+  deviceOf,
+  floorObjects,
+  startAt,
+  type FactoryObject,
+  type FloorObject,
+} from "../objects.js";
+import { productKey, productText, type Product, type ProductKind } from "../products.js";
 import { kindText, placeTypeText } from "../text.js";
 import { AcceptsFields } from "./accepts-fields.js";
 import { NameField, NumberField, SelectField } from "./fields.js";
@@ -92,6 +98,9 @@ export function ObjectPanel(props: ObjectPanelProps): ReactElement {
                 onChange={(rows) => {
                   onChange(setCells(factory, object, { rows }), "rows");
                 }}
+                onRestore={() => {
+                  onChange(factory, "rows");
+                }}
               />
               <NumberField
                 label="Columns"
@@ -101,6 +110,9 @@ export function ObjectPanel(props: ObjectPanelProps): ReactElement {
                 isWhole
                 onChange={(columns) => {
                   onChange(setCells(factory, object, { columns }), "columns");
+                }}
+                onRestore={() => {
+                  onChange(factory, "columns");
                 }}
               />
             </div>
@@ -128,6 +140,9 @@ export function ObjectPanel(props: ObjectPanelProps): ReactElement {
               onChange={(count) => {
                 onChange(setPlaces(factory, object, { count }), "count");
               }}
+              onRestore={() => {
+                onChange(factory, "count");
+              }}
             />
           </>
         )}
@@ -139,6 +154,9 @@ export function ObjectPanel(props: ObjectPanelProps): ReactElement {
             accepts={device.accepts ?? {}}
             onChange={(accepts, field) => {
               onChange(setAccepts(factory, object, accepts), field);
+            }}
+            onRestore={(field) => {
+              onChange(factory, field);
             }}
           />
         )}
@@ -176,7 +194,7 @@ function removeText(object: FactoryObject): string {
 function dockOptions(factory: Factory, start: string): { value: string; text: string }[] {
   const docks = floorObjects(factory)
     .filter((object) => object.kind === "dock")
-    .map((dock) => ({ value: `${dock.area}/${dock.name}`, text: `${dock.area}, ${dock.name}` }));
+    .map((dock) => ({ value: startAt(dock.area, dock.name), text: `${dock.area}, ${dock.name}` }));
   return docks.some((dock) => dock.value === start)
     ? docks
     : [{ value: start, text: `${start} (it is not in the factory)` }, ...docks];
@@ -194,23 +212,23 @@ function ProductField({
   if (!kind || !device) {
     return null;
   }
-  const current = productName(device);
-  const isKnown = findProduct(products, kind, device) !== undefined;
+  const current = productKey(device);
   const own = products.filter((product) => product.kind === kind);
+  const isKnown = own.some((product) => productKey(product) === current);
   return (
     <>
       <SelectField
         label={object.kind === "storage" ? "Robot" : "Product"}
         value={current}
         options={[
-          ...(isKnown ? [] : [{ value: current, text: current }]),
+          ...(isKnown ? [] : [{ value: current, text: productText(device, own) }]),
           ...own.map((product) => ({
-            value: productName(product),
-            text: productName(product) + (product.type === null ? "" : ` (${product.type})`),
+            value: productKey(product),
+            text: productText(product, own) + (product.type === null ? "" : ` (${product.type})`),
           })),
         ]}
         onChange={(value) => {
-          const product = own.find((one) => productName(one) === value);
+          const product = own.find((one) => productKey(one) === value);
           if (product) {
             onChange(selectProduct(factory, object, product));
           }
@@ -250,6 +268,9 @@ function PositionFields({
           onChange={(value) => {
             move([value, y], "x");
           }}
+          onRestore={() => {
+            onChange(factory, "x");
+          }}
         />
         <NumberField
           label="y"
@@ -257,6 +278,9 @@ function PositionFields({
           value={y}
           onChange={(value) => {
             move([x, value], "y");
+          }}
+          onRestore={() => {
+            onChange(factory, "y");
           }}
         />
       </div>
@@ -270,6 +294,9 @@ function PositionFields({
             max={360}
             onChange={(value) => {
               onChange(turnObject(factory, object, value), "turn");
+            }}
+            onRestore={() => {
+              onChange(factory, "turn");
             }}
           />
           <button

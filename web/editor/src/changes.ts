@@ -1,6 +1,6 @@
 import type { Accepts, Area, Device, Factory, Places, Position, Vehicle } from "./factory.js";
 import { minus, normalTurn, plus, round } from "./geometry.js";
-import { floorObjectsOf, type FactoryObject, type FloorObject } from "./objects.js";
+import { floorObjectsOf, startAt, type FactoryObject, type FloorObject } from "./objects.js";
 import { addressOf, type Product } from "./products.js";
 
 /*
@@ -182,7 +182,7 @@ export function renameObject(
       return changeEntry(factory, object, (entry) => ({ ...entry, name }));
     case "dock": {
       const renamed = changeEntry(factory, object, (entry) => ({ ...entry, name }));
-      return replaceStart(renamed, `${object.area}/${object.name}`, `${object.area}/${name}`);
+      return replaceStart(renamed, startAt(object.area, object.name), startAt(object.area, name));
     }
     case "vehicle":
       return changeVehicles(factory, (entry) =>
@@ -204,8 +204,8 @@ function renameArea(factory: Factory, from: string, to: string): Factory {
     Object.entries(factory.areas).map(([name, area]) => [name === from ? to : name, area]),
   );
   return changeVehicles({ ...factory, areas }, (vehicle) =>
-    vehicle.start.startsWith(`${from}/`)
-      ? { ...vehicle, start: `${to}/${vehicle.start.slice(from.length + 1)}` }
+    vehicle.start.startsWith(startAt(from, ""))
+      ? { ...vehicle, start: startAt(to, vehicle.start.slice(from.length + 1)) }
       : vehicle,
   );
 }
@@ -227,7 +227,7 @@ export function selectProduct(factory: Factory, object: FactoryObject, product: 
     address: addressOf(product, device.name),
     // The settings are only for the old plugin.
     settings: undefined,
-    ...(product.type !== null && { type: product.type }),
+    ...(object.kind === "machine" && product.type !== null && { type: product.type }),
   }));
 }
 

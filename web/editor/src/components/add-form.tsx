@@ -2,7 +2,7 @@ import { useState, type ReactElement } from "react";
 import type { Addition } from "../additions.js";
 import { placeTypes, type Factory } from "../factory.js";
 import { floorObjects } from "../objects.js";
-import { productName, type Product, type ProductKind } from "../products.js";
+import { productText, type Product, type ProductKind } from "../products.js";
 import { capitalize, placeTypeText } from "../text.js";
 import { SelectField } from "./fields.js";
 
@@ -92,7 +92,7 @@ function choicesOf(factory: Factory, products: readonly Product[], area: string)
   const hasStorage = factory.areas[area]?.storage !== undefined;
   return [
     ...ofKind("MACHINE").map((product) => ({
-      text: `${capitalize(product.type ?? "machine")}: ${productName(product)}`,
+      text: `${capitalize(product.type ?? "machine")}: ${productText(product, products)}`,
       group: "Machines",
       needsArea: true,
       make: (name: string) => ({ kind: "machine" as const, area: name, product }),
@@ -104,7 +104,7 @@ function choicesOf(factory: Factory, products: readonly Product[], area: string)
       make: (name: string) => ({ kind: "places" as const, area: name, type }),
     })),
     ...ofKind("STORAGE_ROBOT").map((product) => ({
-      text: `Storage rack: ${productName(product)}`,
+      text: `Storage rack: ${productText(product, products)}`,
       group: "Places",
       needsArea: true,
       refusal: hasStorage ? `The area ${area} already has a storage rack.` : undefined,
@@ -117,14 +117,14 @@ function choicesOf(factory: Factory, products: readonly Product[], area: string)
       make: (name) => ({ kind: "dock", area: name }),
     },
     ...ofKind("VEHICLE").map((product) => ({
-      text: `Vehicle: ${productName(product)}`,
+      text: `Vehicle: ${productText(product, products)}`,
       group: "Transport",
       needsArea: false,
       refusal: hasDock ? undefined : "A vehicle needs a dock. Add a dock first.",
       make: () => manager && { kind: "vehicle" as const, product, manager },
     })),
     ...ofKind("ARM").map((product) => ({
-      text: `Area with the arm ${productName(product)}`,
+      text: `Area with the arm ${productText(product, products)}`,
       group: "Areas",
       needsArea: false,
       make: () => ({ kind: "area" as const, product }),

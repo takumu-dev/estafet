@@ -12,6 +12,8 @@ interface NumberFieldProps extends Limits {
   value: number | undefined;
   step?: number;
   onChange: (value: number) => void;
+  /** Gives the factory that the page has now back, when a later number is wrong. */
+  onRestore: () => void;
   /** With it, the field can be empty. Then there is no limit. */
   onEmpty?: () => void;
 }
@@ -20,27 +22,20 @@ interface NumberFieldProps extends Limits {
 interface Draft {
   readonly text: string;
   readonly isWrong: boolean;
-  /** The value before the user started to write. */
-  readonly before: number | undefined;
+  /** Gives the factory back that was there before the user started to write. */
+  readonly restore: () => void;
 }
 
 /**
- * A number that changes the factory while the user writes it. With a wrong number, the factory has the
- * value from before. If not, 20 columns would become 2, because the user writes this digit first.
+ * A number that changes the factory while the user writes it. With a wrong number, the factory is the one
+ * from before. If not, 20 columns would become 2, because the user writes this digit first.
  */
 export function NumberField(props: NumberFieldProps): ReactElement {
-  const { label, unit, value, min, max, step = 1, onChange, onEmpty } = props;
+  const { label, unit, value, min, max, step = 1, onChange, onRestore, onEmpty } = props;
   // It is undefined when the user does not write in the field. The field then shows the factory.
   const [draft, setDraft] = useState<Draft>();
   const id = useId();
   const isWrong = draft?.isWrong ?? false;
-  const change = (next: number | undefined): void => {
-    if (next === undefined) {
-      onEmpty?.();
-    } else {
-      onChange(next);
-    }
-  };
   return (
     <div className="field">
       <label htmlFor={id}>
@@ -58,14 +53,16 @@ export function NumberField(props: NumberFieldProps): ReactElement {
         aria-invalid={isWrong}
         aria-describedby={isWrong ? `${id}-rule` : undefined}
         onChange={({ currentTarget: input }) => {
-          const before = draft ? draft.before : value;
+          const restore = draft?.restore ?? onRestore;
           const isEmpty = input.value === "" && !input.validity.badInput;
           const isCorrect = isEmpty ? onEmpty !== undefined : isAllowed(input.valueAsNumber, props);
-          setDraft({ text: input.value, isWrong: !isCorrect, before });
+          setDraft({ text: input.value, isWrong: !isCorrect, restore });
           if (!isCorrect) {
-            change(before);
+            restore();
+          } else if (isEmpty) {
+            onEmpty?.();
           } else {
-            change(isEmpty ? undefined : input.valueAsNumber);
+            onChange(input.valueAsNumber);
           }
         }}
         onBlur={() => {

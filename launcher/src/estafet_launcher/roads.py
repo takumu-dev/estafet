@@ -29,6 +29,12 @@ _NEIGHBORS = tuple(
 )
 
 
+def _shortest(one: _Cell, other: _Cell) -> float:
+    """Return the length of the way between two points of the grid without an object."""
+    dx, dy = abs(one[0] - other[0]), abs(one[1] - other[1])
+    return (max(dx, dy) + (math.sqrt(2) - 1) * min(dx, dy)) * _GRID
+
+
 def _cells_near(item: Footprint) -> Iterator[_Cell]:
     """Return the points of the grid where a vehicle is too near to an object."""
     # No point that is farther away than this can be too near, so the check does not look at it.
@@ -59,23 +65,51 @@ class Roads:
 
     def distances(self, start: Point, ends: Mapping[str, Point]) -> dict[str, float]:
         """Return how far it is from a point to other points, for each one with a path."""
-        found: dict[str, float] = {}
-        cells = {name: self._cell(end) for name, end in ends.items()}
         first = self._cell(start)
         if first is None:
-            return found
-        distances = {first: 0.0}
-        waiting = [(0.0, first)]
-        while waiting and len(found) < len(ends):
-            distance, cell = heapq.heappop(waiting)
-            if distance > distances[cell]:
+            return {}
+        found: dict[str, float] = {}
+        for name, end in ends.items():
+            last = self._cell(end)
+            if last is None:
                 continue
-            found |= {name: distance for name, end in cells.items() if end == cell}
-            for neighbor, step in self._neighbors(cell):
-                if distance + step < distances.get(neighbor, math.inf):
-                    distances[neighbor] = distance + step
-                    heapq.heappush(waiting, (distance + step, neighbor))
+            distances = self._search(first, last)
+            if last in distances:
+                found[name] = distances[last]
+            else:
+                # Without a path, the search looked at each point that a vehicle can go to.
+                reached = {other: self._cell(point) for other, point in ends.items()}
+                return {
+                    other: distances[cell]
+                    for other, cell in reached.items()
+                    if cell is not None and cell in distances
+                }
         return found
+
+    def _search(self, first: _Cell, last: _Cell) -> dict[_Cell, float]:
+        """Look for the shortest path, and return how far it is to each point of the search.
+
+        The search first looks at the points on the straight way to the end, so it is fast also in a
+        large factory.
+        """
+        distances = {first: 0.0}
+        left = _shortest(first, last)
+        waiting = [(left, left, first)]
+        done: set[_Cell] = set()
+        while waiting:
+            _, _, cell = heapq.heappop(waiting)
+            if cell == last:
+                break
+            if cell in done:
+                continue
+            done.add(cell)
+            for neighbor, step in self._neighbors(cell):
+                distance = distances[cell] + step
+                if distance < distances.get(neighbor, math.inf):
+                    distances[neighbor] = distance
+                    left = _shortest(neighbor, last)
+                    heapq.heappush(waiting, (distance + left, left, neighbor))
+        return distances
 
     def _neighbors(self, cell: _Cell) -> Iterator[tuple[_Cell, float]]:
         for dx, dy, step in _NEIGHBORS:

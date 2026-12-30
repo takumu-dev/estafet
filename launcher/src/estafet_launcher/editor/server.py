@@ -10,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, cast, override
 
-from estafet_launcher.editor.factory_editor import FactoryEditor
+from estafet_launcher.editor.factory_editor import LARGEST_NUMBER, FactoryEditor
 from estafet_launcher.editor.graphql_api import GraphQLApi
 
 _API = "/graphql"
@@ -38,9 +38,15 @@ class _Refusal:
     reason: str
 
 
+def _whole_number(text: str) -> int | float:
+    """Read a whole number of a browser, which writes a large number in the same form."""
+    number = int(text)
+    return number if abs(number) <= LARGEST_NUMBER else float(text)
+
+
 def _parse(body: bytes) -> _Request | _Refusal:
     try:
-        content = json.loads(body)
+        content = json.loads(body, parse_int=_whole_number)
     except ValueError, RecursionError:
         return _Refusal(HTTPStatus.BAD_REQUEST, "The request is not JSON.")
     match content:

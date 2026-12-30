@@ -86,6 +86,13 @@ describe("a change of the factory", () => {
     expect(changed.vehicles).toMatchObject([{ model: "V1" }, { model: "V2" }]);
   });
 
+  it("gives a type only to a machine", () => {
+    const arm = { ...exampleOtherArm, type: "arm" };
+    const changed = selectProduct(exampleFactory, find(exampleFactory, "$.areas.bay.arm"), arm);
+    expect(changed.areas["bay"]?.arm).toMatchObject({ plugin: exampleOtherArm.plugin });
+    expect(changed.areas["bay"]?.arm).not.toHaveProperty("type");
+  });
+
   it("writes 0 and not -0 into the file", () => {
     const changed = moveTo(exampleFactory, find(exampleFactory, wash), [-0.0001, 0]);
     expect(findOnFloor(changed, wash).entry.position).toEqual([0, 0]);

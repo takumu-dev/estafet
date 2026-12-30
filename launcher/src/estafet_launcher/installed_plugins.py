@@ -3,6 +3,7 @@
 import hashlib
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 from estafet_launcher.device_programs import DEVICES_FILE
@@ -12,6 +13,14 @@ from estafet_launcher.input_files import (
     SimulatedDevice,
     read_simulated_devices,
 )
+from estafet_launcher.problems import FactoryProblem
+
+
+@dataclass(frozen=True, slots=True)
+class WrongPlugins:
+    """Why the start command cannot use the plugins of a factory."""
+
+    problems: tuple[FactoryProblem, ...]
 
 
 def _repeated(devices: Iterable[SimulatedDevice]) -> Iterator[str]:
@@ -39,7 +48,7 @@ def _devices_of(
 
 def installed_plugins(
     folder: Path, factory: Factory, api_folder: Path
-) -> dict[str, tuple[SimulatedDevice, ...]] | FileProblems:
+) -> dict[str, tuple[SimulatedDevice, ...]] | WrongPlugins:
     """Return the simulated devices of each plugin that the factory uses from the folder.
 
     A plugin without the file has no simulated devices of its own.
@@ -49,13 +58,15 @@ def installed_plugins(
         name: _devices_of(folder, name, api_folder) for name in names if (folder / name).is_dir()
     }
     problems = [
-        problem
-        for devices in found.values()
+        FactoryProblem(
+            text, tuple(device.name for _, device in factory.devices if device.plugin == name)
+        )
+        for name, devices in found.items()
         if isinstance(devices, FileProblems)
-        for problem in devices.problems
+        for text in devices.problems
     ]
     if problems:
-        return FileProblems(tuple(problems))
+        return WrongPlugins(tuple(problems))
     return {
         name: devices for name, devices in found.items() if not isinstance(devices, FileProblems)
     }

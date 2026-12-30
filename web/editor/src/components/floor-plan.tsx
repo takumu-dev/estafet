@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactElement } from "react";
+import { flushSync } from "react-dom";
 import type { CheckedFactory } from "../checked-factory.js";
 import type { Point, Shape } from "../editor-source.js";
 import type { Factory, Position } from "../factory.js";
@@ -160,6 +161,10 @@ export function FloorPlan(props: FloorPlanProps): ReactElement {
   );
   const areas = objects.filter((object) => object.kind === "area");
   const vehicles = objects.filter((object) => object.kind === "vehicle");
+  const areaNames = Object.keys(factory.areas);
+  // An area can get a new name while the mouse is on one of its objects, and the element must stay.
+  const keyOf = (area: string, path: string): string =>
+    `${String(areaNames.indexOf(area))}${path.slice(`$.areas.${area}`.length)}`;
   return (
     <svg
       ref={plan}
@@ -170,8 +175,12 @@ export function FloorPlan(props: FloorPlanProps): ReactElement {
       onPointerDownCapture={() => {
         // The click selects a different object before a field loses the focus. The new name in the
         // field would then be lost.
-        if (document.activeElement instanceof HTMLElement) {
-          document.activeElement.blur();
+        const { activeElement } = document;
+        if (activeElement instanceof HTMLElement) {
+          // The page must have the new name of an area before the click selects one of its objects.
+          flushSync(() => {
+            activeElement.blur();
+          });
         }
       }}
       onPointerDown={() => {
@@ -186,15 +195,16 @@ export function FloorPlan(props: FloorPlanProps): ReactElement {
       <Grid view={view} />
       {floorObjects(factory).map((object) => (
         <Reach
-          key={object.path}
+          key={keyOf(object.area, object.path)}
           center={plus(object.entry.position, movementOf(object))}
           radius={checked.shapeOf(object)?.reach ?? 0}
         />
       ))}
       {areas.map((area) => (
         <AreaName
-          key={area.path}
+          key={keyOf(area.name, area.path)}
           area={area}
+          hasError={checked.errorsOf(area).length > 0}
           top={topOfArea(area, checked)}
           by={movementOf(area)}
           {...propsOf(area)}
@@ -203,7 +213,7 @@ export function FloorPlan(props: FloorPlanProps): ReactElement {
       {/* An arm is small, so it is above the other objects. */}
       {items.map((object) => (
         <FloorItem
-          key={object.path}
+          key={keyOf(object.area, object.path)}
           object={object}
           checked={checked}
           by={movementOf(object)}
@@ -323,12 +333,19 @@ function AreaName({
   area,
   top,
   by,
+  hasError,
   ...props
-}: { area: AreaObject; top: number; by: Position } & ObjectProps): ReactElement {
+}: {
+  area: AreaObject;
+  top: number;
+  by: Position;
+  hasError: boolean;
+} & ObjectProps): ReactElement {
   const [x, y] = toSvg(plus([area.entry.arm.position[0], top], by));
   return (
     <g {...props} transform={`translate(${String(x)} ${String(y - 0.2)})`}>
       <text className="plan-area-name">{area.name}</text>
+      {hasError && <ErrorMark transform="translate(0 -0.22)" />}
     </g>
   );
 }
@@ -439,12 +456,16 @@ function Label({
   return (
     <g transform={`${transformOf(position, turn)} ${place}`} aria-hidden="true">
       <text className="plan-name">{name}</text>
-      {hasError && (
-        <g className="plan-error" transform={`rotate(${String(angle)}) translate(0 -0.16)`}>
-          <circle r={0.09} />
-          <text>!</text>
-        </g>
-      )}
+      {hasError && <ErrorMark transform={`rotate(${String(angle)}) translate(0 -0.16)`} />}
+    </g>
+  );
+}
+
+function ErrorMark({ transform }: { transform: string }): ReactElement {
+  return (
+    <g className="plan-error" transform={transform} aria-hidden="true">
+      <circle r={0.09} />
+      <text>!</text>
     </g>
   );
 }

@@ -7,9 +7,11 @@ import { NumberField } from "./fields.js";
 export function AcceptsFields({
   accepts,
   onChange,
+  onRestore,
 }: {
   accepts: Accepts;
   onChange: (accepts: Accepts, field: string) => void;
+  onRestore: (field: string) => void;
 }): ReactElement {
   return (
     <>
@@ -39,6 +41,9 @@ export function AcceptsFields({
           onChange={(value) => {
             onChange({ ...accepts, max_width: value }, "max_width");
           }}
+          onRestore={() => {
+            onRestore("max_width");
+          }}
           onEmpty={() => {
             onChange({ ...accepts, max_width: undefined }, "max_width");
           }}
@@ -51,6 +56,9 @@ export function AcceptsFields({
           step={0.001}
           onChange={(value) => {
             onChange({ ...accepts, max_mass: value }, "max_mass");
+          }}
+          onRestore={() => {
+            onRestore("max_mass");
           }}
           onEmpty={() => {
             onChange({ ...accepts, max_mass: undefined }, "max_mass");
