@@ -1,4 +1,4 @@
-"""The limits of a run in 3D before a release."""
+"""What must be correct in a run in 3D before a release."""
 
 from collections.abc import Iterator
 
@@ -9,8 +9,17 @@ _LARGEST_EXTRA_TIME = 0.10
 _SMALLEST_WORLD_SPEED = 0.95
 
 
-def missed_limits(run: RunResult) -> Iterator[str]:
-    """Return one sentence for each limit that the run did not keep."""
+def problems_of(run: RunResult) -> Iterator[str]:
+    """Return one sentence for each reason why the run is not good enough for a release."""
+    if run.version.endswith("-dirty"):
+        yield f"The version {run.version} has changes that are in no commit."
+    for error in run.planner_errors:
+        yield f"The planner made a plan with an error: {error}"
+    if not run.is_search_complete:
+        yield (
+            "The computer was too slow for the full search of the first plan, "
+            "so this plan is not correct for a comparison."
+        )
     extra_time = run.actual.total_seconds / run.first_plan.total_seconds - 1
     if extra_time > _LARGEST_EXTRA_TIME:
         yield (

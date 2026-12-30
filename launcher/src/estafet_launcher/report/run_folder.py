@@ -6,7 +6,8 @@ import sqlite3
 from collections.abc import Iterable, Iterator
 from contextlib import closing
 from pathlib import Path
-from typing import Any
+
+from estafet_common.run_file import RunFile, RunFileError, read_run_file
 
 from estafet_launcher.input_files import FileProblems
 from estafet_launcher.report.run_result import Outcome, RunResult
@@ -30,12 +31,10 @@ def _messages(log: str, program: str) -> Iterator[str]:
             yield entry["message"]
 
 
-def _late_processes(history: sqlite3.Connection, run_file: dict[str, Any]) -> int:
+def _late_processes(history: sqlite3.Connection, run_file: RunFile) -> int:
     """Count the processes that started after the planned time of their time limit."""
-    machine_types = {machine["name"]: machine["type"] for machine in run_file["machines"]}
-    planned = {
-        (limit["after"], limit["before"]): limit["planned"] for limit in run_file["time_limits"]
-    }
+    machine_types = {machine.name: machine.type for machine in run_file.machines}
+    planned = {(limit.after, limit.before): limit.planned for limit in run_file.time_limits}
     waits: Iterable[tuple[str, str, float]] = history.execute(
         "SELECT previous_device, device, seconds_since_previous FROM process"
         " WHERE seconds_since_previous IS NOT NULL"
@@ -51,8 +50,13 @@ def read_run(folder: Path) -> RunResult | FileProblems:
     histories = list(folder.glob("*.sqlite"))
     if len(histories) != 1:
         return FileProblems((f"The folder {folder} must have one SQLite file with a run.",))
-    log = (folder / LOG_FILE).read_text(encoding="utf-8")
-    run_file = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+    run_file = read_run_file(folder / "run.json")
+    if isinstance(run_file, RunFileError):
+        return FileProblems((f"The run file is not correct: {run_file.reason}",))
+    try:
+        log = (folder / LOG_FILE).read_text(encoding="utf-8")
+    except OSError as error:
+        return FileProblems((f"The output of the start command is missing: {error}",))
 
     address = f"{histories[0].resolve().as_uri()}?mode=ro"
     with closing(sqlite3.connect(address, uri=True)) as history:
@@ -63,9 +67,12 @@ def read_run(folder: Path) -> RunResult | FileProblems:
             return FileProblems((f"The run is not complete. Its state is: {state}.",))
         plan = history.execute(
             "SELECT total_seconds, late_processes, rejected_parts,"
-            " rule_total_seconds, rule_late_processes, rule_rejected_parts"
+            " rule_total_seconds, rule_late_processes, rule_rejected_parts, stopped_by_time"
             " FROM plan WHERE number = 1"
         ).fetchone()
+        errors = history.execute(
+            "SELECT planner_error FROM plan WHERE planner_error IS NOT NULL ORDER BY number"
+        ).fetchall()
         late = _late_processes(history, run_file)
 
     speeds = [
@@ -86,6 +93,8 @@ def read_run(folder: Path) -> RunResult | FileProblems:
         version=version,
         first_plan=Outcome(*plan[:3]),
         actual=Outcome(actual_seconds, late, rejected),
-        simple_rule=Outcome(*plan[3:]),
+        simple_rule=Outcome(*plan[3:6]),
         world_speed=speeds[-1],
+        planner_errors=tuple(error for (error,) in errors),
+        is_search_complete=not plan[6],
     )

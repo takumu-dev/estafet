@@ -64,8 +64,9 @@ To remove Estafet, delete its folder and its Docker images:
 docker image rm $(docker image ls --quiet --filter "reference=estafet-*")
 ```
 
-Docker also keeps a cache of the builds. The command `docker builder prune` removes it, but also the
-cache of your other projects.
+After an update, Docker also keeps the older images, but without a name. It keeps a cache of the builds
+too. The commands `docker image prune` and `docker builder prune` remove these, but also those of your
+other projects.
 
 A device can be missing at the start, for example because its address in the factory file
 is wrong. The run then shows a warning with this address after 30 seconds, and waits for the
@@ -212,7 +213,7 @@ If two machines of one type are in the same area, the planner selects the best o
 part. If they are in different areas, a part goes to the machine in its own area, or to the
 first one in the factory file.
 
-In the scenario `full-run` with 12 parts, the simple rule needs 75.1 minutes and rejects 4
+In the scenario `full-run` with 12 parts, the simple rule needs 98.5 minutes and rejects 3
 parts. The plan of the solver needs 63.5 minutes and rejects no part. The SQLite file of
 each run has this comparison:
 

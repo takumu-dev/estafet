@@ -38,5 +38,5 @@ docker run --rm --user "$(id -u):$(id -g)" --network none --volume "$folder:/run
   --entrypoint /opt/estafet/bin/python "estafet-launcher:${images:-local}" \
   -m estafet_launcher.report /run-folder >"$folder/report.md" || result=$?
 cat "$folder/report.md"
-[ "$result" -eq 0 ] || fail "The run did not keep the limits of a release. Its files are in $folder"
-echo "The run kept all limits. The report is in $folder/report.md"
+[ "$result" -eq 0 ] || fail "The run is not good enough for a release, or it has no report. Its files are in $folder"
+echo "The run is good enough for a release. The report is in $folder/report.md"
