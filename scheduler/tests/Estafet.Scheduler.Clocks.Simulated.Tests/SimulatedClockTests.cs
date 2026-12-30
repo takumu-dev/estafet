@@ -96,7 +96,8 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         await StartServerAsync();
         await WaitForTimeAsync(1);
 
-        await LetTimePassAsync(seconds: 500);
+        await LetTimePassAsync(seconds: (int)ConnectionKeeper.Limit.TotalSeconds);
+        await LetTimePassSlowlyAsync(seconds: 60);
 
         Assert.Equal(
             new ClockEnd(reason, "arm-2"),
@@ -319,6 +320,17 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         {
             _realTime.Advance(TimeSpan.FromSeconds(1));
             await Task.Delay(20, Cancellation);
+        }
+    }
+
+    /// <summary>The clock asks the world with a limit of a few seconds. A slow computer needs more
+    /// real time for the answer.</summary>
+    private async Task LetTimePassSlowlyAsync(int seconds)
+    {
+        for (int second = 0; second < seconds && !_running.IsCompleted; second++)
+        {
+            _ = await Task.WhenAny(_running, Task.Delay(500, Cancellation));
+            _realTime.Advance(TimeSpan.FromSeconds(1));
         }
     }
 
