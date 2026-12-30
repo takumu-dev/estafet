@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Tests need no XML comments. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="../../src/Estafet.Scheduler.Core/Estafet.Scheduler.Core.csproj" />
+    <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Brontavel/Estafet.Scheduler.Plugins.Brontavel.csproj" />
+    <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
+  </ItemGroup>
+  <!-- Puts the plugin with all its libraries into a plugin folder, as a user does. -->
+  <Target Name="PublishPlugin" AfterTargets="Build">
+    <MSBuild Projects="../../src/Estafet.Scheduler.Plugins.Brontavel/Estafet.Scheduler.Plugins.Brontavel.csproj" Targets="Publish" Properties="NoBuild=true;PublishDir=$(MSBuildProjectDirectory)/$(OutDir)plugins/brontavel/" />
+  </Target>
+</Project>

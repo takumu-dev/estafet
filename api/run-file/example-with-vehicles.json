@@ -1,0 +1,354 @@
+{
+  "run": "20261226-120000-example",
+  "version": "0.1.0",
+  "seed": 1,
+  "factory_file": "version: 1\nname: standard\n",
+  "scenario_file": "version: 1\nname: example\n",
+  "factory": "standard",
+  "scenario": "example",
+  "planned_arm_move": 17,
+  "longest_delay": 600,
+  "arms": [
+    {
+      "name": "arm-2",
+      "area": "inspection",
+      "plugin": "ostrimek",
+      "vendor": "Ostrimek",
+      "model": "T6",
+      "address": "http://arm-2:50051",
+      "settings": {},
+      "accepted_types": ["A", "B", "C"],
+      "x": 4,
+      "y": 0
+    },
+    {
+      "name": "arm-1",
+      "area": "machining",
+      "plugin": "brontavel",
+      "vendor": "Brontavel",
+      "model": "B6",
+      "address": "/arm_1",
+      "settings": {},
+      "accepted_types": ["A", "B", "C"],
+      "x": 0,
+      "y": 4
+    }
+  ],
+  "machines": [
+    {
+      "name": "inspection-1",
+      "area": "inspection",
+      "plugin": "okulavo",
+      "vendor": "Okulavo",
+      "model": "S2",
+      "address": "http://inspection-1:8080",
+      "settings": {},
+      "accepted_types": ["A", "B", "C"],
+      "type": "inspection"
+    },
+    {
+      "name": "cnc-1",
+      "area": "machining",
+      "plugin": "frasmark",
+      "vendor": "Frasmark",
+      "model": "M5",
+      "address": "opc.tcp://cnc-1:4840",
+      "settings": {},
+      "accepted_types": ["A", "B", "C"],
+      "type": "cnc"
+    }
+  ],
+  "storage_robots": [],
+  "places": [
+    {
+      "name": "waiting-1",
+      "area": "inspection",
+      "type": "waiting",
+      "x": 3.625,
+      "y": 0.55,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "waiting-2",
+      "area": "inspection",
+      "type": "waiting",
+      "x": 3.775,
+      "y": 0.55,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "waiting-3",
+      "area": "inspection",
+      "type": "waiting",
+      "x": 3.925,
+      "y": 0.55,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "waiting-4",
+      "area": "inspection",
+      "type": "waiting",
+      "x": 4.075,
+      "y": 0.55,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "waiting-5",
+      "area": "inspection",
+      "type": "waiting",
+      "x": 4.225,
+      "y": 0.55,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "waiting-6",
+      "area": "inspection",
+      "type": "waiting",
+      "x": 4.375,
+      "y": 0.55,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "inspection-1",
+      "area": "inspection",
+      "type": "machine",
+      "x": 4.7,
+      "y": 0,
+      "z": 0.45,
+      "turn": 6.2832
+    },
+    {
+      "name": "inspection-dock-1",
+      "area": "inspection",
+      "type": "dock",
+      "x": 3.65,
+      "y": -0.65,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "inspection-dock-2",
+      "area": "inspection",
+      "type": "dock",
+      "x": 4.35,
+      "y": -0.65,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "rack-1",
+      "area": "machining",
+      "type": "waiting",
+      "x": -0.375,
+      "y": 4.6,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "rack-2",
+      "area": "machining",
+      "type": "waiting",
+      "x": -0.225,
+      "y": 4.6,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "rack-3",
+      "area": "machining",
+      "type": "waiting",
+      "x": -0.075,
+      "y": 4.6,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "rack-4",
+      "area": "machining",
+      "type": "waiting",
+      "x": 0.075,
+      "y": 4.6,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "rack-5",
+      "area": "machining",
+      "type": "waiting",
+      "x": 0.225,
+      "y": 4.6,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "rack-6",
+      "area": "machining",
+      "type": "waiting",
+      "x": 0.375,
+      "y": 4.6,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "cnc-1",
+      "area": "machining",
+      "type": "machine",
+      "x": -0.7,
+      "y": 4,
+      "z": 0.45,
+      "turn": 3.1416
+    },
+    {
+      "name": "machining-dock-1",
+      "area": "machining",
+      "type": "dock",
+      "x": -0.35,
+      "y": 3.35,
+      "z": 0.45,
+      "turn": 1.5708
+    },
+    {
+      "name": "machining-dock-2",
+      "area": "machining",
+      "type": "dock",
+      "x": 0.35,
+      "y": 3.35,
+      "z": 0.45,
+      "turn": 1.5708
+    }
+  ],
+  "programs": [{ "machine_type": "inspection", "number": 1, "duration": 20 }],
+  "time_limits": [],
+  "parts": [
+    {
+      "name": "A1",
+      "type": "A",
+      "shape": "plate",
+      "length": 0.12,
+      "width": 0.05,
+      "height": 0.025,
+      "material": "aluminum",
+      "mass": 0.4,
+      "start": "waiting-1",
+      "steps": [{ "machine_type": "inspection", "program": 1 }],
+      "end_type": "waiting",
+      "arrival": null
+    },
+    {
+      "name": "B1",
+      "type": "B",
+      "shape": "block",
+      "length": 0.05,
+      "width": 0.05,
+      "height": 0.08,
+      "material": "steel",
+      "mass": 0.6,
+      "start": "waiting-2",
+      "steps": [{ "machine_type": "inspection", "program": 1 }],
+      "end_type": "waiting",
+      "arrival": null
+    },
+    {
+      "name": "C1",
+      "type": "C",
+      "shape": "tube",
+      "length": 0.05,
+      "width": 0.05,
+      "height": 0.08,
+      "material": "plastic",
+      "mass": 0.1,
+      "start": "waiting-3",
+      "steps": [{ "machine_type": "inspection", "program": 1 }],
+      "end_type": "waiting",
+      "arrival": null
+    }
+  ],
+  "obstacles": [
+    {
+      "name": "arm-2",
+      "corners": [
+        [3.91, -0.09],
+        [4.09, -0.09],
+        [4.09, 0.09],
+        [3.91, 0.09]
+      ]
+    },
+    {
+      "name": "arm-1",
+      "corners": [
+        [-0.09, 3.91],
+        [0.09, 3.91],
+        [0.09, 4.09],
+        [-0.09, 4.09]
+      ]
+    },
+    {
+      "name": "inspection-1",
+      "corners": [
+        [4.5, 0.25],
+        [4.5, -0.25],
+        [5.05, -0.25],
+        [5.05, 0.25]
+      ]
+    },
+    {
+      "name": "cnc-1",
+      "corners": [
+        [-0.5, 3.68],
+        [-0.5, 4.32],
+        [-1.2, 4.32],
+        [-1.2, 3.68]
+      ]
+    },
+    {
+      "name": "waiting",
+      "corners": [
+        [3.55, 0.43],
+        [4.45, 0.43],
+        [4.45, 0.67],
+        [3.55, 0.67]
+      ]
+    },
+    {
+      "name": "rack",
+      "corners": [
+        [-0.45, 4.48],
+        [0.45, 4.48],
+        [0.45, 4.72],
+        [-0.45, 4.72]
+      ]
+    }
+  ],
+  "fleet": {
+    "manager": {
+      "name": "fleet-1",
+      "plugin": "trolvanti",
+      "vendor": "Trolvanti",
+      "model": "Fleet",
+      "address": "http://fleet-1:8080",
+      "settings": {}
+    },
+    "vehicles": [
+      { "name": "vehicle-1", "vendor": "Trolvanti", "model": "V1", "start": "machining-dock-1" },
+      { "name": "vehicle-2", "vendor": "Trolvanti", "model": "V1", "start": "inspection-dock-2" }
+    ],
+    "vehicle_size": { "length": 0.5, "width": 0.4, "clearance": 0.05 },
+    "docks": [
+      { "name": "inspection-dock-1", "approach_x": 3.65, "approach_y": -1.2702 },
+      { "name": "inspection-dock-2", "approach_x": 4.35, "approach_y": -1.2702 },
+      { "name": "machining-dock-1", "approach_x": -0.35, "approach_y": 2.7298 },
+      { "name": "machining-dock-2", "approach_x": 0.35, "approach_y": 2.7298 }
+    ],
+    "planned_trip": { "fixed": 6, "per_meter": 1.8 },
+    "planned_transports": [
+      { "start_area": "inspection", "end_area": "machining", "duration": 20 },
+      { "start_area": "machining", "end_area": "inspection", "duration": 20 }
+    ]
+  }
+}

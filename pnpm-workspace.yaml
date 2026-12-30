@@ -1,0 +1,17 @@
+# Each TypeScript program is a package of this workspace.
+packages:
+  - common/typescript
+  - devices/okulavo-s2
+  - devices/stavrack-h20
+  - devices/trolvanti-fleet
+  - web
+
+# Packages that want to run a script when pnpm installs them. The answer is no when a package works
+# without its script.
+allowBuilds:
+  "@bufbuild/buf": false
+
+peerDependencyRules:
+  allowedVersions:
+    # It asks for TypeScript 5, and it makes the same code with TypeScript 6.
+    "openapi-typescript>typescript": "6"

@@ -1,0 +1,17 @@
+.git/
+build/
+runs/
+plugins/
+**/.venv/
+**/node_modules/
+**/dist/
+**/bin/
+**/obj/
+**/__pycache__/
+**/*_pb2*.py
+**/*_pb2*.pyi
+**/*.generated.ts
+**/src/generated/
+.*_cache/
+# The Blender projects. The 3D world loads only the exported models.
+**/*.blend*

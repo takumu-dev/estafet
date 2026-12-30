@@ -1,0 +1,245 @@
+syntax = "proto3";
+
+// The world program connects the device programs to the simulated hardware.
+//
+// The world program has two versions. In the 3D world, a part moves only when an arm, a vehicle or a
+// storage robot carries it. The physics engine moves the robots and calculates all contacts, and a
+// lock keeps each part on the object that holds it: a hand, a fork, a tray or a place. The world
+// program closes and opens the locks. It looks at the force of the fingers and at the real positions,
+// so no program has to ask for a lock. When the fingers close beside a part, the part gets no lock and
+// stays in its place.
+//
+// The calculated world has no robots: each part is in a place, and the program of an arm, a vehicle or
+// a storage robot says when the part is in a different one. The scheduler cannot reach these services.
+//
+// All lengths are in metres, all angles in radians, all forces in newtons, and all times in seconds
+// on the clock of the run. Positions are in the frame of the factory: x and y are the same as in the
+// factory file, and z is the height above the floor.
+package estafet.world.v1;
+
+// What all devices need. Both versions of the world have it.
+service WorldLink {
+  // Tells which part is in a place.
+  rpc GetPlace(GetPlaceRequest) returns (GetPlaceResponse);
+
+  // Tells that a machine starts the next step of the part that it has, and answers with the problems
+  // that the scenario file plans for this step. A machine without a part gets FAILED_PRECONDITION.
+  rpc StartProcess(StartProcessRequest) returns (StartProcessResponse);
+
+  // Tells how much longer the work of a machine or a vehicle takes, because a person made a problem
+  // during the run. A machine asks at the end of its process, and a vehicle without wheels before the
+  // end of its trip. The first question starts the time of a waiting problem. The device waits for this
+  // time, and then it asks again, until the answer is 0. A vehicle of the 3D world does not ask,
+  // because the answers of Drive tell it to stop.
+  rpc GetDelay(GetDelayRequest) returns (GetDelayResponse);
+
+  // Shows what a machine does. The first request has the name of the machine, and each request sets
+  // the state until the next one. The program of the machine keeps the call open, and sends the state
+  // at each change and again every 2 seconds of real time. After 5 seconds without a request, the
+  // call gets DEADLINE_EXCEEDED. When the call ends, also when the connection is lost, no program
+  // controls the machine, and it shows an error. After a new call for the same machine, the earlier
+  // call has no effect.
+  //
+  // In the 3D world, the signal light has the color of the state, and the machine moves its parts
+  // while it works. This changes no time and no part. The calculated world shows nothing.
+  rpc ShowMachineState(stream ShowMachineStateRequest) returns (ShowMachineStateResponse);
+}
+
+// The hardware of the arms. Only the 3D world has it.
+service ArmHardware {
+  // Moves the joints of an arm smoothly to a target, and answers when the movement ends. An arm does
+  // one movement at a time: a second call gets FAILED_PRECONDITION.
+  rpc MoveJoints(MoveJointsRequest) returns (MoveJointsResponse);
+
+  // Sets the force of each finger. The force stays until the next call. The hand holds a part from the
+  // time when the closed fingers touch it in the correct position, until a call opens them.
+  rpc SetFingerForce(SetFingerForceRequest) returns (SetFingerForceResponse);
+
+  // Reads the real position of a part.
+  rpc GetPart(GetPartRequest) returns (GetPartResponse);
+}
+
+// The hardware of the vehicles. Only the 3D world has it.
+service VehicleHardware {
+  // Lets one vehicle drive. The first request has the name of the vehicle, and each request sets the
+  // speed until the next one. The answers have the real position, approximately 50 times in a second.
+  // The vehicle stops when the call ends, also when the connection is lost.
+  rpc Drive(stream DriveRequest) returns (stream DriveResponse);
+}
+
+// The hardware of the storage robots. Only the 3D world has it.
+service StorageHardware {
+  // Reads the real positions of the three axes of a storage robot. At the start, the fork is in the
+  // middle of the rack and of the lane.
+  rpc GetAxes(GetAxesRequest) returns (GetAxesResponse);
+
+  // Moves the three axes of a storage robot smoothly to a target, and answers when the movement ends.
+  // A robot does one movement at a time: a second call gets FAILED_PRECONDITION.
+  rpc MoveAxes(MoveAxesRequest) returns (MoveAxesResponse);
+}
+
+// The movements of parts without hardware. Only the calculated world has them.
+service CalculatedMoves {
+  // Puts a part into a place immediately. A place that has a different part gets
+  // FAILED_PRECONDITION.
+  rpc PutPart(PutPartRequest) returns (PutPartResponse);
+}
+
+message MoveJointsRequest {
+  // The name of the arm in the factory file. An unknown name gets NOT_FOUND.
+  string arm = 1;
+  // One target for each joint, from the base to the hand.
+  repeated double positions = 2;
+  // How long the movement takes. The minimum is 0.1 seconds.
+  double duration = 3;
+}
+
+message MoveJointsResponse {
+  // The real joint positions at the end of the movement.
+  repeated double positions = 1;
+}
+
+message SetFingerForceRequest {
+  string arm = 1;
+  // A positive force closes the fingers, and a negative force opens them.
+  double force = 2;
+}
+
+message SetFingerForceResponse {}
+
+message GetPartRequest {
+  // The name of the part, for example "B1". An unknown name gets NOT_FOUND.
+  string part = 1;
+}
+
+message GetPartResponse {
+  // The center of the part.
+  double x = 1;
+  double y = 2;
+  double z = 3;
+  // The direction of the long side of the part, seen from above.
+  double turn = 4;
+  // The height of the part when it stands correctly.
+  double height = 5;
+}
+
+message DriveRequest {
+  // The name of the vehicle in the factory file. Only the first request needs it. An unknown name gets
+  // NOT_FOUND.
+  string vehicle = 1;
+  // Metres per second. With a negative speed, the vehicle drives back.
+  double speed = 2;
+  // Radians per second. A positive speed turns the vehicle to the left.
+  double turn_speed = 3;
+}
+
+message DriveResponse {
+  // The time of the position.
+  double time = 1;
+  // The center of the vehicle on the floor.
+  double x = 2;
+  double y = 3;
+  // The direction of the vehicle. 0 is along x, and it becomes larger to the left.
+  double turn = 4;
+  // A problem stops the vehicle. It brakes, and then it stands still until an answer without this.
+  bool must_stop = 5;
+}
+
+// The position of the fork of a storage robot. The run file has the position and the direction of the
+// robot.
+message AxisPositions {
+  // Along the columns, from the middle of the rack. Seen from the transfer places, it becomes larger to
+  // the right.
+  double along = 1;
+  // The height of the upper side of the fork above the floor.
+  double height = 2;
+  // From the middle of the lane. A positive position is at the side of the cells, and a negative one is
+  // at the side of the transfer places.
+  double reach = 3;
+}
+
+message GetAxesRequest {
+  // The name of the storage robot in the factory file. An unknown name gets NOT_FOUND.
+  string robot = 1;
+}
+
+message GetAxesResponse {
+  AxisPositions positions = 1;
+}
+
+message MoveAxesRequest {
+  string robot = 1;
+  AxisPositions target = 2;
+  // How long the movement takes. The minimum is 0.1 seconds.
+  double duration = 3;
+}
+
+message MoveAxesResponse {
+  // The real positions at the end of the movement.
+  AxisPositions positions = 1;
+}
+
+message GetPlaceRequest {
+  // The name of the place, for example "waiting-1". An unknown name gets NOT_FOUND.
+  string place = 1;
+}
+
+message GetPlaceResponse {
+  // The name of the part that stands in the place. It is empty when there is no part.
+  string part = 1;
+}
+
+message PutPartRequest {
+  // The name of the part. An unknown name gets NOT_FOUND.
+  string part = 1;
+  // The name of the place, for example "waiting-1". A vehicle that drives is also a place, with the
+  // name of the vehicle. An unknown name gets NOT_FOUND.
+  string place = 2;
+}
+
+message PutPartResponse {}
+
+message StartProcessRequest {
+  // The name of the machine in the factory file. An unknown name gets NOT_FOUND.
+  string machine = 1;
+  // The number of the order of the machine. The same number again is no new step, and gets the same
+  // answer.
+  int32 order = 2;
+}
+
+message StartProcessResponse {
+  // How much longer than planned the step takes, in seconds.
+  double extra_seconds = 1;
+  // The inspection finds that the part is not good.
+  bool rejected = 2;
+}
+
+message GetDelayRequest {
+  // The name of the machine or of the vehicle in the factory file. An unknown name gets NOT_FOUND.
+  string device = 1;
+}
+
+message GetDelayResponse {
+  // It is 0 when the work can end now.
+  double seconds = 1;
+}
+
+enum MachineState {
+  // Not a state. A request with it gets INVALID_ARGUMENT.
+  MACHINE_STATE_UNSPECIFIED = 0;
+  // The machine is ready for an order. The light is yellow.
+  MACHINE_STATE_WAITS = 1;
+  // The machine works on a part. The light is green.
+  MACHINE_STATE_WORKS = 2;
+  // The last order failed. The light is red.
+  MACHINE_STATE_ERROR = 3;
+}
+
+message ShowMachineStateRequest {
+  // The name of the machine in the factory file. Only the first request needs it. An unknown name
+  // gets NOT_FOUND.
+  string machine = 1;
+  MachineState state = 2;
+}
+
+message ShowMachineStateResponse {}

@@ -1,0 +1,102 @@
+# The standard factory. api/factory-file/factory.schema.json explains each field.
+version: 1
+name: standard
+planned_times: { arm_move: 17, storage_move: 10, vehicle_trip: { fixed: 5, per_meter: 2.6 } }
+# A step that needs 10 minutes more than planned ends the run with an error.
+longest_delay: 600
+areas:
+  inspection:
+    arm:
+      name: arm-2
+      vendor: Ostrimek
+      model: T6
+      plugin: ostrimek
+      address: http://arm-2:50051
+      accepts: { max_width: 0.08, max_mass: 1.0 }
+      position: [4.0, 0.0]
+    machines:
+      - name: inspection-1
+        type: inspection
+        vendor: Okulavo
+        model: S2
+        plugin: okulavo
+        address: http://inspection-1:8080
+        position: [4.7, 0.0]
+        turn: 270
+    places:
+      - { name: waiting, type: waiting, count: 6, position: [4.0, 0.55] }
+      # The parts that are not good any more.
+      - { name: reject-back, type: reject, count: 4, position: [3.62, 0.0], turn: 90 }
+      - { name: reject-front, type: reject, count: 2, position: [4.34, 0.22], turn: 90 }
+    docks:
+      - { name: dock-1, position: [3.65, -0.65] }
+      - { name: dock-2, position: [4.35, -0.65] }
+    storage:
+      name: storage
+      rows: 4
+      columns: 5
+      position: [3.35, 0.0]
+      turn: 90
+      robot:
+        name: storage-robot-1
+        vendor: Stavrack
+        model: H20
+        plugin: stavrack
+        address: http://storage-robot-1:8080
+  machining:
+    arm:
+      name: arm-1
+      vendor: Brontavel
+      model: B6
+      plugin: brontavel
+      address: /arm_1
+      accepts: { max_width: 0.06, max_mass: 1.0 }
+      position: [0.0, 4.0]
+    machines:
+      - name: cnc-1
+        type: cnc
+        vendor: Frasmark
+        model: M5
+        plugin: frasmark
+        address: opc.tcp://cnc-1:4840
+        position: [-0.7, 4.0]
+        turn: 90
+      - name: wash-1
+        type: wash
+        vendor: Spulvana
+        model: W2
+        plugin: spulvana
+        address: tcp://wash-1:502
+        position: [0.7, 4.0]
+        turn: 270
+    places:
+      - { name: rack, type: waiting, count: 6, position: [0.0, 4.6] }
+    docks:
+      - { name: dock-1, position: [-0.35, 3.35] }
+      - { name: dock-2, position: [0.35, 3.35] }
+  bay:
+    arm:
+      name: arm-3
+      vendor: Grumholt
+      model: "300"
+      plugin: grumholt
+      address: tcp://arm-3:4001
+      accepts: { max_width: 0.08, max_mass: 1.0 }
+      position: [0.0, 0.0]
+    places:
+      - { name: bay-left, type: bay, count: 5, position: [-0.08, -0.55], turn: 180 }
+      - { name: bay-back, type: bay, count: 5, position: [-0.6, 0.0], turn: 90 }
+      - { name: bay-right, type: bay, count: 5, position: [-0.08, 0.55] }
+    docks:
+      # In front of the arm, so that it does not turn around its back to load a vehicle.
+      - { name: dock-1, position: [0.65, -0.35], turn: 90 }
+      - { name: dock-2, position: [0.65, 0.35], turn: 90 }
+fleet_manager:
+  name: fleet-1
+  vendor: Trolvanti
+  model: Fleet
+  plugin: trolvanti
+  address: http://fleet-1:8080
+vehicles:
+  - { name: vehicle-1, vendor: Trolvanti, model: V1, start: bay/dock-1 }
+  - { name: vehicle-2, vendor: Trolvanti, model: V1, start: bay/dock-2 }

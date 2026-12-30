@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Tests need no XML comments. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="xunit.v3" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Stavrack/Estafet.Scheduler.Plugins.Stavrack.csproj" />
+    <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
+    <Compile Include="../Shared/ScriptedServer.cs" />
+    <None
+      Include="../../../api/storage-soap/storage.wsdl;../../../api/storage-soap/examples/*.xml"
+      LinkBase="storage-soap"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+  </ItemGroup>
+</Project>

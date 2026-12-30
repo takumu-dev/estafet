@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" />
+    <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.ISA95" />
+    <ProjectReference Include="../Estafet.Scheduler.Plugins/Estafet.Scheduler.Plugins.csproj" />
+    <InternalsVisibleTo Include="Estafet.Scheduler.Plugins.Frasmark.Tests" />
+  </ItemGroup>
+</Project>

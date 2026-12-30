@@ -1,0 +1,9 @@
+# The start command of Estafet starts these Docker images in the place of the real devices.
+devices:
+  - kind: machine
+    vendor: Acme
+    model: Eye 1
+    image: "acme-eye-1:1.0"
+    # The factory editor fills these in for a new machine, with its name in the place of {name}.
+    type: inspection
+    address: http://{name}:8080

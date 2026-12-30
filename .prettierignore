@@ -1,0 +1,16 @@
+build/
+dist/
+.venv/
+pnpm-lock.yaml
+*.generated.ts
+**/src/generated/
+LICENSE
+**/packages.lock.json
+.clang-format
+.clang-tidy
+
+# The scheduler writes this file.
+api/scheduler/schema.graphql
+
+# These files are copies of the official ones.
+api/vda5050/schemas/

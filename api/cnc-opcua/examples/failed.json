@@ -1,0 +1,15 @@
+{
+  "EncodingMask": 8,
+  "JobResponseID": "7",
+  "JobOrderID": "7",
+  "JobState": [{ "StateText": { "Text": "Aborted" }, "StateNumber": 6 }],
+  "JobResponseData": [
+    { "EncodingMask": 0, "ID": "AcceptedAt", "Value": { "UaType": 11, "Value": 5 } },
+    { "EncodingMask": 0, "ID": "EndedAt", "Value": { "UaType": 11, "Value": 9 } },
+    {
+      "EncodingMask": 0,
+      "ID": "ReasonForStateChange",
+      "Value": { "UaType": 21, "Value": { "Text": "The CNC program stopped." } }
+    }
+  ]
+}

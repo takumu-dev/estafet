@@ -1,0 +1,131 @@
+openapi: 3.1.1
+info:
+  title: Inspection machine
+  description: >-
+    The API of a machine that inspects one part at a time. An arm puts the part into the machine
+    before the start, and takes it out after the end. All times are in seconds on the clock of the
+    run.
+
+
+    When its program stops, the machine ends the active order first. It then answers for a maximum of
+    3 more seconds, so that a client can read the last state. A client that asks at least each 2
+    seconds does not miss it.
+  version: "1"
+paths:
+  /inspections:
+    post:
+      operationId: startInspection
+      summary: Start an inspection
+      description: >-
+        A second request with the same order number does not start a second inspection. It returns
+        the state of the first order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewInspection" }
+      responses:
+        "201":
+          description: The machine accepted the order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Inspection" }
+        "200":
+          description: The machine knows the order number. The body is the state of the first order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Inspection" }
+        "400":
+          description: The request is not valid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refusal" }
+        "409":
+          description: >-
+            The machine refuses the order. The number stays free, so a later request can use it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refusal" }
+        "503":
+          description: The machine cannot look for the part now, or its program stops.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refusal" }
+  /inspections/{order}:
+    get:
+      operationId: getInspection
+      summary: Read the state and the result of an order
+      parameters:
+        - name: order
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/OrderNumber" }
+      responses:
+        "200":
+          description: The last state of the order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Inspection" }
+        "400":
+          description: The order number is not valid.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refusal" }
+        "404":
+          description: The machine does not know the order.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refusal" }
+components:
+  schemas:
+    OrderNumber:
+      description: The number of the order. It is unique, also in later runs.
+      type: integer
+      minimum: 1
+      maximum: 2147483647
+    NewInspection:
+      type: object
+      additionalProperties: false
+      required: [order, part, program]
+      properties:
+        order: { $ref: "#/components/schemas/OrderNumber" }
+        part:
+          description: The name of the part, for example "B1".
+          type: string
+          minLength: 1
+        program:
+          description: The number of the inspection program in the scenario file.
+          type: integer
+          minimum: 1
+    Inspection:
+      type: object
+      additionalProperties: false
+      required: [order, part, program, state, accepted_at]
+      properties:
+        order: { $ref: "#/components/schemas/OrderNumber" }
+        part: { type: string }
+        program: { type: integer }
+        state:
+          enum: [accepted, running, done, failed]
+        result:
+          description: What the machine found. Only an order in the state "done" has a result.
+          enum: [accepted, rejected]
+        failure:
+          description: Why the order failed. Only an order in the state "failed" has this text.
+          type: string
+        accepted_at:
+          description: When the machine accepted the order.
+          type: number
+        ended_at:
+          description: When the order became done or failed.
+          type: number
+    Refusal:
+      type: object
+      additionalProperties: false
+      required: [reason, message]
+      properties:
+        reason:
+          enum: [busy, no_part, unknown_program, unknown_order, not_valid, unavailable]
+        message:
+          description: One sentence for people.
+          type: string

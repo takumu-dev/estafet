@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Factory file",
+  "description": "What a factory contains, and where each object stands. People write this file in YAML. Lengths are in metres, angles in degrees and times in seconds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "planned_times", "areas"],
+  "dependentRequired": { "fleet_manager": ["vehicles"], "vehicles": ["fleet_manager"] },
+  "properties": {
+    "version": { "const": 1 },
+    "name": { "$ref": "#/$defs/name" },
+    "planned_times": {
+      "description": "How long the scheduler expects each robot movement to take, not more than one day.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["arm_move"],
+      "properties": {
+        "arm_move": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 },
+        "storage_move": {
+          "description": "The time of one move between a cell and a transfer place. A factory with a storage rack must have it.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 86400
+        },
+        "vehicle_trip": {
+          "description": "The time of a trip: a fixed part, and a part for each metre. A factory with vehicles must have it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fixed", "per_meter"],
+          "properties": {
+            "fixed": { "type": "number", "minimum": 0, "maximum": 86400 },
+            "per_meter": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 }
+          }
+        }
+      }
+    },
+    "longest_delay": {
+      "description": "How much longer than its planned time a step can take, not more than one day. When a step needs more, the run ends with an error.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 86400,
+      "default": 600
+    },
+    "areas": {
+      "description": "Each area has one arm. The machines, the places and the transfer places of a storage rack are in reach of this arm.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/area" }
+    },
+    "fleet_manager": {
+      "description": "The device that selects the vehicles for the scheduler.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "plugin", "vendor", "model", "address"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "plugin": { "$ref": "#/$defs/plugin" },
+        "vendor": { "$ref": "#/$defs/vendor" },
+        "model": { "$ref": "#/$defs/model" },
+        "address": { "$ref": "#/$defs/address" },
+        "settings": { "$ref": "#/$defs/settings" }
+      }
+    },
+    "vehicles": {
+      "description": "The vehicles carry parts between the areas. They have no address, because only the fleet manager speaks to them. Each area must have a minimum of one dock for each vehicle, so that no vehicle must wait on the road.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "vendor", "model", "start"],
+        "properties": {
+          "name": { "$ref": "#/$defs/name" },
+          "vendor": { "$ref": "#/$defs/vendor" },
+          "model": { "$ref": "#/$defs/model" },
+          "start": {
+            "description": "The dock where the vehicle is at the start, with its area, for example machining/dock-1.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "name": {
+      "description": "Letters, digits and hyphens. Each name is unique in the factory.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "maxLength": 40
+    },
+    "product_name": { "type": "string", "pattern": "^\\S(.*\\S)?$", "maxLength": 40 },
+    "plugin": {
+      "description": "The part of the scheduler that knows the devices of this vendor, for example ostrimek. Most plugins have the name of the vendor in small letters. A plugin that is not a part of Estafet has a folder with this name in plugins/. The scheduler shows the names of its plugins when this name is unknown.",
+      "$ref": "#/$defs/name"
+    },
+    "vendor": {
+      "description": "The company that makes the device.",
+      "$ref": "#/$defs/product_name"
+    },
+    "model": {
+      "description": "The name that the vendor gives to this type of device. The plugin must support it. It selects the API if the devices of the vendor have different ones.",
+      "$ref": "#/$defs/product_name"
+    },
+    "address": {
+      "description": "Where the scheduler finds the device. Only the plugin reads this text, because each API has its own form of address. The start command gives each simulated device its name as its network name.",
+      "type": "string",
+      "minLength": 1
+    },
+    "settings": {
+      "description": "More settings for the plugin. Each plugin has its own ones.",
+      "type": "object",
+      "default": {}
+    },
+    "accepts": {
+      "description": "Which parts the device can do. A limit that is absent does not exist.",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "shapes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["plate", "block", "tube"] }
+        },
+        "materials": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["aluminum", "steel", "plastic"] }
+        },
+        "max_width": {
+          "description": "The fingers of an arm hold the width.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_mass": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "position": {
+      "description": "x and y on the floor of the factory. In a larger factory, the check of the ways for the vehicles would need too much time.",
+      "type": "array",
+      "items": { "type": "number", "minimum": -50, "maximum": 50 },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "turn": {
+      "description": "The direction of the front side, counterclockwise. With 0, the front side is at the side of the smaller y.",
+      "type": "number",
+      "default": 0
+    },
+    "area": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["arm"],
+      "properties": {
+        "arm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "plugin", "vendor", "model", "address", "position"],
+          "properties": {
+            "name": { "$ref": "#/$defs/name" },
+            "plugin": { "$ref": "#/$defs/plugin" },
+            "vendor": { "$ref": "#/$defs/vendor" },
+            "model": { "$ref": "#/$defs/model" },
+            "address": { "$ref": "#/$defs/address" },
+            "settings": { "$ref": "#/$defs/settings" },
+            "accepts": { "$ref": "#/$defs/accepts" },
+            "position": { "$ref": "#/$defs/position" }
+          }
+        },
+        "machines": {
+          "type": "array",
+          "items": {
+            "description": "The position is the center of the place for the part.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type", "plugin", "vendor", "model", "address", "position"],
+            "properties": {
+              "name": { "$ref": "#/$defs/name" },
+              "type": {
+                "description": "What the machine does. The steps of a scenario use this name.",
+                "$ref": "#/$defs/name"
+              },
+              "plugin": { "$ref": "#/$defs/plugin" },
+              "vendor": { "$ref": "#/$defs/vendor" },
+              "model": { "$ref": "#/$defs/model" },
+              "address": { "$ref": "#/$defs/address" },
+              "settings": { "$ref": "#/$defs/settings" },
+              "accepts": { "$ref": "#/$defs/accepts" },
+              "position": { "$ref": "#/$defs/position" },
+              "turn": { "$ref": "#/$defs/turn" }
+            }
+          }
+        },
+        "places": {
+          "type": "array",
+          "items": {
+            "description": "A row of places. The first one is at the left side, seen from the front, and its name ends with -1. The position is the center of the row.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type", "count", "position"],
+            "properties": {
+              "name": { "$ref": "#/$defs/name" },
+              "type": {
+                "description": "Parts wait at a waiting place between two steps. At a bay place, they come into the factory or leave it. A part that is not good any more goes to a reject place, and stays there.",
+                "enum": ["waiting", "bay", "reject"]
+              },
+              "count": { "type": "integer", "minimum": 1, "maximum": 20 },
+              "position": { "$ref": "#/$defs/position" },
+              "turn": { "$ref": "#/$defs/turn" }
+            }
+          }
+        },
+        "storage": {
+          "description": "A rack with cells for one part each, and the robot that is attached to it. The robot moves in a lane between the cells and two transfer places, where it meets the arm. The position is the middle between the two transfer places, and they are at the front side.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "rows", "columns", "position", "robot"],
+          "properties": {
+            "name": {
+              "description": "The name of a cell also has its row and its column, for example storage-2-3. The transfer place for incoming parts ends with -in, and the one for outgoing parts ends with -out.",
+              "$ref": "#/$defs/name"
+            },
+            "rows": {
+              "description": "The number of cells one above the other. The robot has no space in a rack with only one row.",
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 6
+            },
+            "columns": {
+              "description": "The number of cells side by side.",
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 12
+            },
+            "position": { "$ref": "#/$defs/position" },
+            "turn": { "$ref": "#/$defs/turn" },
+            "robot": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "plugin", "vendor", "model", "address"],
+              "properties": {
+                "name": { "$ref": "#/$defs/name" },
+                "plugin": { "$ref": "#/$defs/plugin" },
+                "vendor": { "$ref": "#/$defs/vendor" },
+                "model": { "$ref": "#/$defs/model" },
+                "address": { "$ref": "#/$defs/address" },
+                "settings": { "$ref": "#/$defs/settings" },
+                "accepts": { "$ref": "#/$defs/accepts" }
+              }
+            }
+          }
+        },
+        "docks": {
+          "type": "array",
+          "items": {
+            "description": "Where a vehicle stops beside the arm. The position is the center of the vehicle, and the vehicle comes in from the front side. All other files and the web page show the name of the area before the name of the dock, for example machining-dock-1.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "position"],
+            "properties": {
+              "name": { "$ref": "#/$defs/name" },
+              "position": { "$ref": "#/$defs/position" },
+              "turn": { "$ref": "#/$defs/turn" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

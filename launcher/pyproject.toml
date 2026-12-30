@@ -1,0 +1,23 @@
+[project]
+name = "estafet-launcher"
+description = "Makes the files of a run from a factory file and a scenario file"
+requires-python = ">=3.14"
+license = "Apache-2.0"
+dynamic = ["version"]
+dependencies = [
+  "estafet-common",
+  "graphql-core==3.3.3",
+  "jsonschema==4.26.0",
+  "pyyaml==6.0.5",
+]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "../VERSION"
+pattern = "(?P<version>[0-9.]+)"
+
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "../VERSION" }]

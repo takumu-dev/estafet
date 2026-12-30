@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Tests need no XML comments. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="xunit.v3" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="../../src/Estafet.Scheduler.Plugins/Estafet.Scheduler.Plugins.csproj" />
+    <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
+    <!-- One test plugin supports two products with different APIs. -->
+    <ProjectReference Include="../../src/Estafet.Scheduler.RestConnections/Estafet.Scheduler.RestConnections.csproj" />
+    <ProjectReference Include="../../src/Estafet.Scheduler.TcpConnections/Estafet.Scheduler.TcpConnections.csproj" />
+  </ItemGroup>
+</Project>

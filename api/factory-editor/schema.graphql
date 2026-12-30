@@ -1,0 +1,145 @@
+"""
+The API of the factory editor for its web page. Only this computer can use it, and only in the edit
+mode of the start command.
+"""
+schema {
+    query: Query
+    mutation: Mutation
+}
+
+type Query {
+    "All factories, in the sequence of their names."
+    factories: [FactorySummary!]!
+    "One factory, or null when there is no factory with this name."
+    factory(name: String!): Factory
+    "Checks a factory in the same way as the start command. Nothing is saved."
+    checkFactory(factory: FactoryContent!): FactoryCheck!
+    "All products that people can put into a factory."
+    products: [Product!]!
+}
+
+type Mutation {
+    "Checks a factory, and saves it when it has no errors. The factory gets the name of its file."
+    saveFactory(
+        "Small letters, digits and hyphens. The first character is a letter."
+        name: String!
+        factory: FactoryContent!
+        """
+        The revision of the file that the user changed. The save is refused when the file has a different
+        one now. Without a revision, the factory is new, and the save never replaces a file.
+        """
+        revision: String
+    ): SaveResult!
+}
+
+"""
+The contents of a factory file as a JSON object. The file api/factory-file/factory.schema.json
+explains each field.
+"""
+scalar FactoryContent
+
+type FactorySummary {
+    name: String!
+    "Nobody can change the standard factory, only a copy of it."
+    isReadOnly: Boolean!
+}
+
+type Factory {
+    name: String!
+    isReadOnly: Boolean!
+    "It is different after each change of the file."
+    revision: String!
+    "It is null when the editor cannot use the file."
+    content: FactoryContent
+    "Why the editor cannot use the file, with one sentence for each reason."
+    problems: [String!]!
+}
+
+type FactoryCheck {
+    "Why no run is possible in the factory. The list is empty for a correct factory."
+    errors: [FactoryError!]!
+    "What can be a problem in some runs, with one sentence for each hint. A hint does not prevent a save."
+    hints: [String!]!
+    """
+    All objects on the floor. A vehicle looks like its dock, so it is not in this list. The list is
+    empty when the contents do not obey the schema of the file.
+    """
+    objects: [FloorObject!]!
+    "Which scenarios the factory can do. The list is empty when the contents do not obey the schema."
+    scenarios: [ScenarioCheck!]!
+}
+
+type FactoryError {
+    "One sentence."
+    text: String!
+    """
+    Where the error is in the contents of the factory, for example $.areas.machining.machines[0]. The
+    list is empty when the error is not at one place.
+    """
+    paths: [String!]!
+}
+
+"""
+How an object looks from above. All points are in metres, and relative to the position of the object
+without its turn: the front side is at the side of the smaller y.
+"""
+type FloorObject {
+    "Where the object is in the contents of the factory."
+    path: String!
+    "The areas on the floor that the object needs, each one with its corners."
+    outlines: [[Point!]!]!
+    "The area that must stay free, so that a vehicle can come in. Only a dock has it."
+    entrance: [Point!]!
+    "Where the parts stand. In a storage rack, the cells of one column are at the same point."
+    places: [ObjectPlace!]!
+    "How far a place can be from an arm. Only an arm has it."
+    reach: Float
+}
+
+type Point {
+    x: Float!
+    y: Float!
+}
+
+type ObjectPlace {
+    name: String!
+    x: Float!
+    y: Float!
+}
+
+type ScenarioCheck {
+    name: String!
+    "Why the factory cannot do the scenario. The list is empty when it can."
+    problems: [String!]!
+}
+
+enum ProductKind {
+    ARM
+    MACHINE
+    STORAGE_ROBOT
+    FLEET_MANAGER
+    VEHICLE
+}
+
+type Product {
+    kind: ProductKind!
+    "The company that makes the device."
+    vendor: String!
+    model: String!
+    "The part of the scheduler that knows the device. A vehicle has none, because only the fleet manager speaks to it."
+    plugin: String
+    "What a machine does. Only a machine has it."
+    type: String
+    """
+    The address of the device, with {name} in the place of its name. {ros_name} is the name with
+    underscores in the place of hyphens. A vehicle has none.
+    """
+    address: String
+}
+
+type SaveResult {
+    "The new revision of the file. It is null when the factory is not saved."
+    revision: String
+    "Why the factory is not saved."
+    errors: [FactoryError!]!
+}

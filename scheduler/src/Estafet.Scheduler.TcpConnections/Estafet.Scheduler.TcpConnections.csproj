@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Connections with plain TCP for the device plugins of the Estafet scheduler.</Description>
+  </PropertyGroup>
+</Project>

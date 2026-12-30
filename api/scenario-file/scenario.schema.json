@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Scenario file",
+  "description": "What happens in a run: the parts, their routes and the process times. People write this file in YAML. Lengths are in metres, masses in kilograms and times in seconds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "factory", "programs", "routes", "types", "parts"],
+  "properties": {
+    "version": { "const": 1 },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 40 },
+    "factory": {
+      "description": "The name of the factory file, without .yaml.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "programs": {
+      "description": "For each machine type, the process time of each program number, not more than one day.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "propertyNames": { "pattern": "^[1-9][0-9]{0,3}$" },
+        "additionalProperties": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 }
+      }
+    },
+    "time_limits": {
+      "description": "How long a part can wait between two processes, for example between the cut and the wash. The first process is on a machine of the first type, and the next one is on a machine of the second type. The time starts at the end of the first process and ends at the start of the next one.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["after", "before", "planned", "maximum"],
+        "properties": {
+          "after": {
+            "description": "A machine type.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "before": {
+            "description": "A machine type.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "planned": {
+            "description": "The scheduler keeps this time when it is possible.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 86400
+          },
+          "maximum": {
+            "description": "After this time, the part is not good any more. It is not shorter than the planned time.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 86400
+          }
+        }
+      }
+    },
+    "routes": {
+      "description": "For each part type, the kind of place where it starts, its steps, and the kind of place where it ends. The kind storage is a cell of a storage rack. The kind bay is a place where parts come into the factory and leave it. A part that ends at a waiting place stays in the area of its last step, and vehicles take the other parts to their end.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/type" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["start", "steps", "end"],
+        "properties": {
+          "start": { "enum": ["waiting", "storage", "bay"] },
+          "steps": {
+            "description": "The machine type and the program number, for example inspection/1.",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*/[1-9][0-9]*$" }
+          },
+          "end": { "enum": ["waiting", "storage", "bay"] }
+        }
+      }
+    },
+    "types": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/type" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["shape", "size", "material", "mass"],
+        "properties": {
+          "shape": { "enum": ["plate", "block", "tube"] },
+          "size": {
+            "description": "Length, width and height. The fingers hold the width. For a tube, the length and the width are both the diameter.",
+            "type": "array",
+            "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 0.2 },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "material": { "enum": ["aluminum", "steel", "plastic"] },
+          "mass": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "parts": {
+      "description": "How many parts of each type the run has.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/type" },
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "spare_parts": {
+      "description": "How many more parts of each type a person can release on the web page during the run. A spare part stands at its place from the start, and it gets the next number of its type. The run does not wait for a spare part that nobody released.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/type" },
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "arrivals": {
+      "description": "The parts that arrive during the run. All other parts are in the factory at the start. The scheduler gets a part at its time, and then it makes a new plan. In the 3D world, the part stands at its place from the start.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["part", "time"],
+        "properties": {
+          "part": {
+            "description": "The type and the number of the part, for example B2.",
+            "type": "string",
+            "pattern": "^[A-Z][1-9][0-9]*$"
+          },
+          "time": {
+            "description": "The time since the start of the first plan, not more than one day.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 86400
+          }
+        }
+      }
+    },
+    "problems": {
+      "description": "What goes wrong in the run. The machine shows a problem when the step starts, and the scheduler does not read this section.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["part", "step"],
+        "anyOf": [{ "required": ["extra_seconds"] }, { "required": ["inspection"] }],
+        "properties": {
+          "part": {
+            "description": "The type and the number of the part, for example B2.",
+            "type": "string",
+            "pattern": "^[A-Z][1-9][0-9]*$"
+          },
+          "step": {
+            "description": "The number of the step on the route. The first one is 1.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "extra_seconds": {
+            "description": "How much longer than planned the step takes, not more than one day.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 86400
+          },
+          "inspection": {
+            "description": "The result of the inspection. Only an inspection step can have it.",
+            "const": "rejected"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "type": { "type": "string", "pattern": "^[A-Z]$" }
+  }
+}

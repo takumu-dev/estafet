@@ -1,0 +1,9 @@
+{
+  "order": 7,
+  "part": "B1",
+  "start_area": "machining",
+  "end_area": "inspection",
+  "state": "accepted",
+  "accepted_at": 5,
+  "changed_at": 5
+}

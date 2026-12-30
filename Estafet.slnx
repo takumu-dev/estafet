@@ -1,0 +1,40 @@
+<Solution>
+  <Folder Name="/common/">
+    <Project Path="common/csharp/src/Estafet.Common/Estafet.Common.csproj" />
+    <Project Path="common/csharp/tests/Estafet.Common.Tests/Estafet.Common.Tests.csproj" />
+  </Folder>
+  <Folder Name="/plugin-kit/">
+    <Project Path="plugin-kit/Estafet.Scheduler.Plugins.Template.csproj" />
+  </Folder>
+  <Folder Name="/scheduler/">
+    <Project Path="scheduler/src/Estafet.Scheduler/Estafet.Scheduler.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Clocks.Simulated/Estafet.Scheduler.Clocks.Simulated.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Core/Estafet.Scheduler.Core.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.GrpcConnections/Estafet.Scheduler.GrpcConnections.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins/Estafet.Scheduler.Plugins.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Brontavel/Estafet.Scheduler.Plugins.Brontavel.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Frasmark/Estafet.Scheduler.Plugins.Frasmark.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Grumholt/Estafet.Scheduler.Plugins.Grumholt.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Okulavo/Estafet.Scheduler.Plugins.Okulavo.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Ostrimek/Estafet.Scheduler.Plugins.Ostrimek.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Spulvana/Estafet.Scheduler.Plugins.Spulvana.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Stavrack/Estafet.Scheduler.Plugins.Stavrack.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.Plugins.Trolvanti/Estafet.Scheduler.Plugins.Trolvanti.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.RestConnections/Estafet.Scheduler.RestConnections.csproj" />
+    <Project Path="scheduler/src/Estafet.Scheduler.TcpConnections/Estafet.Scheduler.TcpConnections.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.TestPlugin/Estafet.Scheduler.TestPlugin.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Tests/Estafet.Scheduler.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Clocks.Simulated.Tests/Estafet.Scheduler.Clocks.Simulated.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Core.Tests/Estafet.Scheduler.Core.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Tests/Estafet.Scheduler.Plugins.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Brontavel.Tests/Estafet.Scheduler.Plugins.Brontavel.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Frasmark.Tests/Estafet.Scheduler.Plugins.Frasmark.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Grumholt.Tests/Estafet.Scheduler.Plugins.Grumholt.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Okulavo.Tests/Estafet.Scheduler.Plugins.Okulavo.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Ostrimek.Tests/Estafet.Scheduler.Plugins.Ostrimek.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Spulvana.Tests/Estafet.Scheduler.Plugins.Spulvana.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Stavrack.Tests/Estafet.Scheduler.Plugins.Stavrack.Tests.csproj" />
+    <Project Path="scheduler/tests/Estafet.Scheduler.Plugins.Trolvanti.Tests/Estafet.Scheduler.Plugins.Trolvanti.Tests.csproj" />
+  </Folder>
+</Solution>

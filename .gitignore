@@ -7,3 +7,43 @@
 # Operating systems
 .DS_Store
 Thumbs.db
+
+# Build output
+build/
+bin/
+obj/
+dist/
+TestResults/
+*.tsbuildinfo
+
+# C++
+CMakeUserPresets.json
+compile_commands.json
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*_pb2.py
+*_pb2.pyi
+*_pb2_grpc.py
+*_pb2_grpc.pyi
+# A copy of api/cnc-opcua/nodesets/
+devices/frasmark-m5/src/estafet_frasmark_m5/nodesets/
+
+# TypeScript
+node_modules/
+*.generated.ts
+**/src/generated/
+
+# The previous versions of a Blender project
+*.blend[0-9]*
+
+# The saved runs
+runs/
+
+# The plugins that a user copied here
+/plugins/

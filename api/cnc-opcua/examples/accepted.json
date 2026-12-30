@@ -1,0 +1,9 @@
+{
+  "EncodingMask": 8,
+  "JobResponseID": "7",
+  "JobOrderID": "7",
+  "JobState": [{ "StateText": { "Text": "AllowedToStart" }, "StateNumber": 2 }],
+  "JobResponseData": [
+    { "EncodingMask": 0, "ID": "AcceptedAt", "Value": { "UaType": 11, "Value": 5 } }
+  ]
+}

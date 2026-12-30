@@ -1,0 +1,43 @@
+{
+  "name": "@estafet/common",
+  "description": "Code that the TypeScript programs of Estafet share",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./clock": {
+      "types": "./dist/clock/index.d.ts",
+      "default": "./dist/clock/index.js"
+    },
+    "./orders": {
+      "types": "./dist/orders/index.d.ts",
+      "default": "./dist/orders/index.js"
+    },
+    "./rest": {
+      "types": "./dist/rest/index.d.ts",
+      "default": "./dist/rest/index.js"
+    },
+    "./run-file": {
+      "types": "./dist/run-file/index.d.ts",
+      "default": "./dist/run-file/index.js"
+    }
+  },
+  "scripts": {
+    "generate": "node scripts/write-version.mjs && buf generate",
+    "build": "pnpm run generate && tsc --project tsconfig.build.json"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.17.0",
+    "@connectrpc/connect": "2.4.2",
+    "fastify": "5.12.10",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@bufbuild/buf": "1.76.0",
+    "@bufbuild/protoc-gen-es": "2.17.0"
+  }
+}

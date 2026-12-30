@@ -1,0 +1,469 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Run file",
+  "description": "The data of one run for all programs. The start command makes it from a factory file and a scenario file, so that no other program must read or combine them. Lengths are in metres, angles in radians, masses in kilograms and times in seconds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run",
+    "version",
+    "seed",
+    "factory_file",
+    "scenario_file",
+    "factory",
+    "scenario",
+    "planned_arm_move",
+    "longest_delay",
+    "arms",
+    "machines",
+    "storage_robots",
+    "places",
+    "programs",
+    "time_limits",
+    "parts",
+    "obstacles",
+    "fleet"
+  ],
+  "properties": {
+    "run": {
+      "description": "The name of the run. All log lines and the saved run have it.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "version": {
+      "description": "The version of the programs, with the commit.",
+      "type": "string"
+    },
+    "seed": {
+      "description": "The start value for all random numbers. The same value gives the same numbers again.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "factory_file": {
+      "description": "The full text of the factory file, so that people can do the run again.",
+      "type": "string"
+    },
+    "scenario_file": {
+      "description": "The full text of the scenario file.",
+      "type": "string"
+    },
+    "factory": { "type": "string" },
+    "scenario": { "type": "string" },
+    "planned_arm_move": { "type": "number", "exclusiveMinimum": 0 },
+    "longest_delay": {
+      "description": "The maximum time of a step is its planned time and this time. When a step needs more, the run ends with an error.",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "arms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "area",
+          "plugin",
+          "vendor",
+          "model",
+          "address",
+          "settings",
+          "accepted_types",
+          "x",
+          "y"
+        ],
+        "properties": {
+          "name": { "type": "string" },
+          "area": { "type": "string" },
+          "plugin": { "type": "string" },
+          "vendor": { "type": "string" },
+          "model": { "type": "string" },
+          "address": {
+            "description": "Only the plugin of the scheduler reads this text.",
+            "type": "string"
+          },
+          "settings": {
+            "description": "The settings of the plugin. The object is empty when the factory file has none.",
+            "type": "object"
+          },
+          "accepted_types": {
+            "description": "The part types that the device can do. The factory file says which shapes, materials, widths and masses it accepts.",
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "x": { "type": "number" },
+          "y": { "type": "number" }
+        }
+      }
+    },
+    "machines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "area",
+          "type",
+          "plugin",
+          "vendor",
+          "model",
+          "address",
+          "settings",
+          "accepted_types"
+        ],
+        "properties": {
+          "name": { "type": "string" },
+          "area": { "type": "string" },
+          "type": { "type": "string" },
+          "plugin": { "type": "string" },
+          "vendor": { "type": "string" },
+          "model": { "type": "string" },
+          "address": {
+            "description": "Only the plugin of the scheduler reads this text.",
+            "type": "string"
+          },
+          "settings": {
+            "description": "The settings of the plugin. The object is empty when the factory file has none.",
+            "type": "object"
+          },
+          "accepted_types": {
+            "description": "The part types that the device can do. The factory file says which shapes, materials, widths and masses it accepts.",
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "storage_robots": {
+      "description": "The robots that are attached to a rack with cells. The list is empty when the factory has none.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/storage_robot" }
+    },
+    "places": {
+      "description": "All places for one part. The place in a machine has the name of the machine. The place at a dock is the tray of the vehicle that stands there. A place with the type bay is where parts come into the factory and leave it. A part that is not good any more goes to a place with the type reject. A place with the type storage is a cell of a rack, and an arm and a storage robot pass a part to each other at a transfer place.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "area", "type", "x", "y", "z", "turn"],
+        "properties": {
+          "name": { "type": "string" },
+          "area": { "type": "string" },
+          "type": {
+            "enum": ["waiting", "bay", "reject", "machine", "dock", "storage", "transfer"]
+          },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "z": { "description": "The height of the surface.", "type": "number" },
+          "turn": {
+            "description": "The direction of the long side of a part in this place, seen from above. At a dock, it is also the direction in which the vehicle looks.",
+            "type": "number"
+          }
+        }
+      }
+    },
+    "programs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["machine_type", "number", "duration"],
+        "properties": {
+          "machine_type": { "type": "string" },
+          "number": { "type": "integer", "minimum": 1 },
+          "duration": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "time_limits": {
+      "description": "How long a part can wait between two processes. The list is empty when the scenario has none.",
+      "type": "array",
+      "items": {
+        "description": "The limit is for two processes of a part, one directly after the other. The first one is on a machine of the first type, and the second one is on a machine of the second type. The time starts at the end of the first process and ends at the start of the second one. The scheduler tries to keep the planned time. After the maximum time, the part is not good any more.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["after", "before", "planned", "maximum"],
+        "properties": {
+          "after": { "description": "A machine type.", "type": "string" },
+          "before": { "description": "A machine type.", "type": "string" },
+          "planned": { "type": "number", "exclusiveMinimum": 0 },
+          "maximum": {
+            "description": "It is not shorter than the planned time.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      }
+    },
+    "parts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "shape",
+          "length",
+          "width",
+          "height",
+          "material",
+          "mass",
+          "start",
+          "steps",
+          "end_type",
+          "arrival"
+        ],
+        "properties": {
+          "name": { "type": "string" },
+          "type": { "type": "string" },
+          "shape": { "enum": ["plate", "block", "tube"] },
+          "length": { "type": "number" },
+          "width": { "type": "number" },
+          "height": { "type": "number" },
+          "material": { "enum": ["aluminum", "steel", "plastic"] },
+          "mass": { "type": "number" },
+          "start": { "description": "The place where the part is at the start.", "type": "string" },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["machine_type", "program"],
+              "properties": {
+                "machine_type": { "type": "string" },
+                "program": { "type": "integer", "minimum": 1 }
+              }
+            }
+          },
+          "end_type": {
+            "description": "The type of the place where the part must be at the end.",
+            "enum": ["waiting", "storage", "bay"]
+          },
+          "arrival": {
+            "description": "When the part arrives, as the time since the start of the first plan. It is null when the part is in the factory at the start. Before this time, only its place is known, and no program uses the part.",
+            "type": ["number", "null"],
+            "exclusiveMinimum": 0
+          },
+          "is_spare": {
+            "description": "A person can release this part during the run. Before that, only its place is known, and no program uses the part. The run does not wait for it. The arrival of a spare part is null.",
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    },
+    "obstacles": {
+      "description": "The area of each object on the floor. The vehicles drive around them.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "corners"],
+        "properties": {
+          "name": { "type": "string" },
+          "corners": {
+            "description": "x and y of each corner of a convex polygon, counterclockwise.",
+            "type": "array",
+            "minItems": 3,
+            "items": {
+              "type": "array",
+              "items": { "type": "number" },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        }
+      }
+    },
+    "fleet": {
+      "description": "The vehicles between the areas. It is null when the factory has none.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/fleet" }]
+    }
+  },
+  "$defs": {
+    "storage_robot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "area",
+        "plugin",
+        "vendor",
+        "model",
+        "address",
+        "settings",
+        "accepted_types",
+        "x",
+        "y",
+        "turn",
+        "incoming",
+        "outgoing",
+        "cells",
+        "planned_move"
+      ],
+      "properties": {
+        "name": { "type": "string" },
+        "area": { "type": "string" },
+        "plugin": { "type": "string" },
+        "vendor": { "type": "string" },
+        "model": { "type": "string" },
+        "address": {
+          "description": "Only the plugin of the scheduler reads this text.",
+          "type": "string"
+        },
+        "settings": {
+          "description": "The settings of the plugin. The object is empty when the factory file has none.",
+          "type": "object"
+        },
+        "accepted_types": {
+          "description": "The part types that the robot can move.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "x": {
+          "description": "The middle of the lane between the transfer places and the cells. The robot moves in this lane.",
+          "type": "number"
+        },
+        "y": { "type": "number" },
+        "turn": {
+          "description": "The direction from the transfer places to the cells.",
+          "type": "number"
+        },
+        "incoming": {
+          "description": "The transfer place for parts that go into the rack.",
+          "type": "string"
+        },
+        "outgoing": {
+          "description": "The transfer place for parts that come out of the rack.",
+          "type": "string"
+        },
+        "cells": {
+          "description": "The place with this name has the position of the cell. The lowest row is 1. Seen from the transfer places, the left column is 1.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["place", "row", "column"],
+            "properties": {
+              "place": { "type": "string" },
+              "row": { "type": "integer", "minimum": 1 },
+              "column": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "planned_move": {
+          "description": "How long the scheduler expects one move between a cell and a transfer place to take.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "fleet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manager",
+        "vehicles",
+        "vehicle_size",
+        "docks",
+        "planned_trip",
+        "planned_transports"
+      ],
+      "properties": {
+        "manager": {
+          "description": "The device that selects the vehicles.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "plugin", "vendor", "model", "address", "settings"],
+          "properties": {
+            "name": { "type": "string" },
+            "plugin": { "type": "string" },
+            "vendor": { "type": "string" },
+            "model": { "type": "string" },
+            "address": {
+              "description": "Only the plugin of the scheduler reads this text.",
+              "type": "string"
+            },
+            "settings": {
+              "description": "The settings of the plugin. The object is empty when the factory file has none.",
+              "type": "object"
+            }
+          }
+        },
+        "vehicles": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "vendor", "model", "start"],
+            "properties": {
+              "name": { "type": "string" },
+              "vendor": { "type": "string" },
+              "model": { "type": "string" },
+              "start": {
+                "description": "The dock where the vehicle is at the start.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "vehicle_size": {
+          "description": "The outline of all vehicles, and the free space around one that drives.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["length", "width", "clearance"],
+          "properties": {
+            "length": { "type": "number", "exclusiveMinimum": 0 },
+            "width": { "type": "number", "exclusiveMinimum": 0 },
+            "clearance": { "type": "number", "minimum": 0 }
+          }
+        },
+        "docks": {
+          "description": "The way into each dock. The place with the same name has its position.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "description": "The approach point is in front of the dock. A vehicle can turn there, and it then drives straight into the dock.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "approach_x", "approach_y"],
+            "properties": {
+              "name": { "type": "string" },
+              "approach_x": { "type": "number" },
+              "approach_y": { "type": "number" }
+            }
+          }
+        },
+        "planned_trip": {
+          "description": "The planned time of a trip: a fixed part, and a part for each metre.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fixed", "per_meter"],
+          "properties": {
+            "fixed": { "type": "number", "minimum": 0 },
+            "per_meter": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "planned_transports": {
+          "description": "The planned time of a trip from each area to each different area.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["start_area", "end_area", "duration"],
+            "properties": {
+              "start_area": { "type": "string" },
+              "end_area": { "type": "string" },
+              "duration": { "type": "number", "exclusiveMinimum": 0 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

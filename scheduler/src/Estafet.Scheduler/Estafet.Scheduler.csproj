@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../Estafet.Scheduler.Core/Estafet.Scheduler.Core.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.Clocks.Simulated/Estafet.Scheduler.Clocks.Simulated.csproj" />
+    <!-- One line for each plugin that is built together with the scheduler. -->
+    <ProjectReference Include="../Estafet.Scheduler.Plugins.Brontavel/Estafet.Scheduler.Plugins.Brontavel.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.Plugins.Frasmark/Estafet.Scheduler.Plugins.Frasmark.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.Plugins.Grumholt/Estafet.Scheduler.Plugins.Grumholt.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.Plugins.Okulavo/Estafet.Scheduler.Plugins.Okulavo.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.Plugins.Ostrimek/Estafet.Scheduler.Plugins.Ostrimek.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.Plugins.Spulvana/Estafet.Scheduler.Plugins.Spulvana.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.Plugins.Stavrack/Estafet.Scheduler.Plugins.Stavrack.csproj" />
+    <ProjectReference Include="../Estafet.Scheduler.Plugins.Trolvanti/Estafet.Scheduler.Plugins.Trolvanti.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Estafet.Scheduler.Tests" />
+  </ItemGroup>
+</Project>

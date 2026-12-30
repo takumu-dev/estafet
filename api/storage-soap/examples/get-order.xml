@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetOrder xmlns="urn:estafet:storage:1">
+      <order>7</order>
+    </GetOrder>
+  </soap:Body>
+</soap:Envelope>
