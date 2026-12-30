@@ -4,7 +4,9 @@ import http.client
 import json
 import shutil
 import threading
+import time
 from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -37,13 +39,15 @@ class Page:
         self, method: str, path: str, body: str | None = None, **headers: str
     ) -> tuple[int, str, str]:
         """Return the status, the content type and the text of the answer."""
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         names = {name.replace("_", "-"): value for name, value in headers.items()}
-        connection.request(method, path, body, names)
-        response = connection.getresponse()
-        text = response.read().decode()
-        connection.close()
-        return response.status, response.headers.get("Content-Type", ""), text
+        # The limit only ends a wait without an end, so it is long enough for a busy computer.
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=120)
+        # An open connection would be an error in one of the next tests.
+        with closing(connection):
+            connection.request(method, path, body, names)
+            response = connection.getresponse()
+            text = response.read().decode()
+            return response.status, response.headers.get("Content-Type", ""), text
 
     def ask(self, query: str, **variables: object) -> dict[str, Any]:
         body = json.dumps({"query": query, "variables": variables})
@@ -479,9 +483,23 @@ def _large_factory(page: Page) -> dict[str, Any]:
     return factory
 
 
+@contextmanager
+def _short_work() -> Iterator[None]:
+    """Fail if the work needs too much time of the processor.
+
+    The page waits 30 seconds for an answer, and this limit is 10 seconds. The time of the other
+    programs on the computer does not count.
+    """
+    start = time.process_time()
+    yield
+    assert time.process_time() - start < 10
+
+
 def test_a_large_factory_does_not_need_a_long_time(page: Page) -> None:
-    # The page waits 30 seconds for an answer, and this test waits 10 seconds.
-    assert page.errors(_large_factory(page)) == []
+    factory = _large_factory(page)
+
+    with _short_work():
+        assert page.errors(factory) == []
 
 
 def test_a_closed_area_in_a_large_factory_does_not_need_a_long_time(page: Page) -> None:
@@ -501,8 +519,10 @@ def test_a_closed_area_in_a_large_factory_does_not_need_a_long_time(page: Page) 
         for number, (right, up, turn) in enumerate(walls)
     ]
 
-    no_way = {text for text, _ in page.errors(factory) if text.startswith("No vehicle can drive")}
+    with _short_work():
+        errors = page.errors(factory)
 
+    no_way = {text for text, _ in errors if text.startswith("No vehicle can drive")}
     # In each direction, two docks of the bay have no way to the four docks of the other areas.
     assert len(no_way) == 16
 

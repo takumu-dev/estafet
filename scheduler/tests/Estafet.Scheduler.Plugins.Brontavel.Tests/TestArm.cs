@@ -95,15 +95,12 @@ internal sealed class TestArm
 
     public override async ValueTask DisposeAsync()
     {
+        // This waits behind the goal that waits for the answer, so it must come before the answer. More
+        // goals can wait in the network, and their client can be gone. The library stops with an error
+        // when it answers such a goal.
+        Task stopped = StopServerAsync();
         Answers.Set();
-        if (_context is not null)
-        {
-            // The library can be in the middle of a goal that waited for the answer, and it needs the
-            // server for this goal. This continues on its thread, so it comes after the goal.
-            await _context.Yield();
-        }
-
-        _server?.Dispose();
+        await stopped;
         _node?.Dispose();
         if (_context is not null)
         {
@@ -170,5 +167,16 @@ internal sealed class TestArm
             // stops suddenly says nothing.
             await changed;
         }
+    }
+
+    /// <summary>Stops the server on the thread of the library, between two goals.</summary>
+    private async Task StopServerAsync()
+    {
+        if (_context is not null)
+        {
+            await _context.Yield();
+        }
+
+        _server?.Dispose();
     }
 }
