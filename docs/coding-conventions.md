@@ -117,8 +117,9 @@ of a test counts.
 - **Speed limits are tests.** A check fails if a clock step of a fast run needs
   more than 15 ms on average in two runs. A test fails if the first plan for 12 or
   24 parts needs more than 20 seconds, or if a new plan during a run with 12 parts
-  needs more than 2 seconds. There is no check yet that fails if the 3D world is
-  slower than real time.
+  needs more than 2 seconds. Before a release, `scripts/check-3d-run.sh` does the full
+  run in 3D. It fails if the average speed of the 3D world is less than 0.95 of real
+  time, or if the run needs over 10% more time than its first plan.
 - **Clean start and stop.** Each program reports when it is ready, and it waits
   for the programs that it needs. When it stops, it starts no new order and lets
   the active one end. An order that takes too long is failed, so that no order
