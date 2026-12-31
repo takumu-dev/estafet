@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+// The locks that keep the parts on the objects that hold them in the 3D world.
+//
+// The world program decides when a lock closes or opens. A system plugin in the Gazebo server makes the
+// locks. They speak through two topics of Gazebo Transport, and each topic has one type of message:
+//
+// - /locks/command has LockCommand, from the world program to the plugin.
+// - /locks/state has ClosedLocks, from the plugin to the world program.
+//
+// The names of the objects, their links and the parts are those in the file of the 3D world.
+package estafet.locks.v1;
+
+// Closes or opens one lock. The same command again has no effect, so it is safe to send it again.
+message LockCommand {
+  oneof command {
+    CloseLock close = 1;
+    OpenLock open = 2;
+  }
+}
+
+// Keeps a part where it is now, seen from the object that holds it.
+//
+// The plugin refuses the command and writes an error into its log when a different object has the lock
+// of the part, or when the object or the part does not exist. The state then does not change.
+message CloseLock {
+  // The object that holds the part.
+  string holder = 1;
+  // The link of this object that the part moves with, for example the palm of an arm.
+  string holder_link = 2;
+  // The link of the part always has the name "body".
+  string part = 3;
+}
+
+// Releases a part. The command has no effect when this object does not have the lock of the part.
+message OpenLock {
+  string holder = 1;
+  string part = 2;
+}
+
+// All locks that are closed now. The plugin sends this after each change, and each 0.1 seconds of the
+// run. Thus a program that connects late also gets the full state.
+message ClosedLocks {
+  repeated ClosedLock locks = 1;
+}
+
+message ClosedLock {
+  string holder = 1;
+  string part = 2;
+}

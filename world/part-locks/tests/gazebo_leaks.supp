@@ -1,0 +1,3 @@
+# At its end, a Gazebo server does not give back all memory of its physics engine and of Python.
+leak:gz::plugin::Loader
+leak:libpython

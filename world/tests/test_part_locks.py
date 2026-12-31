@@ -22,6 +22,7 @@ from estafet_common.arm_kinematics import (
     hand_pose,
     joints_for,
 )
+from estafet_common.part_locks import holder_links
 from estafet_common.run_file import Part, Place, RunFile, read_run_file
 from estafet_common.storage_axes import START_POSITIONS, AxisPositions
 from estafet_common.vehicle_shape import TRAY_HEIGHT
@@ -651,3 +652,11 @@ async def test_a_lock_that_does_not_answer_is_an_error(
     assert [text for text in _errors(caplog) if "too long" in text] == [
         "The part B1 waits too long for its release: waiting-1, 0.0 mm from the correct position."
     ]
+
+
+def test_each_object_that_can_get_a_part_has_a_link_for_its_lock() -> None:
+    run = _factory()
+    simulation = FakeFactory(run)
+    holders = (*grippers_of(run, simulation, simulation), *stands_of(run))
+
+    assert holder_links(run).keys() == {holder.model for holder in holders}

@@ -7,7 +7,7 @@ Rules:
 
 - Each API has one folder, for example `api/<device>/`.
 - Use the standard format for the type of API: OpenAPI for REST, `.proto` for
-  gRPC, `.action` for ROS 2, WSDL for SOAP, and a GraphQL schema for GraphQL.
+  gRPC and for Gazebo topics, `.action` for ROS 2, WSDL for SOAP, and a GraphQL schema for GraphQL.
   For an API that has no such format, write a Markdown file with all messages,
   registers or commands.
 - Change the definition first, and then the program. Both changes are in the

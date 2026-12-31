@@ -9,7 +9,7 @@ large change, open an issue first, so that we can agree on the design.
 - [uv](https://docs.astral.sh/uv/). It installs Python 3.14.
 - Node.js 24 and [pnpm](https://pnpm.io)
 - Docker with Docker Compose and Buildx, to start the factory, for the fast runs and for the
-  C++ code. The compiler, ROS 2 and the C++ libraries are in an image.
+  C++ code. The compiler, ROS 2, Gazebo and the C++ libraries are in an image.
 
 ## Checks
 

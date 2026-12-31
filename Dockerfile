@@ -76,24 +76,48 @@ COPY --from=world-build /opt/estafet /opt/estafet
 ENTRYPOINT ["/opt/estafet/bin/python", "-m", "estafet_world"]
 
 # The image has Gazebo Jetty and its Python libraries, on the same Ubuntu version as the build.
-FROM osrf/ros:lyrical-desktop-full@sha256:f3068698c0951fca2c15a895a7f2471d9bc590eeb83d510056cf6805a05fd350 AS world
+FROM osrf/ros:lyrical-desktop-full@sha256:f3068698c0951fca2c15a895a7f2471d9bc590eeb83d510056cf6805a05fd350 AS gazebo
+
+# The plugin has its build here, so that it always gets the version of Gazebo that loads it.
+FROM gazebo AS part-locks-build
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends ninja-build \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /source
+COPY VERSION CMakeLists.txt CMakePresets.json ./
+COPY cmake cmake
+COPY api/part-locks api/part-locks
+COPY world/part-locks world/part-locks
+RUN . /opt/ros/lyrical/setup.sh \
+  && cmake --preset release -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/opt/estafet-gazebo-plugins \
+  && cmake --build --preset release --target world/part-locks/install
+
+FROM gazebo AS world
 COPY --from=world-build /opt/estafet /opt/estafet
+COPY --from=part-locks-build /opt/estafet-gazebo-plugins/lib /opt/estafet-gazebo-plugins
 COPY world/entrypoint.sh /usr/local/bin/estafet-world
 # How the devices look. The launcher writes these paths into the 3D world.
 COPY models /opt/estafet-models
 # Gazebo writes its log files into the home folder, and it must not send data to other computers.
 ENV HOME=/tmp GZ_IP=127.0.0.1 GZ_PARTITION=estafet PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ENV GZ_SIM_SYSTEM_PLUGIN_PATH=/opt/estafet-gazebo-plugins
 ENTRYPOINT ["/usr/local/bin/estafet-world"]
 
 # C++ --------------------------------------------------------------------------------------------
 
-# The compiler, ROS 2 and the libraries. scripts/check-cpp.sh also uses this image.
+# The compiler, ROS 2 and the libraries.
 FROM ros:lyrical-ros-base@sha256:2c189bf7c3778598c7e3146caaad8a5bef6c68a35994656ba1374248e8bab65f AS cpp-tools
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends \
     ccache libasio-dev libgrpc++-dev libprotobuf-dev ninja-build nlohmann-json3-dev protobuf-compiler-grpc \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=uv /uv /usr/local/bin/uv
+
+# Only the checks need all C++ code together, and Gazebo is large.
+FROM cpp-tools AS cpp-checks
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends ros-lyrical-gz-sim-vendor \
+  && rm -rf /var/lib/apt/lists/*
 
 # The libraries of the ROS 2 action. Each program with this action needs them.
 FROM cpp-tools AS arm-interfaces

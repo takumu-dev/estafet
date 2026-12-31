@@ -17,10 +17,9 @@ if(BUILD_TESTING)
   include(EstafetCatch2)
 endif()
 
-add_subdirectory(common/cpp)
-# The build of an image has only the folder of its own program.
-foreach(program IN ITEMS brontavel-b6 spulvana-w2)
-  if(EXISTS "${PROJECT_SOURCE_DIR}/devices/${program}")
-    add_subdirectory(devices/${program})
+# The build of an image has only the folders that its own program needs.
+foreach(folder IN ITEMS common/cpp devices/brontavel-b6 devices/spulvana-w2 world/part-locks)
+  if(EXISTS "${PROJECT_SOURCE_DIR}/${folder}")
+    add_subdirectory(${folder})
   endif()
 endforeach()

@@ -297,6 +297,10 @@ a fork, the tray of a vehicle, or a place in a rack or a machine.
   still.
 - A part never has two locks. Between two locks, only the physics moves it.
 
+A small plugin of Gazebo in [`world/part-locks/`](world/part-locks) closes and opens all locks. The
+world program sends it the [commands](api/part-locks/part_locks.proto), and decides when a part
+gets a lock.
+
 The log has a line for each lock that closes or opens, with the part, the object and the distance
 from the correct position. A part that is too far from this position gets no lock, and the log
 shows an error:
