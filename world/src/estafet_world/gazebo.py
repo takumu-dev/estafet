@@ -2,7 +2,6 @@
 
 import asyncio
 import functools
-import itertools
 import math
 import time
 from typing import cast
@@ -10,19 +9,17 @@ from typing import cast
 from estafet_common import RunClock
 from estafet_common.arm_kinematics import JOINT_NAMES, Joints
 from estafet_common.machine_movements import MACHINE_MOVEMENTS
-from estafet_common.part_locks import CLOSED, holders, lock_topics
 from estafet_common.run_file import RunFile
 from estafet_common.storage_axes import AXIS_NAMES, STAGE_JOINT, START_POSITIONS, AxisPositions
 from gz.msgs.clock_pb2 import Clock
 from gz.msgs.double_pb2 import Double
-from gz.msgs.empty_pb2 import Empty
 from gz.msgs.material_color_pb2 import MaterialColor
 from gz.msgs.model_pb2 import Model
 from gz.msgs.pose_v_pb2 import Pose_V
-from gz.msgs.stringmsg_pb2 import StringMsg
 from gz.msgs.twist_pb2 import Twist
 from gz.transport import Node
 
+from estafet_world.lock_plugin import LockPlugin
 from estafet_world.signal_light import SignalLight
 from estafet_world.simulation import FingerForce, LightColor, PartPose, Poses, VehiclePose
 
@@ -54,7 +51,7 @@ class Gazebo:
         self._finger_forces = {arm: FingerForce(force=0.0, since=0.0) for arm in self._arms}
         self._poses = Poses(time=0.0, parts={}, vehicles={})
         self._node = Node()
-        self._locks = _Locks(self._node, run)
+        self._locks = LockPlugin(self._node, run)
         self._joint_publishers = {
             arm: [self._node.advertise(f"/{arm}/{joint}", Double) for joint in JOINT_NAMES]
             for arm in self._arms
@@ -97,7 +94,7 @@ class Gazebo:
         return self._clock
 
     async def wait_until_complete(self, timeout_seconds: float) -> bool:
-        """Wait until Gazebo reports each object that can move, and each lock listens.
+        """Wait until Gazebo reports each object that can move, and the locks are ready.
 
         Return False when this does not occur.
         """
@@ -108,7 +105,7 @@ class Gazebo:
                 self._joints.keys() >= robots
                 and self._poses.parts.keys() >= self._parts
                 and self._poses.vehicles.keys() >= self._vehicles
-                and self._locks.are_connected()
+                and self._locks.are_ready()
             ):
                 return True
             await asyncio.sleep(0.1)
@@ -222,38 +219,3 @@ class Gazebo:
 
     def _on_joints(self, robot: str, message: Model) -> None:
         self._joints[robot] = {joint.name: joint.axis1.position for joint in message.joint}
-
-
-class _Locks:
-    """The locks between each part and each object that can hold it."""
-
-    def __init__(self, node: Node, run: RunFile) -> None:
-        """Connect to all locks. The launcher made them."""
-        self._closed: set[tuple[str, str]] = set()
-        self._close_publishers = {}
-        self._open_publishers = {}
-        for lock in itertools.product(holders(run), (part.name for part in run.parts)):
-            topics = lock_topics(*lock)
-            self._close_publishers[lock] = node.advertise(topics.close, Empty)
-            self._open_publishers[lock] = node.advertise(topics.open, Empty)
-            node.subscribe(StringMsg, topics.state, functools.partial(self._on_state, lock))
-
-    def are_connected(self) -> bool:
-        """Tell if each lock in Gazebo gets the commands."""
-        publishers = (*self._close_publishers.values(), *self._open_publishers.values())
-        return all(publisher.has_connections() for publisher in publishers)
-
-    def close(self, holder: str, part: str) -> None:
-        self._close_publishers[holder, part].publish(Empty())
-
-    def open(self, holder: str, part: str) -> None:
-        self._open_publishers[holder, part].publish(Empty())
-
-    def is_closed(self, holder: str, part: str) -> bool:
-        return (holder, part) in self._closed
-
-    def _on_state(self, lock: tuple[str, str], message: StringMsg) -> None:
-        if message.data == CLOSED:
-            self._closed.add(lock)
-        else:
-            self._closed.discard(lock)

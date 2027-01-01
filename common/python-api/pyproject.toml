@@ -1,6 +1,6 @@
 [project]
 name = "estafet-api"
-description = "The gRPC code that the Python programs of Estafet share, made from the files in api/"
+description = "The gRPC code and the messages that the Python programs of Estafet share, made from the files in api/"
 requires-python = ">=3.14"
 license = "Apache-2.0"
 dynamic = ["version"]

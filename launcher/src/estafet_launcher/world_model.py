@@ -22,7 +22,6 @@ from estafet_launcher.footprints import (
     rows,
 )
 from estafet_launcher.machine_models import MACHINE_MODELS
-from estafet_launcher.part_locks import PartLocks
 from estafet_launcher.shapes import (
     DARK,
     GRAY,
@@ -114,7 +113,7 @@ class _Link:
     shape: Shapes
 
 
-def _rack(row: Row, locks: PartLocks, detailed: DetailedModel) -> str:
+def _rack(row: Row, detailed: DetailedModel) -> str:
     """Return one table under a row of places. For the eyes, it has a piece for each place."""
     height, length = row.places[0].z, row.rack_length
     middle = f"0 0 {height / 2:g} 0 0 0"
@@ -135,8 +134,7 @@ def _rack(row: Row, locks: PartLocks, detailed: DetailedModel) -> str:
             f"<link name='place_{index}'><pose>{(index + 0.5) * width - length / 2:g} 0 0 0 0 0"
             f"</pose>{piece}</link>"
             for index, piece in enumerate(pieces)
-        )
-        + locks.of(row.name),
+        ),
     )
 
 
@@ -225,7 +223,7 @@ def _finger(side: str, sign: int, palm_height: float, detailed: DetailedModel) -
     )
 
 
-def _arm(arm: Arm, locks: PartLocks, detailed: DetailedModel) -> str:
+def _arm(arm: Arm, detailed: DetailedModel) -> str:
     """Return an arm. A joint and a link must not have the same name: Gazebo then loads nothing."""
     base_height = SHOULDER_HEIGHT - 0.1
     # The hand is where the fingers hold a part, 0.02 m below the middle of the fingers.
@@ -280,7 +278,6 @@ def _arm(arm: Arm, locks: PartLocks, detailed: DetailedModel) -> str:
             "JointStatePublisher",
             f"<topic>/{arm.name}/joint_states</topic>",
         )
-        + locks.of(arm.name, "palm")
         + "</model>"
     )
 
@@ -291,7 +288,6 @@ def world_model(run: RunFile, detailed: DetailedModels, speed: float) -> str:
     The speed is 1 for real time. A slow computer can make the world slower.
     """
     places = {place.name: place for place in run.places}
-    locks = PartLocks(tuple(part.name for part in run.parts))
     return (
         "<?xml version='1.0'?><sdf version='1.11'><world name='estafet'>"
         f"<physics name='steps' type='ignored'><max_step_size>{STEP_SECONDS:g}</max_step_size>"
@@ -299,6 +295,8 @@ def world_model(run: RunFile, detailed: DetailedModels, speed: float) -> str:
         + system("physics", "Physics")
         + system("user-commands", "UserCommands")
         + system("scene-broadcaster", "SceneBroadcaster")
+        # The world program locks the parts with this plugin.
+        + "<plugin filename='estafet_part_locks' name='estafet::locks::PartLockSystem'/>"
         + "<scene><ambient>0.55 0.55 0.55 1</ambient><background>0.86 0.89 0.92 1</background>"
         "<grid>false</grid></scene>"
         "<light type='directional' name='sun'><cast_shadows>true</cast_shadows>"
@@ -310,28 +308,25 @@ def world_model(run: RunFile, detailed: DetailedModels, speed: float) -> str:
             solid("floor", "<plane><normal>0 0 1</normal><size>30 30</size></plane>", _FLOOR),
         )
         + "".join(
-            _rack(row, locks, detailed.named(_RACK_MODELS[row.places[0].type]))
-            for row in rows(run.places)
+            _rack(row, detailed.named(_RACK_MODELS[row.places[0].type])) for row in rows(run.places)
         )
         + "".join(
             MACHINE_MODELS[machine.type].in_place(
                 places[machine.name],
                 MACHINE_MOVEMENTS.get(machine.type, ()),
-                locks,
                 detailed.of(machine.vendor, machine.model),
             )
             for machine in run.machines
         )
-        + "".join(_arm(arm, locks, detailed.of(arm.vendor, arm.model)) for arm in run.arms)
+        + "".join(_arm(arm, detailed.of(arm.vendor, arm.model)) for arm in run.arms)
         + "".join(
-            storage_model(robot, locks, detailed.of(robot.vendor, robot.model))
+            storage_model(robot, detailed.of(robot.vendor, robot.model))
             for robot in run.storage_robots
         )
         + "".join(
             vehicle_model(
                 vehicle.name,
                 places[vehicle.start],
-                locks,
                 detailed.of(vehicle.vendor, vehicle.model),
             )
             for vehicle in run.vehicles

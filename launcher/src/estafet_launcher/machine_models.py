@@ -9,7 +9,6 @@ from estafet_common.machine_movements import MovingPart
 from estafet_common.run_file import Place
 
 from estafet_launcher.detailed_models import DetailedModel
-from estafet_launcher.part_locks import PartLocks
 from estafet_launcher.shapes import (
     DARK,
     GRAY,
@@ -66,7 +65,6 @@ class MachineModel:
         self,
         place: Place,
         moving_parts: Sequence[MovingPart],
-        locks: PartLocks,
         detailed: DetailedModel,
     ) -> str:
         """Return the machine at its position in the factory, with its moving parts."""
@@ -78,7 +76,7 @@ class MachineModel:
             self._light(place.z),
             _LIGHT_IS_OFF,
         )
-        machine = fixed_model(place.name, pose, body, locks.of(place.name))
+        machine = fixed_model(place.name, pose, body)
         if not moving_parts:
             return machine
         carriers = ["world", *(part.name for part in moving_parts[:-1])]

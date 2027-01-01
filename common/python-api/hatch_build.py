@@ -1,4 +1,4 @@
-"""Makes the Python code of the gRPC APIs from the definitions in api/."""
+"""Makes the Python code of the APIs with protobuf messages from the definitions in api/."""
 
 import shutil
 import subprocess
@@ -9,7 +9,12 @@ from typing import Any
 from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 
 # The folder in api/, and the name of its definition.
-DEFINITIONS = (("arm-grpc", "arm"), ("clock", "clock"), ("world", "world"))
+DEFINITIONS = (
+    ("arm-grpc", "arm"),
+    ("clock", "clock"),
+    ("part-locks", "part_locks"),
+    ("world", "world"),
+)
 
 
 class GrpcBuildHook(BuildHookInterface[Any]):

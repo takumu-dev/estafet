@@ -4,67 +4,55 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pytest
-from estafet_common.part_locks import holders, holders_of_places, lock_topics
+from estafet_common.part_locks import holder_links
 from estafet_common.run_file import RunFile
 from estafet_launcher.testing import FactoryFiles
 
-LOCK = "gz::sim::systems::DetachableJoint"
-
 
 @pytest.fixture
-def run_and_models(tmp_path: Path) -> tuple[RunFile, dict[str, ET.Element]]:
+def run_and_world(tmp_path: Path) -> tuple[RunFile, ET.Element]:
     files = FactoryFiles(tmp_path, "full-run")
     assert files.start() == 0
     # The launcher wrote this file a moment ago.
     world = ET.parse(tmp_path / "run/world.sdf").getroot()  # noqa: S314 - see above
-    return files.run(), {model.attrib["name"]: model for model in world.iter("model")}
+    return files.run(), world
 
 
-def test_each_object_that_can_hold_parts_has_an_open_lock_for_each_part(
-    run_and_models: tuple[RunFile, dict[str, ET.Element]],
+def _models(world: ET.Element) -> dict[str, ET.Element]:
+    return {model.attrib["name"]: model for model in world.iter("model")}
+
+
+def test_one_plugin_makes_all_locks(run_and_world: tuple[RunFile, ET.Element]) -> None:
+    _, world = run_and_world
+
+    locks = [
+        plugin.attrib
+        for plugin in world.iter("plugin")
+        if any(word in plugin.attrib["name"] for word in ("Lock", "DetachableJoint"))
+    ]
+
+    assert locks == [{"filename": "estafet_part_locks", "name": "estafet::locks::PartLockSystem"}]
+
+
+def test_each_part_and_each_object_that_can_hold_parts_has_the_link_for_a_lock(
+    run_and_world: tuple[RunFile, ET.Element],
 ) -> None:
-    run, models = run_and_models
-    robots = {
-        **{arm.name: "palm" for arm in run.arms},
-        **{vehicle.name: "body" for vehicle in run.vehicles},
-        **{robot.name: "fork" for robot in run.storage_robots},
-    }
-    links = robots | dict.fromkeys(holders_of_places(run).values(), "body")
-    assert len(robots) == 6
+    run, world = run_and_world
+    models = _models(world)
+    links = holder_links(run) | {part.name: "body" for part in run.parts}
 
-    for holder, link in links.items():
-        locks = [plugin for plugin in models[holder].iter("plugin") if plugin.get("name") == LOCK]
+    # Without the link, the plugin refuses each lock.
+    without = [
+        name for name, link in links.items() if models[name].find(f"link[@name='{link}']") is None
+    ]
 
-        assert [lock.findtext("child_model") for lock in locks] == [p.name for p in run.parts]
-        for lock, part in zip(locks, run.parts, strict=True):
-            topics = lock_topics(holder, part.name)
-            assert lock.findtext("attach_topic") == topics.close
-            assert lock.findtext("detach_topic") == topics.open
-            assert lock.findtext("output_topic") == topics.state
-            assert lock.findtext("initial_attach") == "false"
-            # The simulator does not start with a lock on a link that does not exist.
-            assert lock.findtext("parent_link") == link
-            assert models[holder].find(f"link[@name='{link}']") is not None
-            assert models[part.name].find("link[@name='body']") is not None
-
-
-def test_no_other_object_has_a_lock(
-    run_and_models: tuple[RunFile, dict[str, ET.Element]],
-) -> None:
-    run, models = run_and_models
-
-    with_locks = {
-        name
-        for name, model in models.items()
-        if any(plugin.get("name") == LOCK for plugin in model.iter("plugin"))
-    }
-
-    assert with_locks == holders(run)
+    assert without == []
 
 
 def test_the_fingers_also_touch_a_part_that_is_locked_to_their_arm(
-    run_and_models: tuple[RunFile, dict[str, ET.Element]],
+    run_and_world: tuple[RunFile, ET.Element],
 ) -> None:
-    run, models = run_and_models
+    run, world = run_and_world
+    models = _models(world)
 
     assert {models[arm.name].findtext("self_collide") for arm in run.arms} == {"true"}
