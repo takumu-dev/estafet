@@ -2,14 +2,14 @@
 # Does one scenario with all programs, as fast as possible and without the 3D world.
 #   scripts/check-run.sh bay check-1    the scenario "bay", with the images that have the tag "check-1"
 #   scripts/check-run.sh bay check-1 other    the same with the factory file factories/other.yaml
+#   scripts/check-run.sh bay check-1 other second    also with the name "second", so that it can be active
+#                                                    at the same time as the first one
 set -eu
 cd "$(dirname "$0")/.."
 scenario=$1
 images=$2
 factory=${3:-}
-
-# With this average, a run of 65 minutes (7,800 clock steps) needs less than 2 minutes.
-step_limit_ms=15
+run=${4:-$scenario}
 
 fail() {
   echo "check-run: $1" >&2
@@ -35,14 +35,25 @@ case $scenario in
 esac
 
 log=$(mktemp)
-name=$images-$scenario
+waits=$(mktemp)
+name=$images-$run
 # No other run has this name, so nobody waits for the lock.
-trap 'rm -f "$log" "runs/.lock-$name"' EXIT
+trap 'rm -f "$log" "$waits" "runs/.lock-$name"' EXIT
 # The shell waits for the start command, which removes the containers of the run.
 trap 'exit 130' INT TERM
 
+# The programs of the run are in their own control group, which measures their waits. Linux keeps an empty
+# group until the next start of the computer, so its name has no tag of the images. Thus two checks at the same
+# time can count the waits of both. A hyphen in the name makes a group in a group.
+control_group=estafet-$(echo "$run" | tr - _).slice
+ESTAFET_CONTROL_GROUP=$control_group
+export ESTAFET_CONTROL_GROUP
+
 do_run() {
   result=0
+  : >"$log"
+  scripts/processor-waits.sh "/sys/fs/cgroup/estafet.slice/$control_group" "$log" >"$waits" &
+  watcher=$!
   # Port 0 is a free port of the computer.
   ./start.sh "$scenario" ${factory:+--factory "$factory"} --fast --stop-at-end --port 0 \
     --images "$images" --name "$name" >"$log" 2>&1 || result=$?
@@ -55,23 +66,18 @@ do_run() {
   problem="The planner made a plan with an error"
   ! grep "$problem" "$log" >&2 || fail "$scenario: $problem"
   end=$(sed -n 's/.*"message":"\(The run .*\)"}.*/\1/p' "$log")
-  step_ms=$(sed -n 's/.*clock steps with an average of \([0-9.]*\) ms.*/\1/p' "$log")
-  echo "$scenario: $end One clock step needs $step_ms ms."
-}
-
-is_fast() {
-  awk -v step="${step_ms:-none}" -v limit="$step_limit_ms" \
-    'BEGIN { exit !(step ~ /^[0-9.]+$/ && step + 0 <= limit) }'
+  wait "$watcher"
+  is_fast=yes
+  step=$(scripts/check-clock-step.sh "$log" "$(cat "$waits")") || is_fast=no
+  echo "$scenario: $end $step"
 }
 
 do_run
-if ! is_fast; then
-  # A short run has only 100 clock steps. Other checks at the same time can make them slow, so only a
-  # run that is slow two times is an error.
-  echo "$scenario: This is more than the limit of $step_limit_ms ms, so the run starts again."
+if [ "$is_fast" = no ]; then
+  # A short run has only 100 clock steps, so only a run that is slow two times is an error.
+  echo "$scenario: The clock steps are too slow, so the run starts again."
   do_run
-  is_fast ||
-    fail "$scenario: The average clock step needs ${step_ms:-an unknown number of} ms, and the limit is $step_limit_ms ms"
+  [ "$is_fast" = yes ] || fail "$scenario: The clock steps are too slow. $step"
 fi
 
 exit "$status"

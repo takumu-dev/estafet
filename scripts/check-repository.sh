@@ -65,5 +65,6 @@ for file in start.sh scripts/*.sh; do
   [ -x "$file" ] || fail "$file is not executable"
 done
 scripts/test-run-together.sh || fail "scripts/run-together.sh has an error"
+scripts/test-clock-step.sh || fail "The check of the clock steps has an error"
 
 exit "$status"
