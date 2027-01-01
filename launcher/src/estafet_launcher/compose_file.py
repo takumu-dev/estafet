@@ -23,6 +23,9 @@ _WORLD_NETWORKS = {
 }
 # The user of the computer, so that the saved runs belong to this user.
 _USER = "${ESTAFET_USER:?}"
+# All programs of a run can be in one control group, so that Linux measures them together. Without a
+# name, Docker selects the group.
+_CONTROL_GROUP = "${ESTAFET_CONTROL_GROUP:-}"
 
 # Each program makes this file when it is ready.
 _READY_CHECK = {
@@ -46,6 +49,7 @@ def _service(image: str, networks: object, *, command: list[str] | None = None) 
         # The start command says which image is missing. It never downloads one.
         "pull_policy": "never",
         "user": _USER,
+        "cgroup_parent": _CONTROL_GROUP,
         "networks": networks,
         "volumes": [_RUN_FILE_VOLUME],
         "read_only": True,

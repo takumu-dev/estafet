@@ -495,6 +495,13 @@ def test_other_computers_cannot_connect_to_the_programs(root: Path) -> None:
     assert ports == {"web-proxy": ["127.0.0.1:${ESTAFET_PORT:?}:8080"]}
 
 
+def test_all_programs_of_a_run_can_be_in_one_control_group(root: Path) -> None:
+    assert _launch(root, "one-part", "--fast") == 0
+
+    groups = {service.get("cgroup_parent") for service in _compose(root)["services"].values()}
+    assert groups == {"${ESTAFET_CONTROL_GROUP:-}"}
+
+
 def test_the_scheduler_stops_before_the_devices_and_the_devices_before_the_world(
     root: Path,
 ) -> None:

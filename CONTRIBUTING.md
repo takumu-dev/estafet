@@ -31,9 +31,15 @@ pull request.
 
 `scripts/check-runs.sh` does each scenario with all programs as a
 [fast run](README.md#fast-runs). It fails if a run has a wrong end, or if a clock
-step needs more than 15 ms on average. It also does runs with a missing or stopped
-device, or without the Docker image of a device, which must end with an error that names it. Then it
-starts the factory editor, and asks for its page with `curl`.
+step needs more than 15 ms on average in two runs. You can do other work on the computer
+during the check: the waits for a free processor do not count, and the time of these waits
+makes the limit higher, to at most 25 ms. The output of each run has these numbers. Linux
+measures the waits. Where the check cannot read them, for example with Docker Desktop, the
+full time counts and the limit stays at 15 ms.
+
+It also does a run with a slow program, which must be over the limit, and runs with a missing or
+stopped device, or without the Docker image of a device, which must end with an error that names
+it. Then it starts the factory editor, and asks for its page with `curl`.
 
 The tests of the ROS 2 plugin need the libraries of ROS 2. `scripts/check-csharp.sh`
 runs them in the image of the scheduler, and `dotnet test` skips them on a computer

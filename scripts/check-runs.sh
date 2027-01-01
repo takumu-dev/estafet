@@ -1,6 +1,6 @@
 #!/bin/sh
 # Does each scenario with all programs, as fast as possible and without the 3D world, and the runs in which
-# a device has a problem, and checks the edit mode. This needs only Docker with Docker Compose and Buildx,
+# a device has a problem or a program is too slow, and checks the edit mode. This needs only Docker with Docker Compose and Buildx,
 # and curl.
 set -eu
 cd "$(dirname "$0")/.."
@@ -28,6 +28,7 @@ done
 for file in scenarios/*.yaml; do
   set -- "$@" "scripts/check-run.sh $(basename "$file" .yaml) $images"
 done
+set -- "$@" "scripts/check-slow-run.sh $images"
 set -- "$@" "scripts/check-problem.sh $images"
 set -- "$@" "scripts/check-editor.sh $images"
 scripts/run-together.sh "$runs_together" "$@"
