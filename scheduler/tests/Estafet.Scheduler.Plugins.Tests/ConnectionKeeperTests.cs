@@ -1,4 +1,4 @@
-using Estafet.Scheduler.Plugins.Testing;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Plugins.Tests;
 
@@ -6,7 +6,7 @@ public sealed class ConnectionKeeperTests
 {
     private static readonly OrderReport _running = new(OrderState.Running, TimeSpan.Zero);
     private static readonly OrderReport _done = new(OrderState.Done, TimeSpan.Zero);
-    private readonly WatchedTime _realTime = new();
+    private readonly FakeTimeProvider _realTime = new() { AutoAdvanceAmount = TimeSpan.Zero };
     private readonly List<OrderReport> _reports = [];
     private int _connections;
 
@@ -20,7 +20,7 @@ public sealed class ConnectionKeeperTests
             receive(_running);
             return number < 3 ? new ConnectionEnd.Lost("away") : new ConnectionEnd.Ended(_done);
         });
-        await LetTimePassAsync(order, TimeSpan.FromSeconds(5));
+        LetTimePass(order, TimeSpan.FromSeconds(5));
 
         Assert.Equal(_done, await order);
         Assert.Equal(3, _connections);
@@ -34,9 +34,9 @@ public sealed class ConnectionKeeperTests
         DateTimeOffset start = _realTime.GetUtcNow();
 
         Task<OrderReport> order = Follow((_, _) => new ConnectionEnd.Lost("away"));
-        await LetTimePassAsync(order, TimeSpan.FromSeconds(29));
+        LetTimePass(order, TimeSpan.FromSeconds(29));
         Assert.False(order.IsCompleted);
-        await LetTimePassAsync(order, TimeSpan.FromSeconds(2));
+        LetTimePass(order, TimeSpan.FromSeconds(2));
 
         Assert.Equal(OrderReport.Failed("No connection for 30 seconds: away"), await order);
         Assert.Equal([await order], _reports);
@@ -56,7 +56,7 @@ public sealed class ConnectionKeeperTests
 
             return number < 40 ? new ConnectionEnd.Lost("away") : new ConnectionEnd.Ended(_done);
         });
-        await LetTimePassAsync(order, TimeSpan.FromSeconds(45));
+        LetTimePass(order, TimeSpan.FromSeconds(45));
 
         Assert.Equal(_done, await order);
     }
@@ -78,10 +78,9 @@ public sealed class ConnectionKeeperTests
             return new ConnectionEnd.Ended(_done);
         });
         // The second connection starts after a pause.
-        await UntilItWaitsAsync(order);
         _realTime.Advance(TimeSpan.FromSeconds(1));
         await connected.Task.WaitAsync(Cancellation);
-        await LetTimePassAsync(order, TimeSpan.FromSeconds(29));
+        LetTimePass(order, TimeSpan.FromSeconds(29));
         Assert.False(order.IsCompleted);
         _realTime.Advance(TimeSpan.FromSeconds(1));
 
@@ -109,7 +108,7 @@ public sealed class ConnectionKeeperTests
             await Task.Delay(TimeSpan.FromSeconds(1000), _realTime, end);
             return new ConnectionEnd.Ended(_done);
         });
-        await LetTimePassAsync(order, TimeSpan.FromSeconds(1100));
+        LetTimePass(order, TimeSpan.FromSeconds(1100));
 
         Assert.Equal(_done, await order);
         Assert.Equal(2, _connections);
@@ -125,7 +124,7 @@ public sealed class ConnectionKeeperTests
             await Task.Delay(TimeSpan.FromSeconds(100), _realTime, end);
             return new ConnectionEnd.Ended(_done);
         });
-        await LetTimePassAsync(order, TimeSpan.FromSeconds(110));
+        LetTimePass(order, TimeSpan.FromSeconds(110));
 
         Assert.Equal(_done, await order);
     }
@@ -134,12 +133,12 @@ public sealed class ConnectionKeeperTests
     public async Task A_device_is_ready_after_its_first_answer()
     {
         int asked = 0;
-        Task ready = new ConnectionKeeper(_realTime).WaitUntilAnswerAsync(
-            _ => Task.FromResult(++asked == 100), Cancellation);
-        await LetTimePassAsync(ready, TimeSpan.FromSeconds(98));
+        Task ready = DoWithoutContext(() => new ConnectionKeeper(_realTime).WaitUntilAnswerAsync(
+            _ => Task.FromResult(++asked == 100), Cancellation));
+        LetTimePass(ready, TimeSpan.FromSeconds(98));
         Assert.False(ready.IsCompleted);
 
-        await LetTimePassAsync(ready, TimeSpan.FromSeconds(2));
+        LetTimePass(ready, TimeSpan.FromSeconds(2));
         await ready;
 
         Assert.Equal(100, asked);
@@ -149,19 +148,25 @@ public sealed class ConnectionKeeperTests
     public async Task The_scheduler_asks_again_when_a_device_does_not_answer_in_time()
     {
         int asked = 0;
-        Task ready = new ConnectionKeeper(_realTime).WaitUntilAnswerAsync(
-            async limit =>
+        Task ready = DoWithoutContext(() => new ConnectionKeeper(_realTime).WaitUntilAnswerAsync(
+            limit =>
             {
+                TaskCompletionSource<bool> answer = new();
                 if (++asked == 1)
                 {
-                    await Task.Delay(Timeout.Infinite, limit);
+                    // Task.Delay would end on a different thread.
+                    _ = limit.Register(() => answer.SetCanceled(limit));
+                }
+                else
+                {
+                    answer.SetResult(true);
                 }
 
-                return true;
+                return answer.Task;
             },
-            Cancellation);
+            Cancellation));
 
-        await LetTimePassAsync(ready, TimeSpan.FromSeconds(1000));
+        LetTimePass(ready, TimeSpan.FromSeconds(1000));
 
         await ready;
         Assert.Equal(2, asked);
@@ -173,28 +178,35 @@ public sealed class ConnectionKeeperTests
     /// <summary>Follows an order over connections that can stay open.</summary>
     private Task<OrderReport> FollowOpen(
         Func<int, Action<OrderReport>, CancellationToken, Task<ConnectionEnd>> connect) =>
-        new ConnectionKeeper(_realTime).FollowAsync(
-            (receive, end) => connect(++_connections, receive, end), _reports.Add, Cancellation);
+        DoWithoutContext(() => new ConnectionKeeper(_realTime).FollowAsync(
+            (receive, end) => connect(++_connections, receive, end), _reports.Add, Cancellation));
 
-    /// <summary>Moves the time only while the work waits for it, so that a slow computer does not
-    /// change the number of tries.</summary>
-    private async Task LetTimePassAsync(Task work, TimeSpan duration)
+    /// <summary>Moves the time in steps. All work for a step is complete when its step ends.</summary>
+    private void LetTimePass(Task work, TimeSpan duration)
     {
-        await UntilItWaitsAsync(work);
         for (int second = 0; second < duration.TotalSeconds && !work.IsCompleted; second++)
         {
-            _realTime.Advance(TimeSpan.FromSeconds(1));
-            await UntilItWaitsAsync(work);
+            _ = DoWithoutContext(() =>
+            {
+                _realTime.Advance(TimeSpan.FromSeconds(1));
+                return true;
+            });
         }
     }
 
-    /// <summary>The limit only stops a test that would never end.</summary>
-    private async Task UntilItWaitsAsync(Task work)
+    /// <summary>With the context of the test, the work after a wait would go to a different thread. On a
+    /// slow computer, the time would then move before this work.</summary>
+    private static T DoWithoutContext<T>(Func<T> action)
     {
-        using CancellationTokenSource limit = new(TimeSpan.FromMinutes(1));
-        while (_realTime.ShortestWait is null && !work.IsCompleted)
+        SynchronizationContext? context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        try
         {
-            await Task.Delay(1, limit.Token);
+            return action();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
         }
     }
 }

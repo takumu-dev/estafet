@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Plugins.Testing;
@@ -43,77 +42,99 @@ internal sealed class WatchedTime : FakeTimeProvider
     public override ITimer CreateTimer(
         TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
-        Wait wait = new(this, callback);
-        wait.Start(base.CreateTimer(wait.End, state, Timeout.InfiniteTimeSpan, period), dueTime, period);
+        Wait wait = new(
+            this,
+            callback,
+            end => base.CreateTimer(
+                end, state, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan));
+        _ = wait.Change(dueTime, period);
         return wait;
     }
 
-    private void Add(Wait wait)
-    {
-        lock (_lock)
-        {
-            _ = _waits.Add(wait);
-            _startedWaits++;
-        }
-    }
-
-    private void Remove(Wait wait)
-    {
-        lock (_lock)
-        {
-            _ = _waits.Remove(wait);
-        }
-    }
-
     /// <summary>A timer of the tested code.</summary>
-    private sealed class Wait(WatchedTime time, TimerCallback callback) : ITimer
+    private sealed class Wait : ITimer
     {
-        private ITimer? _timer;
+        private readonly WatchedTime _time;
+        private readonly TimerCallback _callback;
+        private readonly ITimer _timer;
         private TimeSpan _period;
+        private bool _isOver;
+
+        public Wait(
+            WatchedTime time, TimerCallback callback, Func<TimerCallback, ITimer> createTimer)
+        {
+            _time = time;
+            _callback = callback;
+            _timer = createTimer(End);
+        }
 
         public TimeSpan Length { get; private set; }
 
-        [MemberNotNull(nameof(_timer))]
-        public void Start(ITimer timer, TimeSpan dueTime, TimeSpan period)
-        {
-            _timer = timer;
-            _ = Change(dueTime, period);
-        }
-
+        /// <summary>The wait is visible only after the timer started. The test could otherwise move the
+        /// time before the timer counts it.</summary>
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
-            _period = period;
-            time.Remove(this);
-            if (dueTime != Timeout.InfiniteTimeSpan)
+            lock (_time._lock)
             {
+                _ = _time._waits.Remove(this);
+                _period = period;
+                _isOver = false;
                 Length = dueTime;
-                time.Add(this);
             }
 
-            return _timer!.Change(dueTime, period);
-        }
-
-        /// <summary>The tested code continues now, so it does not wait any more.</summary>
-        public void End(object? state)
-        {
-            if (_period == Timeout.InfiniteTimeSpan)
+            bool isChanged = _timer.Change(dueTime, period);
+            lock (_time._lock)
             {
-                time.Remove(this);
+                if (dueTime != Timeout.InfiniteTimeSpan)
+                {
+                    _time._startedWaits++;
+                    // With a length of zero, the timer can be over now.
+                    _ = !_isOver && _time._waits.Add(this);
+                }
             }
 
-            callback(state);
+            return isChanged;
         }
 
         public void Dispose()
         {
-            time.Remove(this);
-            _timer!.Dispose();
+            Remove();
+            _timer.Dispose();
         }
 
         public ValueTask DisposeAsync()
         {
-            time.Remove(this);
-            return _timer!.DisposeAsync();
+            Remove();
+            return _timer.DisposeAsync();
+        }
+
+        /// <summary>The tested code continues now, so it does not wait any more. A repeated timer starts
+        /// its next wait.</summary>
+        private void End(object? state)
+        {
+            lock (_time._lock)
+            {
+                if (_period == Timeout.InfiniteTimeSpan)
+                {
+                    _isOver = true;
+                    _ = _time._waits.Remove(this);
+                }
+                else
+                {
+                    Length = _period;
+                }
+            }
+
+            _callback(state);
+        }
+
+        private void Remove()
+        {
+            lock (_time._lock)
+            {
+                _isOver = true;
+                _ = _time._waits.Remove(this);
+            }
         }
     }
 }

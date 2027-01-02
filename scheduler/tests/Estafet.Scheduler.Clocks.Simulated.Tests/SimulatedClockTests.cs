@@ -99,9 +99,13 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         _fake.SilentDevices = devices;
         await StartServerAsync();
         await WaitForTimeAsync(1);
+        DateTimeOffset start = _realTime.GetUtcNow();
 
         await LetTimePassUntilAsync(
             () => _running.IsCompleted, () => _realTime.ShortestWait != _answerLimit);
+
+        Assert.InRange(
+            _realTime.GetUtcNow() - start, TimeSpan.Zero, 3 * ConnectionKeeper.Limit);
 
         Assert.Equal(
             new ClockEnd(reason, "arm-2"),

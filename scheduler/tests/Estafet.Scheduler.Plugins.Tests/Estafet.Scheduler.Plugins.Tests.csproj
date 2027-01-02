@@ -11,6 +11,7 @@
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/Estafet.Scheduler.Plugins/Estafet.Scheduler.Plugins.csproj" />
     <ProjectReference Include="../../src/Estafet.Scheduler.Plugins.Testing/Estafet.Scheduler.Plugins.Testing.csproj" />
+    <Compile Include="../../src/Estafet.Scheduler.Plugins.Testing/WatchedTime.cs" />
     <!-- One test plugin supports two products with different APIs. -->
     <ProjectReference Include="../../src/Estafet.Scheduler.RestConnections/Estafet.Scheduler.RestConnections.csproj" />
     <ProjectReference Include="../../src/Estafet.Scheduler.TcpConnections/Estafet.Scheduler.TcpConnections.csproj" />

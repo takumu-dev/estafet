@@ -48,6 +48,6 @@ public sealed class WatchedTimeTests
         await using ITimer repeated =
             _time.CreateTimer(_ => { }, null, TimeSpan.Zero, TimeSpan.FromSeconds(2));
         _time.Advance(TimeSpan.FromSeconds(4));
-        Assert.NotNull(_time.ShortestWait);
+        Assert.Equal(TimeSpan.FromSeconds(2), _time.ShortestWait);
     }
 }
