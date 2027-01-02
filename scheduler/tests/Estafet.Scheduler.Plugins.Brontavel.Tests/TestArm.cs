@@ -74,9 +74,13 @@ internal sealed class TestArm
     {
         _context = new RclContext(useSynchronizationContext: false);
         _node = _context.CreateNode("arm", Address);
-        _server = _node.CreateActionServer<
-            MovePartAction, MovePartActionGoal, MovePartActionResult, MovePartActionFeedback>(
-            "move_part", this);
+        // A goal can come while the library still creates the server, and the library then aborts it. On
+        // the thread of the library, the server is complete before the first goal.
+        _context.SynchronizationContext.Send(
+            _ => _server = _node.CreateActionServer<
+                MovePartAction, MovePartActionGoal, MovePartActionResult, MovePartActionFeedback>(
+                "move_part", this),
+            state: null);
     }
 
     /// <summary>Starts a new program, which knows no goal, and then stops the old one.</summary>
