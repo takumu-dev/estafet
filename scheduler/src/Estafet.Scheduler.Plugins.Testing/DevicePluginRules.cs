@@ -18,6 +18,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
     private static readonly TimeSpan _longestShortWait = TimeSpan.FromSeconds(5);
     // How much real time one test waits for a busy plugin.
     private static readonly TimeSpan _busyLimit = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _longestStep = TimeSpan.FromMilliseconds(20);
     private readonly WatchedTime _realTime = new();
     private readonly JumpingClock _clock = new();
     private readonly IDevicePlugin _plugin;
@@ -135,7 +136,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
         Program.Show(OrderState.Done);
 
-        OrderReport last = await order.WaitAsync(Patience, Cancellation);
+        OrderReport last = await EndOfAsync(order);
         Assert.Equal(OrderState.Done, last.State);
         AssertOneLastReport(last);
     }
@@ -148,7 +149,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
         Program.Show(OrderState.Done);
 
-        _ = await order.WaitAsync(Patience, Cancellation);
+        _ = await EndOfAsync(order);
         Assert.Equal(0, _clock.Holds);
     }
 
@@ -160,7 +161,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
         Program.Show(OrderState.Failed);
 
-        OrderReport last = await order.WaitAsync(Patience, Cancellation);
+        OrderReport last = await EndOfAsync(order);
         AssertFailed(last);
         AssertOneLastReport(last);
     }
@@ -171,7 +172,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
     {
         Program.RefuseOrders();
 
-        AssertFailed(await SendAsync(Cancellation).WaitAsync(Patience, Cancellation));
+        AssertFailed(await EndOfAsync(SendAsync(Cancellation)));
 
         Assert.Equal([_order], Program.OrderNumbers);
     }
@@ -280,17 +281,44 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
     {
         Program.Show(OrderState.Running);
         Task<OrderReport> order = SendAsync(abort ?? Cancellation);
-        long start = TimeProvider.System.GetTimestamp();
-        while (!Reports().Any(report => report.State is OrderState.Running))
+        bool isRunning = false;
+        await LetNormalTimePassUntilAsync(() =>
         {
-            Assert.False(order.IsCompleted, "The order ended before it was running.");
-            Assert.True(
-                TimeProvider.System.GetElapsedTime(start) < Patience,
-                "The plugin did not report that the order runs.");
-            await Task.Delay(1, Cancellation);
-        }
-
+            isRunning = Reports().Any(report => report.State is OrderState.Running);
+            return isRunning || order.IsCompleted;
+        });
+        Assert.True(
+            isRunning,
+            order.IsCompleted
+                ? "The order ended before it was running."
+                : "The plugin did not report that the order runs.");
         return order;
+    }
+
+    /// <summary>Waits for the end of work that needs no special time.</summary>
+    private protected async Task<OrderReport> EndOfAsync(Task<OrderReport> work)
+    {
+        await LetNormalTimePassUntilAsync(() => work.IsCompleted);
+        Assert.True(work.IsCompleted, $"The work did not end in {Patience.TotalSeconds} seconds.");
+        return await work;
+    }
+
+    /// <summary>Moves the time at its normal speed until the condition is true, or until the end of
+    /// <see cref="Patience"/>. The first try of a plugin can fail, for example because a network needs
+    /// some time to find the device. The plugin then makes a pause before its next try.</summary>
+    private async Task LetNormalTimePassUntilAsync(Func<bool> isTrue)
+    {
+        long start = TimeProvider.System.GetTimestamp();
+        TimeSpan passed = TimeSpan.Zero;
+        while (!isTrue() && passed < Patience)
+        {
+            await Task.Delay(1, Cancellation);
+            TimeSpan now = TimeProvider.System.GetElapsedTime(start);
+            TimeSpan step = now - passed;
+            // The time must not jump to a limit of the plugin when the computer stood still.
+            _realTime.Advance(step < _longestStep ? step : _longestStep);
+            passed = now;
+        }
     }
 
     private Task<OrderReport> SendAsync(CancellationToken cancellationToken) =>
@@ -431,8 +459,8 @@ public abstract class StorageRobotPluginRules<TPlugin>()
     {
         Program.Show(OrderState.Done);
 
-        OrderReport last = await Device.RetrieveAsync(_order, _ => { }, Cancellation)
-            .WaitAsync(Patience, Cancellation);
+        OrderReport last = await EndOfAsync(
+            Device.RetrieveAsync(_order, _ => { }, Cancellation));
 
         Assert.Equal(OrderState.Done, last.State);
         Assert.Equal([_order.Number], Program.OrderNumbers);
@@ -510,7 +538,7 @@ public abstract class FleetManagerPluginRules<TPlugin>()
             },
             abort.Token);
 
-        Assert.NotNull((await running.Task.WaitAsync(Patience, Cancellation)).ExpectedEnd);
+        Assert.NotNull((await EndOfAsync(running.Task)).ExpectedEnd);
         await abort.CancelAsync();
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => order);
     }
@@ -528,11 +556,10 @@ public abstract class FleetManagerPluginRules<TPlugin>()
         CancellationToken cancellationToken) =>
         device.BringVehicleAsync(_transport with { Number = order }, onReport, cancellationToken);
 
-    private static async Task<OrderReport> EndOf(
+    private async Task<OrderReport> EndOf(
         Func<TransportOrder, Action<OrderReport>, CancellationToken, Task<OrderReport>> step)
     {
-        OrderReport last =
-            await step(_transport, _ => { }, Cancellation).WaitAsync(Patience, Cancellation);
+        OrderReport last = await EndOfAsync(step(_transport, _ => { }, Cancellation));
         Assert.Equal(OrderState.Done, last.State);
         return last;
     }

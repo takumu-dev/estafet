@@ -96,15 +96,16 @@ public sealed class RosArmTests : IAsyncLifetime
     {
         WatchedTime realTime = new();
         await using RosArm arm = new("arm-1", Program.Address, realTime, _clock);
-        await LetTimePassUntilEndAsync(arm.WaitUntilReadyAsync(Cancellation), realTime);
+        Task ready = arm.WaitUntilReadyAsync(Cancellation);
+        await LetTimePassUntilAsync(() => ready.IsCompleted, realTime);
         Program.Answers.Reset();
         Program.Show(OrderState.Done);
         Task<OrderReport> order = arm.MoveAsync(_order, _ => { }, Cancellation);
-        await WaitUntilAsync(() => Program.WasAsked);
+        await LetTimePassUntilAsync(() => Program.WasAsked, realTime);
         realTime.Advance(TimeSpan.FromSeconds(6));
         Program.Answers.Set();
 
-        await LetTimePassUntilEndAsync(order, realTime);
+        await LetTimePassUntilAsync(() => order.IsCompleted, realTime);
 
         Assert.Equal(OrderState.Done, (await order).State);
         Assert.Equal([7, 7], Program.OrderNumbers);
@@ -165,7 +166,7 @@ public sealed class RosArmTests : IAsyncLifetime
 
     /// <summary>Moves the time only in the pauses of the plugin, so that a slow computer does not come
     /// to a time limit.</summary>
-    private static Task LetTimePassUntilEndAsync(Task work, WatchedTime realTime) =>
+    private static Task LetTimePassUntilAsync(Func<bool> isTrue, WatchedTime realTime) =>
         WaitUntilAsync(() =>
         {
             if (realTime.ShortestWait <= _pause)
@@ -173,7 +174,7 @@ public sealed class RosArmTests : IAsyncLifetime
                 realTime.Advance(_pause);
             }
 
-            return work.IsCompleted;
+            return isTrue();
         });
 
     private static async Task WaitUntilAsync(Func<bool> isTrue)
