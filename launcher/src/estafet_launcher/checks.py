@@ -4,7 +4,7 @@ The start command and the visual editor use the same checks.
 """
 
 from collections import Counter
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator
 from itertools import combinations
 
 from estafet_common.arm_kinematics import reaches
@@ -14,8 +14,17 @@ from estafet_launcher.device_programs import DevicePrograms
 from estafet_launcher.equipment import Equipment
 from estafet_launcher.fleet import NoFleet
 from estafet_launcher.footprints import rows
-from estafet_launcher.input_files import Factory, FileProblems, Scenario
+from estafet_launcher.input_files import (
+    Factory,
+    FileProblems,
+    Products,
+    Scenario,
+    WrongValue,
+    problems_in,
+)
 from estafet_launcher.machine_models import MACHINE_MODELS
+from estafet_launcher.orders import OrderedPart, ordered_parts
+from estafet_launcher.parts import parts_of
 from estafet_launcher.problems import FactoryProblem
 from estafet_launcher.ways import NoWay, way
 
@@ -33,8 +42,8 @@ _RESERVED_NAMES = {
 }
 
 
-def _names(factory: Factory, equipment: Equipment) -> Iterator[FactoryProblem]:
-    names = Counter(
+def _object_names(factory: Factory, equipment: Equipment) -> list[str]:
+    return (
         [arm.name for arm in equipment.arms]
         # A rack and the table with its transfer places are also objects in the 3D world.
         + [
@@ -42,14 +51,17 @@ def _names(factory: Factory, equipment: Equipment) -> Iterator[FactoryProblem]:
             for robot in equipment.storage_robots
             for end in ("", "-rack", "-table")
         ]
-        # The place in a machine has the name of the machine. A part has a large letter in its name,
-        # so it never has the name of an object.
+        # The place in a machine has the name of the machine.
         + [place.name for place in equipment.places]
         # Each row of places is one object in the 3D world.
         + [row.name for row in rows(equipment.places)]
         + ([factory.fleet_manager.name] if factory.fleet_manager else [])
         + [vehicle.name for vehicle in factory.vehicles]
     )
+
+
+def _names(factory: Factory, equipment: Equipment) -> Iterator[FactoryProblem]:
+    names = Counter(_object_names(factory, equipment))
     for name, count in names.items():
         if count > 1:
             yield FactoryProblem(f"The name {name} is not unique.", (name,))
@@ -136,54 +148,51 @@ def factory_hints(
             )
 
 
-def _programs(scenario: Scenario, parts: Iterable[Part]) -> Iterator[str]:
-    programs = {
-        (machine_type, int(number))
-        for machine_type, times in scenario.programs.items()
-        for number in times
-    }
-    steps = {(step.machine_type, step.program) for part in parts for step in part.steps}
-    for machine_type, number in sorted(steps - programs):
-        yield f"The scenario {scenario.name} has no time for the program {machine_type}/{number}."
+def _stock_places(scenario: Scenario, places: Iterable[Place]) -> Iterator[WrongValue]:
+    """Compare all pieces of the stock with the places. No order has to use a piece."""
+    existing = Counter[PlaceType](place.type for place in places)
+    needed = Counter[PlaceType]()
+    for material in scenario.stock:
+        stock = scenario.stock_of(material)
+        needed[stock.place] += stock.count
+    for kind, pieces in needed.items():
+        if pieces > existing[kind]:
+            text = f"{pieces} pieces need {kind} places, but the factory has only {existing[kind]}."
+            yield WrongValue("$.stock", text)
 
 
-def _time_limits(scenario: Scenario) -> Iterator[str]:
-    pairs = Counter((limit.after, limit.before) for limit in scenario.time_limits)
-    for (after, before), count in pairs.items():
-        if count > 1:
-            yield f"The scenario {scenario.name} has {count} time limits from {after} to {before}."
-        for machine_type in sorted({after, before} - set(scenario.programs)):
-            yield (
-                f"The time limit from {after} to {before} has the machine type {machine_type}, but "
-                f"the scenario {scenario.name} has no programs for it."
-            )
-    for limit in scenario.time_limits:
-        if limit.maximum < limit.planned:
-            yield (
-                f"The time limit from {limit.after} to {limit.before} has a maximum of "
-                f"{limit.maximum:g} s, which is less than the planned {limit.planned:g} s."
-            )
+def _part_names(
+    factory: Factory, equipment: Equipment, ordered: Iterable[OrderedPart]
+) -> Iterator[str]:
+    """Find the parts that have the name of an object in the 3D world."""
+    names = set(_object_names(factory, equipment))
+    for part in ordered:
+        if part.name in names:
+            yield f"The factory has an object with the name of the part {part.name}."
 
 
 def _ways(
-    factory: Factory, scenario: Scenario, places: Iterable[Place], run_parts: Iterable[Part]
+    factory: Factory, places: Iterable[Place], ordered: Iterable[OrderedPart], parts: Iterable[Part]
 ) -> Iterator[str]:
     """Check the full way of each part, through all areas."""
     area_of = {place.name: place.area for place in places}
+    routes = {part.name: part.route for part in ordered}
     # How many places of each type each area needs at one time: for the parts that start there, and
     # for those that come from a place of a different type or area.
     needed = Counter[tuple[str, PlaceType]]()
-    # All parts of one type that start in one area have the same way.
-    parts = Counter((part.type, area_of[part.start]) for part in run_parts)
-    for (type_name, start), count in parts.items():
-        areas = way(type_name, start, factory, scenario)
+    # All parts that have the same route and start in one area have the same way.
+    groups = Counter((routes[part.name], area_of[part.start]) for part in parts)
+    # Two routes of one part type can have the same problem.
+    problems = dict[str, None]()
+    for (route, start), count in groups.items():
+        areas = way(route, start, factory)
         if isinstance(areas, NoWay):
-            yield from areas.problems
+            problems |= dict.fromkeys(areas.problems)
             continue
-        route = scenario.routes[type_name]
         # A part that ends where it starts needs only one place.
         for area, kind in {(start, route.start), (areas[-1], route.end)}:
             needed[area, kind] += count
+    yield from problems
     existing = Counter((place.area, place.type) for place in places)
     for (area, place_type), count in needed.items():
         available = existing[area, place_type]
@@ -194,18 +203,23 @@ def _ways(
             )
 
 
-def scenario_problems(
-    factory: Factory,
-    scenario: Scenario,
-    places: Sequence[Place],
-    parts: tuple[Part, ...] | FileProblems,
-) -> list[str]:
-    """Return why a factory cannot do a scenario. Other scenarios can be possible."""
-    limits = _time_limits(scenario)
+def parts_in(
+    factory: Factory, equipment: Equipment, scenario: Scenario, products: Products
+) -> tuple[Part, ...] | FileProblems:
+    """Return the parts of a run, or why the factory cannot do the scenario.
+
+    Other scenarios can be possible in the same factory.
+    """
+    ordered = ordered_parts(scenario, products)
+    if isinstance(ordered, FileProblems):
+        return ordered
+    if wrong := tuple(_stock_places(scenario, equipment.places)):
+        return problems_in(scenario.file, wrong)
+    parts = parts_of(ordered, factory, equipment.places)
     if isinstance(parts, FileProblems):
-        return [*parts.problems, *limits]
-    return [
-        *_programs(scenario, parts),
-        *limits,
-        *_ways(factory, scenario, places, parts),
-    ]
+        return parts
+    problems = (
+        *_part_names(factory, equipment, ordered),
+        *_ways(factory, equipment.places, ordered, parts),
+    )
+    return FileProblems(problems) if problems else parts

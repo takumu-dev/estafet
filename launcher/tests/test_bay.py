@@ -42,17 +42,25 @@ def test_the_parts_start_in_the_bay_and_can_end_there_or_in_the_rack(files: File
     assert files.start() == 0
 
     assert [(part.name, part.start, part.end_type) for part in files.run().parts] == [
-        ("A1", "bay-left-1", "bay"),
-        ("B1", "bay-left-2", "storage"),
+        ("finished-plate-1", "bay-left-1", "bay"),
+        ("checked-block-1", "bay-left-2", "storage"),
     ]
 
 
+def _with_waiting_plates(files: Files, count: int = 1) -> None:
+    """Replace the orders: the plates start at waiting places and go to the bay."""
+    files.scenario["stock"] = {"plate": {"count": count, "place": "waiting"}}
+    files.scenario["orders"] = [{"product": "finished-plate", "quantity": count}]
+
+
 def test_a_part_that_starts_at_a_waiting_place_does_not_start_in_the_bay(files: Files) -> None:
-    files.scenario["routes"]["A"]["start"] = "waiting"
+    _with_waiting_plates(files)
 
     assert files.start() == 0
 
-    assert files.run().parts[0].start == "rack-1"
+    [part] = files.run().parts
+    # An order without a destination leaves the factory.
+    assert (part.start, part.end_type) == ("rack-1", "bay")
 
 
 def _without_bay(files: Files) -> None:
@@ -61,31 +69,28 @@ def _without_bay(files: Files) -> None:
 
 def _without_bay_at_the_end(files: Files) -> None:
     _without_bay(files)
-    files.scenario["routes"]["A"]["start"] = "waiting"
-    files.scenario["parts"] = {"A": 1}
+    _with_waiting_plates(files)
 
 
 def _with_a_weak_arm(files: Files) -> None:
     files.bay["arm"]["accepts"]["max_mass"] = 0.3
-    files.scenario["routes"]["A"]["start"] = "waiting"
-    files.scenario["parts"] = {"A": 1}
+    _with_waiting_plates(files)
 
 
 def _with_too_few_places_at_the_end(files: Files) -> None:
     files.bay["places"] = [{"name": "bay-back", "type": "bay", "count": 2, "position": [0.0, 0.6]}]
-    files.scenario["routes"]["A"]["start"] = "waiting"
-    files.scenario["parts"] = {"A": 3}
+    _with_waiting_plates(files, 3)
 
 
 @pytest.mark.parametrize(
     ("change", "problem"),
     [
-        (_without_bay, "The factory has not enough bay places."),
-        (_without_bay_at_the_end, "The factory has no bay for the part type A."),
+        (_without_bay, "bay.yaml, $.stock: 2 pieces need bay places, but the factory has only 0."),
+        (_without_bay_at_the_end, "The factory has no bay for the part type finished-plate."),
         (
             _with_a_weak_arm,
             (
-                "No arm in the area bay accepts the part type A "
+                "No arm in the area bay accepts the part type finished-plate "
                 "(arm-3: the mass 0.4 kg is more than 0.3 kg)."
             ),
         ),

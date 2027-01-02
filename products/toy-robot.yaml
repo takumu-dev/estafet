@@ -1,0 +1,21 @@
+# A toy robot has a plate for the feet, a block for the body and a tube for the head. A part must get into
+# the wash soon after the CNC, before its surface becomes bad. api/products-file/products.schema.json
+# explains each field.
+version: 1
+name: toy-robot
+materials:
+  plate: { shape: plate, size: [0.12, 0.05, 0.025], material: aluminum, mass: 0.4 }
+  block: { shape: block, size: [0.05, 0.05, 0.08], material: steel, mass: 0.6 }
+  tube: { shape: tube, size: [0.05, 0.05, 0.08], material: plastic, mass: 0.1 }
+programs:
+  cnc: { 1: 120, 2: 240, 3: 180 }
+  wash: { 1: 360, 2: 120, 3: 60, 4: 180 }
+  inspection: { 1: 120, 2: 180, 3: 240 }
+time_limits:
+  - { after: cnc, before: wash, planned: 480, maximum: 600 }
+parts:
+  feet: { from: plate, steps: [cnc/1, wash/1, inspection/1] }
+  body: { from: block, steps: [cnc/2, wash/2, cnc/3, wash/3, inspection/2] }
+  head: { from: tube, steps: [inspection/3, wash/4, inspection/2] }
+products:
+  toy-robot: { parts: { feet: 1, body: 1, head: 1 } }

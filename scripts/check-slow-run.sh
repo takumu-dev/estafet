@@ -42,7 +42,7 @@ while :; do make_slow || sleep 0.1; done &
 slowing=$!
 
 result=0
-scripts/check-run.sh "$scenario" "$images" standard "$name" >"$output" 2>&1 || result=$?
+scripts/check-run.sh "$scenario" "$images" small "$name" >"$output" 2>&1 || result=$?
 [ "$result" -eq 1 ] || fail "The check of a slow run ended with the code $result, and not with the code 1."
 reason="check-run: $scenario: The clock steps are too slow\. One clock step needs [0-9.]* ms, .* The limit is [0-9.]* ms\."
 grep -q "$reason" "$output" || fail "The check did not give this reason: $reason"

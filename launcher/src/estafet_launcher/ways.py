@@ -5,14 +5,8 @@ from dataclasses import dataclass
 
 from estafet_common.run_file import EndPlaceType
 
-from estafet_launcher.input_files import (
-    AreaEntry,
-    DeviceEntry,
-    Factory,
-    RouteEntry,
-    Scenario,
-    TypeEntry,
-)
+from estafet_launcher.input_files import AreaEntry, DeviceEntry, Factory, MaterialEntry
+from estafet_launcher.orders import Route
 from estafet_launcher.storage_rack import rack_refusal
 
 
@@ -33,8 +27,8 @@ def _has_places(area: AreaEntry, kind: EndPlaceType) -> bool:
     return any(row.type == kind for row in area.places)
 
 
-def start_areas(route: RouteEntry, factory: Factory) -> list[str]:
-    """Return the areas where the parts of a type can start.
+def start_areas(route: Route, factory: Factory) -> list[str]:
+    """Return the areas where the parts with a route can start.
 
     Only an area with a place of the correct type is possible. The areas with all machines of the
     route are the best ones, because no vehicle is necessary. Without such an area, a part starts at
@@ -51,9 +45,9 @@ def start_areas(route: RouteEntry, factory: Factory) -> list[str]:
     return complete or first or possible
 
 
-def _refusals(kind: TypeEntry, devices: Sequence[DeviceEntry]) -> str | None:
+def _refusals(piece: MaterialEntry, devices: Sequence[DeviceEntry]) -> str | None:
     """Return why no device accepts a part type, or None if one of them does."""
-    refusals = {device.name: device.accepts.refusal(kind) for device in devices}
+    refusals = {device.name: device.accepts.refusal(piece) for device in devices}
     if None in refusals.values():
         return None
     return "; ".join(f"{name}: {reason}" for name, reason in refusals.items())
@@ -62,14 +56,14 @@ def _refusals(kind: TypeEntry, devices: Sequence[DeviceEntry]) -> str | None:
 class _Search:
     """Follows the route of one part type. The planner of the scheduler has the same rules."""
 
-    def __init__(self, type_name: str, factory: Factory, kind: TypeEntry) -> None:
-        self._type_name = type_name
+    def __init__(self, route: Route, factory: Factory) -> None:
+        self._type_name = route.part_type
         self._factory = factory
-        self._kind = kind
+        self._piece = route.piece
 
     def arm_problem(self, area: str) -> str | None:
         """Return why the arm of an area cannot take the part."""
-        reason = _refusals(self._kind, [self._factory.areas[area].arm])
+        reason = _refusals(self._piece, [self._factory.areas[area].arm])
         if reason is None:
             return None
         return f"No arm in the area {area} accepts the part type {self._type_name} ({reason})."
@@ -79,7 +73,7 @@ class _Search:
         storage = self._factory.areas[area].storage
         if storage is None:
             return f"The area {area} has no storage rack."
-        reason = storage.robot.accepts.refusal(self._kind) or rack_refusal(self._kind)
+        reason = storage.robot.accepts.refusal(self._piece) or rack_refusal(self._piece)
         if reason is None:
             return None
         return (
@@ -132,10 +126,10 @@ class _Search:
         accepting = [
             name
             for name, devices in machines.items()
-            if devices and _refusals(self._kind, devices) is None
+            if devices and _refusals(self._piece, devices) is None
         ]
         if not accepting:
-            reason = _refusals(self._kind, [device for row in machines.values() for device in row])
+            reason = _refusals(self._piece, [device for row in machines.values() for device in row])
             place = "the factory" if self._factory.vehicles else f"the area {area}"
             problem = (
                 f"No {machine_type} machine in {place} accepts the part type "
@@ -148,10 +142,9 @@ class _Search:
         return NoWay(tuple(problem for problem in problems if problem is not None))
 
 
-def way(type_name: str, start: str, factory: Factory, scenario: Scenario) -> list[str] | NoWay:
+def way(route: Route, start: str, factory: Factory) -> list[str] | NoWay:
     """Return the areas at the start, of each step and at the end, or all reasons against it."""
-    route = scenario.routes[type_name]
-    search = _Search(type_name, factory, scenario.types[type_name])
+    search = _Search(route, factory)
     # The same reason can come from the start and from a step.
     problems = dict.fromkeys(filter(None, [search.arm_problem(start)]))
     if route.start == "storage" and (reason := search.rack_problem(start)):

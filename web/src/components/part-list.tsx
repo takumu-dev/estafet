@@ -10,7 +10,7 @@ export function PartList({ parts }: { parts: readonly Part[] }): ReactElement {
       {parts.map((part) => (
         <div key={part.name}>
           <dt>
-            {part.name} <span className="quiet">type {part.type}</span>
+            {part.name}
             {part.rejection && <div className="quiet">{part.rejection.reason}</div>}
           </dt>
           <dd>

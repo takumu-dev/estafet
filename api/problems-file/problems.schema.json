@@ -13,7 +13,7 @@
         "additionalProperties": false,
         "required": ["part", "step", "extra_seconds", "rejected"],
         "properties": {
-          "part": { "description": "The name of the part, for example B2.", "type": "string" },
+          "part": { "description": "The name of the part, for example body-2.", "type": "string" },
           "step": {
             "description": "The number of the step on the route of the part. The first one is 1.",
             "type": "integer",

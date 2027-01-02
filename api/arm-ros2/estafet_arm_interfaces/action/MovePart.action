@@ -3,7 +3,7 @@
 
 # The number of the order. It is unique, also in later runs, and positive.
 int32 order
-# The name of the part, for example "B1".
+# The name of the part, for example "body-1".
 string part
 # The place where the part is, for example "waiting-1".
 string from_place

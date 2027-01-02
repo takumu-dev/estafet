@@ -44,7 +44,7 @@
 
       <xsd:simpleType name="PartName">
         <xsd:annotation>
-          <xsd:documentation>The name of the part, for example "B1".</xsd:documentation>
+          <xsd:documentation>The name of the part, for example "body-1".</xsd:documentation>
         </xsd:annotation>
         <xsd:restriction base="xsd:string">
           <xsd:minLength value="1" />

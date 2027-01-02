@@ -247,6 +247,7 @@ class RunFile:
     version: str
     seed: int
     factory_file: str
+    products_file: str
     scenario_file: str
     factory: str
     scenario: str

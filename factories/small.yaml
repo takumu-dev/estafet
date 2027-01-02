@@ -1,6 +1,7 @@
-# The standard factory. api/factory-file/factory.schema.json explains each field.
+# A small factory with three areas. api/factory-file/factory.schema.json explains each field.
 version: 1
-name: standard
+name: small
+products: toy-robot
 planned_times: { arm_move: 17, storage_move: 10, vehicle_trip: { fixed: 5, per_meter: 2.6 } }
 # A step that needs 10 minutes more than planned ends the run with an error.
 longest_delay: 600

@@ -447,11 +447,11 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _ = await _recorder.WaitForAsync<RunEnded>();
 
         Assert.Equal(
-            ["run-7|0.1.0+abc|42|test|name: standard\n|name: one-part\n|done"],
+            ["run-7|0.1.0+abc|42|test|name: small\n|name: short-steps\n|name: one-part\n|done"],
             ReadRows(
                 """
                 SELECT concat_ws('|',
-                  name, version, seed, clock, factory_file, scenario_file, state)
+                  name, version, seed, clock, factory_file, products_file, scenario_file, state)
                 FROM run
                 """));
         // For one part, the simple rule has the same plan.

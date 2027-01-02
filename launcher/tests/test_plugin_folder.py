@@ -22,9 +22,9 @@ devices:
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
     """Make a factory with a machine and an arm of a plugin in the plugin folder."""
-    for folder in ("api", "factories", "scenarios"):
+    for folder in ("api", "factories", "products", "scenarios"):
         shutil.copytree(ROOT / folder, tmp_path / folder)
-    factory = tmp_path / "factories/standard.yaml"
+    factory = tmp_path / "factories/small.yaml"
     data = yaml.safe_load(factory.read_text(encoding="utf-8"))
     area = data["areas"]["inspection"]
     acme = {"vendor": "Acme Robotics", "plugin": "acme-robotics"}
@@ -129,7 +129,7 @@ def test_a_wrong_file_of_a_plugin_stops_the_start(
 def test_a_plugin_without_the_file_uses_the_standard_programs(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    shutil.copy(ROOT / "factories/standard.yaml", root / "factories")
+    shutil.copy(ROOT / "factories/small.yaml", root / "factories")
     (root / "plugins/okulavo").mkdir()
 
     assert _launch(root) == 0
@@ -166,7 +166,7 @@ def test_the_run_saves_the_checksums_of_the_plugins(root: Path) -> None:
 
 
 def test_a_run_without_such_plugins_has_no_checksums(root: Path) -> None:
-    shutil.copy(ROOT / "factories/standard.yaml", root / "factories")
+    shutil.copy(ROOT / "factories/small.yaml", root / "factories")
 
     assert _launch(root) == 0
 

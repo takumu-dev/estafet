@@ -6,9 +6,9 @@ from pathlib import Path
 
 import yaml
 
-from estafet_launcher.checks import factory_hints, factory_problems, scenario_problems
+from estafet_launcher.checks import factory_hints, factory_problems, parts_in
 from estafet_launcher.device_programs import DevicePrograms, Product
-from estafet_launcher.editor.factory_folder import STANDARD_FACTORY, FactoryFolder, NotSaved
+from estafet_launcher.editor.factory_folder import READ_ONLY_FACTORY, FactoryFolder, NotSaved
 from estafet_launcher.editor.floor import FloorObject, floor_objects
 from estafet_launcher.equipment import Equipment, equipment_of
 from estafet_launcher.fleet import fleet_of
@@ -20,9 +20,9 @@ from estafet_launcher.input_files import (
     read_scenario,
 )
 from estafet_launcher.installed_plugins import WrongPlugins, installed_plugins, usable_plugins
-from estafet_launcher.parts import parts_of
 from estafet_launcher.planned_problems import planned_problems
 from estafet_launcher.problems import FactoryProblem
+from estafet_launcher.product_folder import ProductFolder
 
 _FIRST_LINE = (
     "# The factory editor wrote this file. api/factory-file/factory.schema.json explains it.\n"
@@ -87,7 +87,7 @@ class SaveResult:
 def _text_of(content: object) -> str | None:
     """Return the text of the factory file, or None when a value is too deep inside others."""
     try:
-        # A list or an object without others in it is on one line, as in the standard factory.
+        # A list or an object without others in it is on one line, as in the factory small.
         lines: str = yaml.safe_dump(
             content, sort_keys=False, allow_unicode=True, width=100, default_flow_style=None
         )
@@ -118,11 +118,19 @@ def _error(problem: FactoryProblem, objects: tuple[FloorObject, ...]) -> Factory
     return FactoryError(problem.text, tuple(paths))
 
 
+def _product_errors(factory: Factory, folder: ProductFolder) -> Iterator[FactoryError]:
+    products = folder.products_of(factory)
+    if isinstance(products, FileProblems):
+        for problem in products.problems:
+            yield FactoryError(problem, ("$.products",))
+
+
 class FactoryEditor:
     """Reads, checks and saves the factories of a copy of the repository."""
 
     def __init__(self, root: Path) -> None:
         """Use the folder of the repository."""
+        self._root = root
         self._api_folder = root / "api"
         self._plugin_folder = root / "plugins"
         self._scenario_folder = root / "scenarios"
@@ -130,14 +138,14 @@ class FactoryEditor:
 
     def factories(self) -> list[FactorySummary]:
         """Return all factories."""
-        return [FactorySummary(name, name == STANDARD_FACTORY) for name in self._factories.names()]
+        return [FactorySummary(name, name == READ_ONLY_FACTORY) for name in self._factories.names()]
 
     def open(self, name: str) -> OpenFactory | None:
         """Return one factory, or None when there is no factory with this name."""
         file = self._factories.read(name)
         if file is None:
             return None
-        opened = OpenFactory(name, name == STANDARD_FACTORY, file.revision, None)
+        opened = OpenFactory(name, name == READ_ONLY_FACTORY, file.revision, None)
         if isinstance(file.content, FileProblems):
             return replace(opened, problems=file.content.problems)
         for number in _large_numbers(file.content):
@@ -193,22 +201,36 @@ class FactoryEditor:
         programs = DevicePrograms(installed)
         problems = factory_problems(factory, equipment, fleet, programs)
         objects = tuple(floor_objects(factory))
+        products = ProductFolder(self._root)
         return FactoryCheck(
-            errors=tuple(_error(problem, objects) for problem in (*wrong_plugins, *problems)),
+            errors=(
+                *(_error(problem, objects) for problem in (*wrong_plugins, *problems)),
+                *_product_errors(factory, products),
+            ),
             hints=tuple(factory_hints(factory, equipment, programs)),
             objects=objects,
-            scenarios=tuple(self._scenarios(factory, equipment)),
+            scenarios=tuple(self._scenarios(factory, equipment, products)),
         )
 
-    def _scenarios(self, factory: Factory, equipment: Equipment) -> Iterator[ScenarioCheck]:
+    def _scenarios(
+        self, factory: Factory, equipment: Equipment, folder: ProductFolder
+    ) -> Iterator[ScenarioCheck]:
         for path in sorted(self._scenario_folder.glob("*.yaml")):
-            scenario = read_scenario(path, self._api_folder)
-            if isinstance(scenario, FileProblems):
-                yield ScenarioCheck(path.stem, scenario.problems)
-                continue
-            parts = parts_of(scenario, factory, equipment.places)
-            problems = scenario_problems(factory, scenario, equipment.places, parts)
-            if not isinstance(parts, FileProblems):
-                planned = planned_problems(scenario, parts)
-                problems += planned.problems if isinstance(planned, FileProblems) else ()
-            yield ScenarioCheck(path.stem, tuple(problems))
+            problems = self._scenario_problems(path, factory, equipment, folder)
+            yield ScenarioCheck(path.stem, problems)
+
+    def _scenario_problems(
+        self, path: Path, factory: Factory, equipment: Equipment, folder: ProductFolder
+    ) -> tuple[str, ...]:
+        """Return why the factory cannot do a scenario, as the start command does."""
+        scenario = read_scenario(path, self._api_folder)
+        if isinstance(scenario, FileProblems):
+            return scenario.problems
+        products = folder.products_for(scenario, factory)
+        if isinstance(products, FileProblems):
+            return products.problems
+        parts = parts_in(factory, equipment, scenario, products)
+        if isinstance(parts, FileProblems):
+            return parts.problems
+        planned = planned_problems(scenario, parts)
+        return planned.problems if isinstance(planned, FileProblems) else ()

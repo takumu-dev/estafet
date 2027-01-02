@@ -11,7 +11,7 @@ import math
 
 from estafet_common.run_file import Cell, Place, StorageRobot
 
-from estafet_launcher.input_files import StorageEntry, TypeEntry
+from estafet_launcher.input_files import MaterialEntry, StorageEntry
 
 # The distance between the centers of two cells.
 COLUMN_DISTANCE = 0.16
@@ -44,9 +44,9 @@ _MAX_PART_LENGTH = 0.13
 _MAX_PART_HEIGHT = 0.15
 
 
-def rack_refusal(kind: TypeEntry) -> str | None:
-    """Return why the parts of a type do not fit into a cell, or None if they do."""
-    length, width, height = kind.size
+def rack_refusal(piece: MaterialEntry) -> str | None:
+    """Return why a part from this material does not fit into a cell, or None if it does."""
+    length, width, height = piece.size
     if width < _MIN_PART_WIDTH:
         return f"the width {width:g} m is less than {_MIN_PART_WIDTH:g} m"
     for name, size, limit in (

@@ -37,12 +37,14 @@ def test_no_part_starts_at_a_reject_place(files: FactoryFiles) -> None:
     assert [part.start for part in files.run().parts] == ["waiting-1"]
 
 
-@pytest.mark.parametrize("end", ["start", "end"])
-def test_a_route_cannot_have_a_reject_place(
-    files: FactoryFiles, capsys: pytest.CaptureFixture[str], end: str
+def test_neither_the_stock_nor_an_order_can_have_a_reject_place(
+    files: FactoryFiles, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    files.scenario["routes"]["B"][end] = "reject"
+    files.scenario["stock"]["block"]["place"] = "reject"
+    files.scenario["orders"][0]["destination"] = "reject"
 
     assert files.start() == 1
 
-    assert f"$.routes.B.{end}: 'reject' is not one of" in capsys.readouterr().err
+    errors = capsys.readouterr().err
+    assert "$.stock.block.place: 'reject' is not one of" in errors
+    assert "$.orders[0].destination: 'reject' is not one of" in errors

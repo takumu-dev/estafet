@@ -1,13 +1,13 @@
 """Starts the program of one arm."""
 
 import sys
-from collections.abc import AsyncIterator, Collection
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import grpc
 from estafet_api import arm_pb2_grpc
 from estafet_common.arm.orders import Orders
-from estafet_common.arm.program import ArmProgram, run_program
+from estafet_common.arm.program import ArmProgram, KnownNames, run_program
 
 from estafet_ostrimek_t6.service import ArmService
 
@@ -16,9 +16,9 @@ _CLOSE_SECONDS = 1.0
 
 
 @asynccontextmanager
-async def _serve(address: str, orders: Orders, places: Collection[str]) -> AsyncIterator[None]:
+async def _serve(address: str, orders: Orders, names: KnownNames) -> AsyncIterator[None]:
     server = grpc.aio.server()
-    arm_pb2_grpc.add_ArmServicer_to_server(ArmService(orders, places), server)
+    arm_pb2_grpc.add_ArmServicer_to_server(ArmService(orders, names.places), server)
     server.add_insecure_port(address)
     await server.start()
     yield

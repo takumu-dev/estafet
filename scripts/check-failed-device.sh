@@ -33,7 +33,7 @@ fail() {
 }
 
 mkdir -p runs
-sed 's|http://inspection-1:|http://inspection-9:|' factories/standard.yaml >"$factory"
+sed 's|http://inspection-1:|http://inspection-9:|' factories/small.yaml >"$factory"
 
 # With a container name in "stopped", this container gets the command "how" after the line "after".
 stopped=
@@ -47,7 +47,7 @@ case $case in
     mkdir -p "$plugin"
     echo "devices: [{ kind: machine, vendor: Acme, model: Eye, image: estafet-none:$images }]" \
       >"$plugin/simulated-devices.yaml"
-    sed "s/Okulavo/Acme/; s/model: S2/model: Eye/; s/okulavo/$name/" factories/standard.yaml >"$factory"
+    sed "s/Okulavo/Acme/; s/model: S2/model: Eye/; s/okulavo/$name/" factories/small.yaml >"$factory"
     set -- one-part --fast --factory "../runs/$name"
     expected="The Docker image estafet-none:$images is not on this computer"
     ;;
@@ -62,8 +62,8 @@ case $case in
     set -- storage --speed 2
     stopped=storage-robot-1
     how=stop
-    after="Step 1 of part A1 started on storage-robot-1"
-    expected_step="Step 1 of part A1 is done on storage-robot-1"
+    after="Step 1 of part checked-plate-1 started on storage-robot-1"
+    expected_step="Step 1 of part checked-plate-1 is done on storage-robot-1"
     expected="The run failed\. storage-robot-1: "
     ;;
   *) fail "The case $case is unknown." ;;

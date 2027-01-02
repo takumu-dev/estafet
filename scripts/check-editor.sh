@@ -20,7 +20,7 @@ fail() {
   exit 1
 }
 
-for options in one-part --fast --window --stop-at-end "--seed 2" "--name a" "--factory standard" "--speed 2"; do
+for options in one-part --fast --window --stop-at-end "--seed 2" "--name a" "--factory small" "--speed 2"; do
   # shellcheck disable=SC2086 # Each word is an option.
   ! ./start.sh --edit --images "$images" $options >"$work/output" 2>&1 ||
     fail "The edit mode accepted $options."
@@ -43,10 +43,10 @@ script=$(grep -o '/assets/[^"]*\.js' "$work/page") || fail "The page has no scri
 curl --silent --fail --output /dev/null "$url$script" || fail "The editor does not give the script of the page."
 ask() {
   curl --silent "$url/graphql" --header 'Content-Type: application/json' "$@" \
-    --data '{"query": "{ factory(name: \"standard\") { isReadOnly problems } }"}'
+    --data '{"query": "{ factory(name: \"small\") { isReadOnly problems } }"}'
 }
 [ "$(ask)" = '{"data": {"factory": {"isReadOnly": true, "problems": []}}}' ] ||
-  fail "The editor cannot read the standard factory: $(ask)"
+  fail "The editor cannot read the factory small: $(ask)"
 [ "$(ask --header 'Origin: http://example.com')" = "The request comes from a different web site." ] ||
   fail "The editor answered a different web site."
 

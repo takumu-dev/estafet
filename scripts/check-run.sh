@@ -26,12 +26,12 @@ case $scenario in
   # One step takes 300 seconds more than planned.
   late-part)
     expected="The run is done at [3-9][0-9][0-9]\.[0-9]* seconds"
-    change="The reason: The part A1 is late at inspection-1"
+    change="The reason: The part checked-plate-1 is late at inspection-1"
     ;;
-  late-wash) change="The part B1 goes to the reject place: It waited too long between cnc and wash" ;;
-  new-part) change="The reason: The part B2 arrived" ;;
-  rejected-part) change="The part B1 goes to the reject place: The device inspection-1 rejected it" ;;
-  changes) change="The part C1 goes to the reject place: The device inspection-1 rejected it" ;;
+  late-wash) change="The part washed-block-1 goes to the reject place: It waited too long between cnc and wash" ;;
+  new-part) change="The reason: The part checked-block-2 arrived" ;;
+  rejected-part) change="The part checked-block-1 goes to the reject place: The device inspection-1 rejected it" ;;
+  changes) change="The part head-1 goes to the reject place: The device inspection-1 rejected it" ;;
 esac
 
 log=$(mktemp)

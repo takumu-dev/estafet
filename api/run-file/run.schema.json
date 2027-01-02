@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Run file",
-  "description": "The data of one run for all programs. The start command makes it from a factory file and a scenario file, so that no other program must read or combine them. Lengths are in metres, angles in radians, masses in kilograms and times in seconds.",
+  "description": "The data of one run for all programs. The start command makes it from a factory file, a products file and a scenario file, so that no other program must read or combine them. Lengths are in metres, angles in radians, masses in kilograms and times in seconds.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -9,6 +9,7 @@
     "version",
     "seed",
     "factory_file",
+    "products_file",
     "scenario_file",
     "factory",
     "scenario",
@@ -42,6 +43,10 @@
     },
     "factory_file": {
       "description": "The full text of the factory file, so that people can do the run again.",
+      "type": "string"
+    },
+    "products_file": {
+      "description": "The full text of the products file.",
       "type": "string"
     },
     "scenario_file": {

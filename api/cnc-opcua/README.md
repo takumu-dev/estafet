@@ -42,8 +42,8 @@ machine ignores all other fields:
 | Field                                      | Contents                                                      |
 | ------------------------------------------ | ------------------------------------------------------------- |
 | `JobOrderID`                               | The order number as text, from "1" to "2147483647"            |
-| `JobOrderParameters`, `ID` is `Program`    | The number of the program in the scenario file, as a `UInt32` |
-| `MaterialRequirements[0]`, `MaterialLotID` | The name of the part, for example "B1"                        |
+| `JobOrderParameters`, `ID` is `Program`    | The number of the program in the products file, as a `UInt32` |
+| `MaterialRequirements[0]`, `MaterialLotID` | The name of the part, for example "body-1"                    |
 
 An order number is unique, also in later runs. A second call with the same number
 does not start a second job. It returns "no error", and the job has the state of the

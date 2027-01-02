@@ -1,6 +1,6 @@
 [project]
 name = "estafet-launcher"
-description = "Makes the files of a run from a factory file and a scenario file"
+description = "Makes the files of a run from a factory file, a products file and a scenario file"
 requires-python = ">=3.14"
 license = "Apache-2.0"
 dynamic = ["version"]

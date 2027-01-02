@@ -17,7 +17,7 @@ export type Addition =
 export interface Surroundings {
   /** The names of the places in the factory. The checks make them from the names of the rows. */
   readonly placeNames: ReadonlySet<string>;
-  /** The planned times of the standard factory, for a factory that has no such time. */
+  /** The planned times of the factory small, for a factory that has no such time. */
   readonly plannedTimes: Partial<PlannedTimes>;
 }
 

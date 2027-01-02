@@ -10,8 +10,8 @@ from pathlib import Path
 
 from estafet_launcher.input_files import FileProblems, read_factory_contents
 
-STANDARD_FACTORY = "standard"
-"""The factory that nobody can change."""
+READ_ONLY_FACTORY = "small"
+"""The factory of the scenarios. Nobody can change it in the editor."""
 
 # The name of a factory in the schema of the factory file. It cannot contain a path.
 _NAME = re.compile(r"[a-z][a-z0-9-]{0,39}")
@@ -79,8 +79,8 @@ class FactoryFolder:
                 "The name of a factory has only small letters, digits and hyphens. It starts with "
                 "a letter, and it has not more than 40 characters."
             )
-        if name == STANDARD_FACTORY:
-            return NotSaved("Nobody can change the standard factory. Save a copy of it.")
+        if name == READ_ONLY_FACTORY:
+            return NotSaved(f"Nobody can change the factory {name} here. Save a copy of it.")
         return None
 
     def write(self, name: str, text: str, revision: str | None) -> NotSaved | str:

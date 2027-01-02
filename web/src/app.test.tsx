@@ -206,9 +206,9 @@ describe("the page", () => {
 
     const parts = within(screen.getByRole("region", { name: "Parts" }));
     expect(parts.getAllByRole("term").map((part) => part.textContent)).toEqual([
-      "B1 type B",
-      "B2 type B",
-      "A1 type AIt waited too long between cnc and wash.",
+      "B1",
+      "B2",
+      "A1It waited too long between cnc and wash.",
     ]);
     expect(parts.getAllByRole("definition").map((part) => part.textContent)).toEqual([
       "▶In processinspection-1",

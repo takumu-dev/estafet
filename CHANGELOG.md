@@ -3,6 +3,45 @@
 This file has the changes of each release. The [version rules](docs/versioning.md) say what the
 numbers mean.
 
+## Not released yet
+
+### Breaking changes
+
+**Scenario files have version 2.** They have a stock and orders, and no parts and routes. The start
+command does not accept a file of version 1. Change your own files as follows:
+
+1. Make a products file, for example `products/mine.yaml`. Look at
+   [`products/toy-robot.yaml`](products/toy-robot.yaml) for the form.
+   - Move `programs` and `time_limits` from the scenario into it, without a change.
+   - Move each entry of `types` to `materials`, and give it a name in small letters.
+   - Move the steps of each entry of `routes` to `parts`, with the name of the material in `from`.
+2. Change the scenario:
+   - Set `version: 2`, and write `products: mine`.
+   - Write the number of pieces of each material into `stock`, also those for spare parts. The field
+     `place` is the old `start` of the route.
+   - Write one entry in `orders` for each entry of `parts`. The field `destination` is the old `end` of
+     the route.
+   - Write `spare_parts` in the same form as `orders`.
+   - In the place of an entry in `arrivals`, write an own order with its `time`.
+   - In `problems`, use the new names of the parts, for example `feet-1`.
+
+**The factory `standard` has the name `small`.** If you use `--factory standard`, write `--factory small`.
+A copy of the factory needs the field `products: toy-robot`, or each of its scenarios must have the field
+`products`.
+
+**Parts have different names.** A part has the name of its type and a number, for example `feet-1` and not
+`A1`. Change your own programs if they look for the old names in the log, in the GraphQL API or in the
+SQLite file.
+
+**The run file has the field `products_file`,** and the table `run` of the SQLite file has a column with
+the same name. A program that makes its own run file must write this field.
+
+### New
+
+- **Products files.** The folder `products/` says what a factory can make: materials, parts with their
+  steps, and products with more than one part. The factory `small` makes toy robots.
+- **Orders.** A scenario orders products or single parts. An order can arrive during the run.
+
 ## 0.1.0
 
 This is the first release.

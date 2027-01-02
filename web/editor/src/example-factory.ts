@@ -13,7 +13,7 @@ import type { Product } from "./products.js";
 /** A small factory with one object of each kind. */
 export const exampleFactory: Factory = {
   version: 1,
-  name: "standard",
+  name: "small",
   planned_times: { arm_move: 17, storage_move: 10, vehicle_trip: { fixed: 5, per_meter: 2.6 } },
   longest_delay: 600,
   areas: {
@@ -149,11 +149,11 @@ export function exampleCheck(factory: Factory): FactoryCheck {
 
 /** Keeps the factories in memory, as the editor program does it with files. */
 export class ExampleSource implements EditorSource {
-  readonly factories = new Map<string, Factory>([["standard", exampleFactory]]);
+  readonly factories = new Map<string, Factory>([["small", exampleFactory]]);
 
   readFactories(): ReturnType<EditorSource["readFactories"]> {
     const names = [...this.factories.keys()].sort();
-    return Promise.resolve(names.map((name) => ({ name, isReadOnly: name === "standard" })));
+    return Promise.resolve(names.map((name) => ({ name, isReadOnly: name === "small" })));
   }
 
   readProducts(): ReturnType<EditorSource["readProducts"]> {

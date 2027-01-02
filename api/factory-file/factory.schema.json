@@ -9,6 +9,11 @@
   "properties": {
     "version": { "const": 1 },
     "name": { "$ref": "#/$defs/name" },
+    "products": {
+      "description": "The name of the products file, without .yaml: what this factory makes. A scenario can use a different one. Without this field, each scenario must name its products file.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
     "planned_times": {
       "description": "How long the scheduler expects each robot movement to take, not more than one day.",
       "type": "object",

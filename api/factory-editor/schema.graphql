@@ -40,7 +40,7 @@ scalar FactoryContent
 
 type FactorySummary {
     name: String!
-    "Nobody can change the standard factory, only a copy of it."
+    "Nobody can change the factory of the scenarios, only a copy of it."
     isReadOnly: Boolean!
 }
 
