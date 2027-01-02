@@ -41,6 +41,8 @@ public sealed class WatchedTimeTests
         removed.CancelAfter(Timeout.InfiniteTimeSpan);
         new CancellationTokenSource(TimeSpan.FromSeconds(5), _time).Dispose();
         using CancellationTokenSource over = new(TimeSpan.FromSeconds(5), _time);
+        await using ITimer immediate =
+            _time.CreateTimer(_ => { }, null, TimeSpan.Zero, Timeout.InfiniteTimeSpan);
         _time.Advance(TimeSpan.FromSeconds(5));
 
         Assert.Null(_time.ShortestWait);

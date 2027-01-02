@@ -24,6 +24,16 @@ public sealed class TextMachineTests : MachinePluginRules<AcmePlugin>
         await rules.An_order_continues_with_the_same_number_after_a_lost_connection();
     }
 
+    /// <summary>The plugin makes a pause before its next try, so the time must pass.</summary>
+    [Fact]
+    public async Task The_standard_tests_start_an_order_when_the_first_try_fails()
+    {
+        await using LostRequestRules rules = new();
+        await rules.InitializeAsync();
+
+        await rules.An_order_reports_its_states_until_it_is_done();
+    }
+
     /// <summary>The person who writes a plugin must see why no test starts.</summary>
     [Fact]
     public async Task The_standard_tests_show_why_the_plugin_refuses_the_test_device()
@@ -60,6 +70,14 @@ public sealed class TextMachineTests : MachinePluginRules<AcmePlugin>
             Task.FromResult<TestDevice>(new TextDevice(startTime: TimeSpan.FromSeconds(3)));
     }
 
+    private sealed class LostRequestRules : MachinePluginRules<AcmePlugin>
+    {
+        protected override DeviceProduct Product => AcmePlugin.TextMachine;
+
+        protected override Task<TestDevice> StartDeviceAsync() =>
+            Task.FromResult<TestDevice>(new TextDevice(losesFirstRequest: true));
+    }
+
     private sealed class TextDevice : TestDevice
     {
         private readonly TextServer _server;
@@ -68,11 +86,13 @@ public sealed class TextMachineTests : MachinePluginRules<AcmePlugin>
         private volatile OrderState _state = OrderState.Accepted;
         private volatile bool _refusesOrders;
 
-        public TextDevice(TimeSpan startTime = default, string scheme = "tcp")
+        public TextDevice(
+            TimeSpan startTime = default, string scheme = "tcp", bool losesFirstRequest = false)
         {
             _scheme = scheme;
             _startTime = startTime;
-            _server = new TextServer(() => _refusesOrders ? OrderState.Failed : _state);
+            _server = new TextServer(
+                () => _refusesOrders ? OrderState.Failed : _state, losesFirstRequest);
         }
 
         public override string Address =>
@@ -108,7 +128,8 @@ public sealed class TextMachineTests : MachinePluginRules<AcmePlugin>
         }
     }
 
-    private sealed class TextServer(Func<OrderState> state) : TcpTestServer<string>
+    private sealed class TextServer(Func<OrderState> state, bool losesFirstRequest)
+        : TcpTestServer<string>
     {
         protected override async Task<string?> ReadAsync(
             Stream stream, CancellationToken cancellationToken)
@@ -128,7 +149,8 @@ public sealed class TextMachineTests : MachinePluginRules<AcmePlugin>
             return null;
         }
 
-        protected override byte[] Answer(string request) => [(byte)state().ToString()[0]];
+        protected override byte[]? Answer(string request) =>
+            losesFirstRequest && Requests.Count == 1 ? null : [(byte)state().ToString()[0]];
     }
 }
 

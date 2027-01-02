@@ -64,7 +64,6 @@ public sealed class ConnectionKeeperTests
     [Fact]
     public async Task An_order_is_failed_when_a_new_connection_has_no_answer_for_30_seconds()
     {
-        TaskCompletionSource connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Task<OrderReport> order = FollowOpen(async (number, receive, end) =>
         {
             if (number == 1)
@@ -73,16 +72,15 @@ public sealed class ConnectionKeeperTests
                 return new ConnectionEnd.Lost("away");
             }
 
-            connected.SetResult();
-            await Task.Delay(Timeout.Infinite, end);
+            await EndOf(end);
             return new ConnectionEnd.Ended(_done);
         });
         // The second connection starts after a pause.
-        _realTime.Advance(TimeSpan.FromSeconds(1));
-        await connected.Task.WaitAsync(Cancellation);
+        LetTimePass(order, TimeSpan.FromSeconds(1));
+        Assert.Equal(2, _connections);
         LetTimePass(order, TimeSpan.FromSeconds(29));
         Assert.False(order.IsCompleted);
-        _realTime.Advance(TimeSpan.FromSeconds(1));
+        LetTimePass(order, TimeSpan.FromSeconds(1));
 
         Assert.Equal(
             OrderReport.Failed("No answer for 30 seconds after a lost connection: away"), await order);
@@ -149,20 +147,14 @@ public sealed class ConnectionKeeperTests
     {
         int asked = 0;
         Task ready = DoWithoutContext(() => new ConnectionKeeper(_realTime).WaitUntilAnswerAsync(
-            limit =>
+            async limit =>
             {
-                TaskCompletionSource<bool> answer = new();
                 if (++asked == 1)
                 {
-                    // Task.Delay would end on a different thread.
-                    _ = limit.Register(() => answer.SetCanceled(limit));
-                }
-                else
-                {
-                    answer.SetResult(true);
+                    await EndOf(limit);
                 }
 
-                return answer.Task;
+                return true;
             },
             Cancellation));
 
@@ -192,6 +184,15 @@ public sealed class ConnectionKeeperTests
                 return true;
             });
         }
+    }
+
+    /// <summary>Waits until the token ends the work. After Task.Delay, the work would go to a different
+    /// thread.</summary>
+    private static Task EndOf(CancellationToken end)
+    {
+        TaskCompletionSource over = new();
+        _ = end.Register(() => over.SetCanceled(end));
+        return over.Task;
     }
 
     /// <summary>With the context of the test, the work after a wait would go to a different thread. On a

@@ -136,7 +136,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
         Program.Show(OrderState.Done);
 
-        OrderReport last = await EndOfAsync(order);
+        OrderReport last = await order.WaitAsync(Patience, Cancellation);
         Assert.Equal(OrderState.Done, last.State);
         AssertOneLastReport(last);
     }
@@ -149,7 +149,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
         Program.Show(OrderState.Done);
 
-        _ = await EndOfAsync(order);
+        _ = await order.WaitAsync(Patience, Cancellation);
         Assert.Equal(0, _clock.Holds);
     }
 
@@ -161,7 +161,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
         Program.Show(OrderState.Failed);
 
-        OrderReport last = await EndOfAsync(order);
+        OrderReport last = await order.WaitAsync(Patience, Cancellation);
         AssertFailed(last);
         AssertOneLastReport(last);
     }
@@ -295,7 +295,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
         return order;
     }
 
-    /// <summary>Waits for the end of work that needs no special time.</summary>
+    /// <summary>Waits for the end of an order that starts now.</summary>
     private protected async Task<OrderReport> EndOfAsync(Task<OrderReport> work)
     {
         await LetNormalTimePassUntilAsync(() => work.IsCompleted);
