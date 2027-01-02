@@ -8,13 +8,28 @@ internal sealed class WatchedClock(IRunClock clock, bool devicesUseIt = true) : 
 {
     private readonly Lock _lock = new();
 
+    /// <summary>The times that somebody waits for.</summary>
+    private readonly List<TimeSpan> _waits = [];
+    private int _holds;
+
     public TimeSpan Now => clock.Now;
 
     public bool DevicesUseIt => devicesUseIt;
 
     public bool StandsStillForWork => true;
 
-    public int Holds { get; private set; }
+    /// <summary>The number of works that hold the clock now. A wait counts from the moment when the clock
+    /// shows its time, because a busy computer can continue the work much later.</summary>
+    public int Holds
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _holds + _waits.Count(time => time <= Now);
+            }
+        }
+    }
 
     /// <summary>How many times the last hold ended.</summary>
     public int TimesFree { get; private set; }
@@ -36,7 +51,7 @@ internal sealed class WatchedClock(IRunClock clock, bool devicesUseIt = true) : 
     {
         lock (_lock)
         {
-            Holds++;
+            _holds++;
         }
     }
 
@@ -44,8 +59,26 @@ internal sealed class WatchedClock(IRunClock clock, bool devicesUseIt = true) : 
     {
         lock (_lock)
         {
-            Holds--;
-            TimesFree += Holds == 0 ? 1 : 0;
+            _holds--;
+            TimesFree += _holds == 0 ? 1 : 0;
+        }
+    }
+
+    private void StartWait(TimeSpan time)
+    {
+        lock (_lock)
+        {
+            _waits.Add(time);
+            Free();
+        }
+    }
+
+    private void EndWait(TimeSpan time)
+    {
+        lock (_lock)
+        {
+            _ = _waits.Remove(time);
+            Take();
         }
     }
 
@@ -61,14 +94,16 @@ internal sealed class WatchedClock(IRunClock clock, bool devicesUseIt = true) : 
                 return;
             }
 
-            clock.Free();
+            // The inner clock must know the wait before this clock is free, or it can move too early.
+            Task wait = hold.WaitUntilAsync(time, cancellationToken);
+            clock.StartWait(time);
             try
             {
-                await hold.WaitUntilAsync(time, cancellationToken);
+                await wait;
             }
             finally
             {
-                clock.Take();
+                clock.EndWait(time);
             }
         }
 

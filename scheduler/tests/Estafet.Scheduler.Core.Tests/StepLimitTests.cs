@@ -70,7 +70,7 @@ public sealed class StepLimitTests : IAsyncDisposable
         Assert.Equal((OrderState.Failed, _notEnded), (step.Report.State, step.Report.Failure));
         // The clock can move in larger steps, but the end of the step is always the same.
         Assert.Equal(_maximum, step.Time);
-        await WaitForFreeClockAsync();
+        await _clock.WaitUntilFreeAsync(Cancellation);
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public sealed class StepLimitTests : IAsyncDisposable
         _machine.Permit();
 
         Assert.IsType<RunOutcome.Done>((await EndOf(execution)).Outcome);
-        await WaitForFreeClockAsync();
+        await _clock.WaitUntilFreeAsync(Cancellation);
     }
 
     /// <summary>A clock that waits for the scheduler stands still until the device has the order, so
@@ -106,7 +106,7 @@ public sealed class StepLimitTests : IAsyncDisposable
                 "machine", "The device machine did not accept step 1 of part B1 in 620 seconds."),
             end.Outcome);
         Assert.Equal(TimeSpan.Zero, end.Time);
-        await WaitForFreeClockAsync();
+        await _clock.WaitUntilFreeAsync(Cancellation);
     }
 
     /// <summary>The 3D world can be slower than the computer.</summary>
@@ -296,7 +296,7 @@ public sealed class StepLimitTests : IAsyncDisposable
         await Task.Delay(50, Cancellation);
 
         Assert.Equal(events, _recorder.Events.Count);
-        await WaitForFreeClockAsync();
+        await _clock.WaitUntilFreeAsync(Cancellation);
     }
 
     /// <summary>The report of the device and the time come through different connections. The result must
@@ -352,17 +352,6 @@ public sealed class StepLimitTests : IAsyncDisposable
             new SpareParts(Example.Run()),
             new StepLimits(longestDelay, clock, _realTime))
             .ExecuteAsync(new Plan(1, "First plan", default, steps), Cancellation, Cancellation);
-
-    /// <summary>The hold of a limit ends a moment after its step.</summary>
-    private async Task WaitForFreeClockAsync()
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
-        limit.CancelAfter(TimeSpan.FromSeconds(10));
-        while (_clock.Holds != 0)
-        {
-            await Task.Delay(1, limit.Token);
-        }
-    }
 
     private async Task WaitForReportsAsync(int count)
     {

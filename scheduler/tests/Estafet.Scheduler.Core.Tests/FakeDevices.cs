@@ -30,6 +30,10 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine,
     /// <summary>What the clock of the device shows when the clock of the run shows zero.</summary>
     public TimeSpan ClockStart { get; set; }
 
+    /// <summary>This clock stands still while the device does an order, or null. An order that waits for
+    /// <see cref="Permit"/> does not hold it.</summary>
+    public IRunClock? RunClock { get; init; }
+
     /// <summary>The device continues to wait for its order when the scheduler does not wait any more.</summary>
     public bool IgnoresTheStop { get; set; }
 
@@ -147,11 +151,13 @@ internal sealed class FakeDevice(string name, IRunClock clock) : IArm, IMachine,
         await Accepts.WaitAsync(cancellationToken);
         TimeSpan start = clock.Now;
         Report = onReport;
+        Task permit = Orders.Count > _ordersWithoutWait && _permit is not null
+            ? _permit.Task
+            : Task.CompletedTask;
+        // The scheduler releases the clock after the first report, so the device must hold it before.
+        using IClockHold? work = permit.IsCompleted ? RunClock?.Hold() : null;
         onReport(running);
-        if (_permit is not null && Orders.Count > _ordersWithoutWait)
-        {
-            await _permit.Task.WaitAsync(cancellationToken);
-        }
+        await permit.WaitAsync(cancellationToken);
 
         using IClockHold hold = clock.Hold();
         await hold.WaitUntilAsync(start + TimeSpan.FromSeconds(10), cancellationToken);
@@ -197,7 +203,8 @@ internal sealed class EventRecorder : IRunObserver
     }
 
     /// <summary>Waits until an event of this type exists, and returns the first one.</summary>
-    public async Task<T> WaitForAsync<T>()
+    /// <param name="condition">If given, the event must also obey this.</param>
+    public async Task<T> WaitForAsync<T>(Func<T, bool>? condition = null)
         where T : RunEvent
     {
         while (true)
@@ -205,7 +212,7 @@ internal sealed class EventRecorder : IRunObserver
             Task changed;
             lock (_lock)
             {
-                if (_events.OfType<T>().FirstOrDefault() is T found)
+                if (_events.OfType<T>().FirstOrDefault(condition ?? (_ => true)) is T found)
                 {
                     return found;
                 }

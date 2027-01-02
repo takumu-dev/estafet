@@ -37,6 +37,28 @@ internal sealed class TestClock : IRunningClock
 
     public void AdvanceTo(TimeSpan time) => _time.Advance(time - Now);
 
+    /// <summary>Moves the clock when no work holds it, so that the speed of the computer does not change
+    /// the run.</summary>
+    public async Task AdvanceWhenFreeAsync(TimeSpan time, CancellationToken cancellationToken)
+    {
+        await WaitUntilFreeAsync(cancellationToken);
+        AdvanceTo(time);
+    }
+
+    /// <summary>Waits until no work holds the clock. The time limit only stops a test that would never
+    /// end.</summary>
+    public async Task WaitUntilFreeAsync(CancellationToken cancellationToken)
+    {
+        long start = TimeProvider.System.GetTimestamp();
+        while (Holds > 0)
+        {
+            Assert.True(
+                TimeProvider.System.GetElapsedTime(start) < TimeSpan.FromMinutes(1),
+                $"The clock has {Holds} holds after one minute.");
+            await Task.Delay(1, cancellationToken);
+        }
+    }
+
     /// <summary>From now on, the clock shows no more times.</summary>
     public void Stop(ClockEnd end) => _end.SetResult(end);
 }
