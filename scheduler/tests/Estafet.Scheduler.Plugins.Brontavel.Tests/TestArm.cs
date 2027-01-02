@@ -43,6 +43,10 @@ internal sealed class TestArm
     /// <summary>The arm is in the network, but it does not answer until the end of the wait.</summary>
     public ManualResetEventSlim Answers { get; } = new(initialState: true);
 
+    /// <summary>The arm got a goal. It can wait for <see cref="Answers"/> before it accepts the goal.
+    /// </summary>
+    public bool WasAsked { get; private set; }
+
     /// <summary>The arm ends the next goal without a result.</summary>
     public bool Aborts { get; set; }
 
@@ -112,6 +116,7 @@ internal sealed class TestArm
 
     public bool CanAccept(Guid id, MovePartActionGoal goal)
     {
+        WasAsked = true;
         Answers.Wait();
         return true;
     }

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Plugins.Testing;
 
@@ -15,7 +14,10 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 {
     private const int _order = 7;
     private static readonly TimeSpan _connectionLimit = TimeSpan.FromSeconds(30);
-    private readonly FakeTimeProvider _realTime = new();
+    // A plugin that waits for a longer time has a time limit for its work.
+    private static readonly TimeSpan _longestPause = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _busyLimit = TimeSpan.FromSeconds(1);
+    private readonly WatchedTime _realTime = new();
     private readonly JumpingClock _clock = new();
     private readonly IDevicePlugin _plugin;
     private readonly List<OrderReport> _reports = [];
@@ -220,7 +222,7 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
 
         Program.ReconnectWithoutAnswers();
 
-        await LetTimePassAsync(order, seconds: 500);
+        await LetTimePassWithoutAnswersAsync(order, seconds: 500);
         AssertFailed(await order.WaitAsync(Patience, Cancellation));
         // A plugin needs some more time to see the problem, and between two tries.
         Assert.InRange(
@@ -258,6 +260,9 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
         Assert.Equal(OrderState.Failed, last.State);
         Assert.False(string.IsNullOrWhiteSpace(last.Failure), "The failure has no reason.");
     }
+
+    /// <summary>The plugin makes a pause before its next try, so it is not busy.</summary>
+    private bool IsPause => _realTime.ShortestWait <= _longestPause;
 
     private Checked<TDevice> Connect(string address, string settings)
     {
@@ -311,22 +316,51 @@ public abstract class DevicePluginRules<TDevice> : IAsyncLifetime
         _ = Assert.Single(reports, report => report.IsFinal);
     }
 
-    /// <summary>Moves the time of the computer for the plugin, until the work ends.</summary>
-    private Task LetTimePassAsync(Task work, int seconds) =>
-        // A slow computer needs real time for each new connection.
-        LetTimePassAsync(work, seconds, TimeSpan.FromMilliseconds(20));
+    /// <summary>Moves the time of the computer for the plugin, until the work ends. The time stands
+    /// still while the plugin is busy, because a slow computer needs more real time for each new
+    /// connection.</summary>
+    private async Task LetTimePassAsync(Task work, int seconds)
+    {
+        for (int second = 0; second < seconds && !work.IsCompleted; second++)
+        {
+            await WaitUntilAsync(() => work.IsCompleted || IsPause);
+            _realTime.Advance(TimeSpan.FromSeconds(1));
+        }
+    }
 
     /// <summary>Moves the time slowly. A busy computer can need some real seconds until a device
     /// answers again, and the plugin must not come to its limit before that.</summary>
-    private Task LetTimePassAfterReconnectAsync(Task work) =>
-        LetTimePassAsync(work, seconds: 100, TimeSpan.FromMilliseconds(200));
+    private async Task LetTimePassAfterReconnectAsync(Task work)
+    {
+        for (int second = 0; second < 100 && !work.IsCompleted; second++)
+        {
+            _realTime.Advance(TimeSpan.FromSeconds(1));
+            _ = await Task.WhenAny(work, Task.Delay(200, Cancellation));
+            await WaitUntilAsync(() => work.IsCompleted || IsPause);
+        }
+    }
 
-    private async Task LetTimePassAsync(Task work, int seconds, TimeSpan realTime)
+    /// <summary>Moves the time while a device is connected but does not answer. The plugin then waits
+    /// only for a time limit.</summary>
+    private async Task LetTimePassWithoutAnswersAsync(Task work, int seconds)
     {
         for (int second = 0; second < seconds && !work.IsCompleted; second++)
         {
             _realTime.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(realTime, Cancellation);
+            // The plugin must have some real time to connect.
+            await Task.Delay(20, Cancellation);
+            await WaitUntilAsync(() => work.IsCompleted || _realTime.ShortestWait is not null);
+        }
+    }
+
+    /// <summary>Waits until the plugin is ready for more time. A plugin can also do its work without
+    /// the expected pauses, so this wait has a limit.</summary>
+    private static async Task WaitUntilAsync(Func<bool> isReady)
+    {
+        long start = TimeProvider.System.GetTimestamp();
+        while (!isReady() && TimeProvider.System.GetElapsedTime(start) < _busyLimit)
+        {
+            await Task.Delay(1, Cancellation);
         }
     }
 }

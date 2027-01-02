@@ -1,5 +1,4 @@
 using Estafet.Scheduler.Plugins.Testing;
-using Microsoft.Extensions.Time.Testing;
 using Rosidl.Messages.EstafetArm;
 
 namespace Estafet.Scheduler.Plugins.Brontavel.Tests;
@@ -10,6 +9,8 @@ public sealed class RosArmTests : IAsyncLifetime
     private static readonly TimeSpan _start = TimeSpan.FromSeconds(TestArm.AcceptedAt);
     private static readonly TimeSpan _end = TimeSpan.FromSeconds(TestArm.EndedAt);
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
+    // The plugin makes this pause before it tries again.
+    private static readonly TimeSpan _pause = TimeSpan.FromSeconds(1);
     private static readonly MoveOrder _order = new(7, "B1", "waiting-1", "cnc-1");
     private readonly JumpingClock _clock = new();
     private readonly List<OrderReport> _reports = [];
@@ -93,14 +94,13 @@ public sealed class RosArmTests : IAsyncLifetime
     [Fact]
     public async Task An_arm_that_does_not_answer_is_asked_again()
     {
-        FakeTimeProvider realTime = new();
+        WatchedTime realTime = new();
         await using RosArm arm = new("arm-1", Program.Address, realTime, _clock);
         await LetTimePassUntilEndAsync(arm.WaitUntilReadyAsync(Cancellation), realTime);
         Program.Answers.Reset();
         Program.Show(OrderState.Done);
         Task<OrderReport> order = arm.MoveAsync(_order, _ => { }, Cancellation);
-        // The arm has the goal now.
-        await Task.Delay(100, Cancellation);
+        await WaitUntilAsync(() => Program.WasAsked);
         realTime.Advance(TimeSpan.FromSeconds(6));
         Program.Answers.Set();
 
@@ -163,10 +163,16 @@ public sealed class RosArmTests : IAsyncLifetime
         Assert.Equal((0, 2), (_clock.Holds, _clock.TimesFree));
     }
 
-    private static Task LetTimePassUntilEndAsync(Task work, FakeTimeProvider realTime) =>
+    /// <summary>Moves the time only in the pauses of the plugin, so that a slow computer does not come
+    /// to a time limit.</summary>
+    private static Task LetTimePassUntilEndAsync(Task work, WatchedTime realTime) =>
         WaitUntilAsync(() =>
         {
-            realTime.Advance(TimeSpan.FromMilliseconds(10));
+            if (realTime.ShortestWait <= _pause)
+            {
+                realTime.Advance(_pause);
+            }
+
             return work.IsCompleted;
         });
 

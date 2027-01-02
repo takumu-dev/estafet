@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using Estafet.Scheduler.Plugins.Testing;
 using Estafet.Scheduler.Plugins.Tests;
 using Estafet.Scheduler.RestConnections;
-using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Plugins.Trolvanti.Tests;
 
@@ -24,7 +23,7 @@ public sealed class RestFleetManagerTests : IAsyncDisposable
     private static readonly TransportOrder _order = new(7, "B1", "machining", "inspection");
     private static readonly TimeSpan _start = TimeSpan.FromSeconds(5);
     private readonly JumpingClock _clock = new();
-    private readonly FakeTimeProvider _realTime = new();
+    private readonly WatchedTime _realTime = new();
     private readonly ScriptedServer _server = new();
     private readonly HttpClient _http;
     private readonly RestConnection _rest;
@@ -149,13 +148,13 @@ public sealed class RestFleetManagerTests : IAsyncDisposable
         Task<OrderReport> order =
             _fleet.BringVehicleAsync(_order, _reports.Add, Cancellation);
 
+        await WaitUntilWaitStartsAsync(after: 0);
+        int waits = _realTime.StartedWaits;
         await WriteAsync(events, "event: alive\ndata: {}\n\n");
+        // The sign of life starts the time limit again.
+        await WaitUntilWaitStartsAsync(after: waits);
         Assert.Equal(2, _server.Requests.Count);
-        for (int second = 0; second < 20; second++)
-        {
-            _realTime.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(20, Cancellation);
-        }
+        _realTime.Advance(TimeSpan.FromSeconds(20));
 
         OrderReport last = await order.WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
         Assert.Equal(OrderState.Done, last.State);
@@ -214,6 +213,15 @@ public sealed class RestFleetManagerTests : IAsyncDisposable
     private static async Task WriteAsync(PipeWriter events, string text) =>
         _ = await events.WriteAsync(Encoding.UTF8.GetBytes(text), Cancellation)
             .AsTask().WaitAsync(TimeSpan.FromSeconds(10), Cancellation);
+
+    private async Task WaitUntilWaitStartsAsync(int after)
+    {
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(10));
+        while (_realTime.StartedWaits <= after)
+        {
+            await Task.Delay(1, limit.Token);
+        }
+    }
 
     /// <summary>Returns an example without the spaces.</summary>
     private static string Read(string example) => JsonNode.Parse(File.ReadAllText(

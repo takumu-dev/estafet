@@ -3,20 +3,24 @@ using System.Net.Sockets;
 using System.Threading.Channels;
 using Estafet.Api.Clock.V1;
 using Estafet.Scheduler.Plugins;
+using Estafet.Scheduler.Plugins.Testing;
 using Grpc.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Time.Testing;
 
 namespace Estafet.Scheduler.Clocks.Simulated.Tests;
 
 /// <summary>The clock uses a real connection, because its errors are the interesting part.</summary>
 public sealed class SimulatedClockTests : IAsyncDisposable
 {
-    private readonly FakeTimeProvider _realTime = new();
+    // The clock makes this pause before it connects again.
+    private static readonly TimeSpan _pause = TimeSpan.FromSeconds(1);
+    // The limit for the answer to the question about the silent devices.
+    private static readonly TimeSpan _answerLimit = TimeSpan.FromSeconds(5);
+    private readonly WatchedTime _realTime = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly FakeClock _fake = new();
     private readonly SimulatedClock _clock;
@@ -96,8 +100,8 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         await StartServerAsync();
         await WaitForTimeAsync(1);
 
-        await LetTimePassAsync(seconds: (int)ConnectionKeeper.Limit.TotalSeconds);
-        await LetTimePassSlowlyAsync(seconds: 60);
+        await LetTimePassUntilAsync(
+            () => _running.IsCompleted, () => _realTime.ShortestWait != _answerLimit);
 
         Assert.Equal(
             new ClockEnd(reason, "arm-2"),
@@ -212,10 +216,9 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         _fake.Close();
         await Task.Delay(100, Cancellation);
         work.Dispose();
-        while (!_fake.Requests.Reader.TryPeek(out _) && !_running.IsCompleted)
-        {
-            await LetTimePassAsync(seconds: 1);
-        }
+        await LetTimePassUntilAsync(
+            () => _running.IsCompleted || _fake.Requests.Reader.TryPeek(out _),
+            () => _realTime.ShortestWait <= _pause);
 
         Assert.False(_running.IsCompleted, "The clock ended after a short problem.");
         FollowRequest join = await _fake.Requests.Reader.ReadAsync(Cancellation);
@@ -323,14 +326,19 @@ public sealed class SimulatedClockTests : IAsyncDisposable
         }
     }
 
-    /// <summary>The clock asks the world with a limit of a few seconds. A slow computer needs more
-    /// real time for the answer.</summary>
-    private async Task LetTimePassSlowlyAsync(int seconds)
+    /// <summary>Moves the time only when it can move, because a slow computer needs more real time for an
+    /// answer. The time limit only stops a test that would never end.</summary>
+    private async Task LetTimePassUntilAsync(Func<bool> isEnd, Func<bool> canMove)
     {
-        for (int second = 0; second < seconds && !_running.IsCompleted; second++)
+        using CancellationTokenSource limit = new(TimeSpan.FromMinutes(1));
+        while (!isEnd())
         {
-            _ = await Task.WhenAny(_running, Task.Delay(500, Cancellation));
-            _realTime.Advance(TimeSpan.FromSeconds(1));
+            if (_realTime.ShortestWait is not null && canMove())
+            {
+                _realTime.Advance(TimeSpan.FromSeconds(1));
+            }
+
+            await Task.Delay(1, limit.Token);
         }
     }
 

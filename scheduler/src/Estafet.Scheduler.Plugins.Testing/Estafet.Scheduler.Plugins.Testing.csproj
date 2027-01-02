@@ -9,6 +9,10 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="xunit.v3.assert" />
     <PackageReference Include="xunit.v3.extensibility.core" />
+    <InternalsVisibleTo Include="Estafet.Scheduler.Clocks.Simulated.Tests" />
+    <InternalsVisibleTo Include="Estafet.Scheduler.Plugins.Brontavel.Tests" />
+    <InternalsVisibleTo Include="Estafet.Scheduler.Plugins.Tests" />
+    <InternalsVisibleTo Include="Estafet.Scheduler.Plugins.Trolvanti.Tests" />
     <Using Include="Xunit" />
     <ProjectReference Include="../Estafet.Scheduler.Plugins/Estafet.Scheduler.Plugins.csproj" />
   </ItemGroup>

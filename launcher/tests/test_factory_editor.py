@@ -1,5 +1,6 @@
 """The visual editor changes factory files through a GraphQL API."""
 
+import heapq
 import http.client
 import json
 import shutil
@@ -16,6 +17,9 @@ from estafet_launcher.__main__ import main
 from estafet_launcher.editor.server import EditorServer
 
 ROOT = Path(__file__).parents[2]
+# The time of the fixed calculation on a laptop without other work. The time limits are for
+# this laptop, and the calculation compares each other computer with it.
+_REFERENCE_SECONDS = 0.036
 
 
 @pytest.fixture
@@ -510,22 +514,41 @@ def _large_factory(page: Page) -> dict[str, Any]:
     return factory
 
 
+def _reference_seconds() -> float:
+    """Measure a fixed calculation that works in the same way as the search for a road."""
+    start = time.process_time()
+    size = 200
+    distances = {(0, 0): 0}
+    waiting = [(0, (0, 0))]
+    while waiting:
+        distance, (x, y) = heapq.heappop(waiting)
+        for cell in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if min(cell) >= 0 and max(cell) < size and cell not in distances:
+                distances[cell] = distance + 1
+                heapq.heappush(waiting, (distance + 1, cell))
+    return time.process_time() - start
+
+
 @contextmanager
-def _short_work() -> Iterator[None]:
+def _short_work(limit_seconds: float) -> Iterator[None]:
     """Fail if the work needs too much time of the processor.
 
-    The page waits 30 seconds for an answer, and this limit is 10 seconds. The time of the other
-    programs on the computer does not count.
+    The page waits 30 seconds for an answer, so each limit is much shorter. It is the time on a
+    computer without other work. Other programs make the processor slower, and the same work then
+    needs up to five times more. A fixed calculation before and after the work measures this.
     """
+    before = _reference_seconds()
     start = time.process_time()
     yield
-    assert time.process_time() - start < 10
+    seconds = time.process_time() - start
+    slowness = (before + _reference_seconds()) / 2 / _REFERENCE_SECONDS
+    assert seconds / slowness < limit_seconds, f"{seconds=:.2f}, {slowness=:.2f}"
 
 
 def test_a_large_factory_does_not_need_a_long_time(page: Page) -> None:
     factory = _large_factory(page)
 
-    with _short_work():
+    with _short_work(limit_seconds=5):
         assert page.errors(factory) == []
 
 
@@ -546,7 +569,7 @@ def test_a_closed_area_in_a_large_factory_does_not_need_a_long_time(page: Page) 
         for number, (right, up, turn) in enumerate(walls)
     ]
 
-    with _short_work():
+    with _short_work(limit_seconds=10):
         errors = page.errors(factory)
 
     no_way = {text for text, _ in errors if text.startswith("No vehicle can drive")}

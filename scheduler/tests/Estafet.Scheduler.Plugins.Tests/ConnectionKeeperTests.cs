@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Time.Testing;
+using Estafet.Scheduler.Plugins.Testing;
 
 namespace Estafet.Scheduler.Plugins.Tests;
 
@@ -6,7 +6,7 @@ public sealed class ConnectionKeeperTests
 {
     private static readonly OrderReport _running = new(OrderState.Running, TimeSpan.Zero);
     private static readonly OrderReport _done = new(OrderState.Done, TimeSpan.Zero);
-    private readonly FakeTimeProvider _realTime = new() { AutoAdvanceAmount = TimeSpan.Zero };
+    private readonly WatchedTime _realTime = new();
     private readonly List<OrderReport> _reports = [];
     private int _connections;
 
@@ -78,6 +78,7 @@ public sealed class ConnectionKeeperTests
             return new ConnectionEnd.Ended(_done);
         });
         // The second connection starts after a pause.
+        await UntilItWaitsAsync(order);
         _realTime.Advance(TimeSpan.FromSeconds(1));
         await connected.Task.WaitAsync(Cancellation);
         await LetTimePassAsync(order, TimeSpan.FromSeconds(29));
@@ -175,12 +176,25 @@ public sealed class ConnectionKeeperTests
         new ConnectionKeeper(_realTime).FollowAsync(
             (receive, end) => connect(++_connections, receive, end), _reports.Add, Cancellation);
 
+    /// <summary>Moves the time only while the work waits for it, so that a slow computer does not
+    /// change the number of tries.</summary>
     private async Task LetTimePassAsync(Task work, TimeSpan duration)
     {
+        await UntilItWaitsAsync(work);
         for (int second = 0; second < duration.TotalSeconds && !work.IsCompleted; second++)
         {
             _realTime.Advance(TimeSpan.FromSeconds(1));
-            await Task.Delay(1, Cancellation);
+            await UntilItWaitsAsync(work);
+        }
+    }
+
+    /// <summary>The limit only stops a test that would never end.</summary>
+    private async Task UntilItWaitsAsync(Task work)
+    {
+        using CancellationTokenSource limit = new(TimeSpan.FromMinutes(1));
+        while (_realTime.ShortestWait is null && !work.IsCompleted)
+        {
+            await Task.Delay(1, limit.Token);
         }
     }
 }
