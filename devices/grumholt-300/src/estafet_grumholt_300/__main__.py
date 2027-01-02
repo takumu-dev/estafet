@@ -1,11 +1,11 @@
 """Starts the program of one arm."""
 
 import sys
-from collections.abc import AsyncIterator, Collection
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from estafet_common.arm.orders import Orders
-from estafet_common.arm.program import ArmProgram, run_program
+from estafet_common.arm.program import ArmProgram, KnownNames, run_program
 
 from estafet_grumholt_300.commands import Commands
 from estafet_grumholt_300.lines import serve_lines
@@ -16,9 +16,9 @@ _CLOSE_SECONDS = 3.0
 
 
 @asynccontextmanager
-async def _serve(address: str, orders: Orders, places: Collection[str]) -> AsyncIterator[None]:
+async def _serve(address: str, orders: Orders, names: KnownNames) -> AsyncIterator[None]:
     host, _, port = address.rpartition(":")
-    commands = Commands(orders, places)
+    commands = Commands(orders, names)
     async with serve_lines(host, int(port), commands.answer, _CLOSE_SECONDS):
         yield
 

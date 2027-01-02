@@ -108,7 +108,7 @@ message SetFingerForceRequest {
 message SetFingerForceResponse {}
 
 message GetPartRequest {
-  // The name of the part, for example "B1". An unknown name gets NOT_FOUND.
+  // The name of the part, for example "body-1". An unknown name gets NOT_FOUND.
   string part = 1;
 }
 

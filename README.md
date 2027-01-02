@@ -5,11 +5,11 @@ one scheduler plans the work to get the shortest total time. Each machine and
 each robot has its own API, and the scheduler controls the factory only through
 these APIs.
 
-![The standard factory in the 3D world: the bay on the left, the area of the CNC machine and the wash machine at the back, and the storage rack with the inspection machine on the right](docs/images/factory.png)
+![The factory of the scenarios in the 3D world: the bay on the left, the area of the CNC machine and the wash machine at the back, and the storage rack with the inspection machine on the right](docs/images/factory.png)
 
 The project is at its start. Before version 1.0, the files and the interfaces can still change, and the
-[releases](https://github.com/takumu-dev/estafet/releases) say what you must do then. The standard
-factory has three areas: one with an inspection machine, one with a CNC machine and a wash machine,
+[releases](https://github.com/takumu-dev/estafet/releases) say what you must do then. The factory
+`small` has three areas: one with an inspection machine, one with a CNC machine and a wash machine,
 and the bay, where parts come into the factory and leave it. Each area has an arm, and two vehicles
 take the parts from one area to another. A robot puts parts into a high storage rack
 beside the inspection machine and takes them out. The scheduler plans all steps before the start,
@@ -128,9 +128,10 @@ The page of a run shows why the scheduler selected each plan, and what really ha
   marks each new plan.
 - **Plans:** each plan with its reason. If the scheduler found no new plan, the list says why.
 - **Time between two processes:** how long each part waits, for example from the CNC to the wash,
-  with the two [limits](#plan) of the scenario file.
+  with the two [limits](#plan) of the products file.
 - **Parts:** the state and the place of each part, and why a part is rejected.
-- **Devices, vehicles and steps:** the products, their states, and the times of all steps.
+- **Devices, vehicles and steps:** the model and the state of each device and each vehicle, and the
+  times of all steps.
 
 You can open the page at any time during the run. It always shows the full run from the start.
 
@@ -138,12 +139,15 @@ With a button, you can add a part during the run. The scenario `full-run` has on
 each type for this:
 
 ```yaml
-spare_parts: { A: 1, B: 1, C: 1 }
+spare_parts:
+  - { product: feet, quantity: 1, destination: bay }
+  - { product: body, quantity: 1, destination: storage }
+  - { product: head, quantity: 1, destination: storage }
 ```
 
 A spare part stands at its place from the start. The scheduler does nothing with it before you add it,
 and the run does not wait for it. After that, the scheduler makes a [new plan](#new-plan-during-a-run),
-and the part does its full route.
+and the part does all its steps.
 
 You can also cause a problem during the run: a machine is 3 minutes slower, or a vehicle stops for
 1 minute. The problem comes in the active process or trip, or in the next one. Each device can have
@@ -168,8 +172,8 @@ the mouse, and you do not need a text editor. It needs no Gazebo and no graphics
 ./start.sh --edit
 ```
 
-Then open <http://localhost:8081>. The standard factory is the first factory that you see, and
-nobody can change it. Make a copy with a new name first. In the copy, you can:
+Then open <http://localhost:8081>. The factory `small`, which all scenarios use, is the first
+factory that you see, and nobody can change it there. Make a copy with a new name first. In the copy, you can:
 
 - Move and turn machines, arms, docks, places and storage racks, add them and remove them
 - Add and remove vehicles, and full areas with their arm
@@ -191,11 +195,58 @@ The editor writes only into the folder `factories/`. It does not replace a file 
 opened it. It keeps all fields of a file, also those that
 it does not show, but not the comments.
 
+## Products and orders
+
+Three files describe a run. Each folder in `api/` has the schema that explains all fields:
+
+| File                              | What it says                                                                   |
+| --------------------------------- | ------------------------------------------------------------------------------ |
+| [`products/`](api/products-file)  | What a factory can make: materials, parts with their steps, and products       |
+| [`factories/`](api/factory-file)  | Where the machines, the robots and the places are, and which products it makes |
+| [`scenarios/`](api/scenario-file) | What happens in a run: the stock, the orders and the problems                  |
+
+The products file `products/toy-robot.yaml` has a toy robot with three parts:
+
+```yaml
+materials:
+  plate: { shape: plate, size: [0.12, 0.05, 0.025], material: aluminum, mass: 0.4 }
+programs:
+  cnc: { 1: 120, 2: 240, 3: 180 } # The time of each program in seconds.
+parts:
+  feet: { from: plate, steps: [cnc/1, wash/1, inspection/1] }
+products:
+  toy-robot: { parts: { feet: 1, body: 1, head: 1 } }
+```
+
+A scenario says which pieces are in the factory at the start, and what people order. An order can
+have a product or only a part:
+
+```yaml
+stock:
+  plate: { count: 5, place: bay }
+  block: 5 # A number alone is for pieces in a storage rack.
+  tube: 5
+orders:
+  - { product: toy-robot, quantity: 2 } # Without a destination, the parts go to the bay.
+  - { product: feet, quantity: 3, destination: storage }
+```
+
+Each order becomes parts of the run. A part has the name of its type and a number. Thus the two orders
+make the parts `feet-1` to `feet-5`, `body-1`, `body-2`, `head-1` and `head-2`. The parts of a product
+are separate, and nothing puts them together.
+
+A scenario uses the products file of its factory. With the field `products`, it uses a different one. If
+a name is wrong, the run does not start, and the error has the file and the field:
+
+```text
+toy-robot.yaml, $.parts.feet.from: There is no material plat.
+```
+
 ## Plan
 
 The planner has three goals, in this sequence: the fewest rejected parts, the fewest late
 processes, and the shortest total time. A process is late when the part waited too long
-before it. The scenario file has these time limits:
+before it. The products file has these time limits:
 
 ```yaml
 time_limits:
@@ -324,28 +375,28 @@ A scenario can also say what goes wrong, for 3D and for fast runs:
 
 ```yaml
 problems:
-  - { part: A1, step: 1, extra_seconds: 300 } # The machine needs 5 minutes more.
-  - { part: B1, step: 1, inspection: rejected } # The part is not good.
+  - { part: feet-2, step: 2, extra_seconds: 240 } # The machine needs 4 minutes more.
+  - { part: head-1, step: 1, inspection: rejected } # The part is not good.
 ```
 
 The scheduler does not read these problems. It gets to know them only from the
 devices, when they occur.
 
-Parts can also arrive during the run. The time is in seconds after the start of the first
-plan, and the scheduler does not use the part before it:
+An order can also arrive during the run. The time is in seconds after the start of the first
+plan, and the scheduler does not know the parts of the order before it:
 
 ```yaml
-arrivals:
-  - { part: B2, time: 30 }
+orders:
+  - { product: head, quantity: 2, destination: storage, time: 600 }
 ```
 
-| Scenario        | What changes the plan                                                     |
-| --------------- | ------------------------------------------------------------------------- |
-| `late-part`     | An inspection takes 5 minutes more than planned                           |
-| `late-wash`     | The wash is late, and a part waits too long for it                        |
-| `new-part`      | A part arrives                                                            |
-| `rejected-part` | An inspection rejects a part                                              |
-| `changes`       | The parts of `full-run`, with late steps, new parts and one rejected part |
+| Scenario        | What changes the plan                                                       |
+| --------------- | --------------------------------------------------------------------------- |
+| `late-part`     | An inspection takes 5 minutes more than planned                             |
+| `late-wash`     | The wash is late, and a part waits too long for it                          |
+| `new-part`      | An order arrives                                                            |
+| `rejected-part` | An inspection rejects a part                                                |
+| `changes`       | The parts of `full-run`, with late steps, a new order and one rejected part |
 
 ## Plugins from other people
 
@@ -455,7 +506,8 @@ change of the planner or of the other plugins. The plugin can be a part of Estaf
 | `models/`     | How all objects look in the 3D world: Blender projects and the exported models                                                                                    |
 | `plugin-kit/` | The example plugin and the template for a new one, see the [guide](docs/plugin-guide.md)                                                                          |
 | `plugins/`    | The [plugins from other people](#plugins-from-other-people). Git ignores this folder                                                                              |
-| `scenarios/`  | The scenario files: the parts of a run and their steps                                                                                                            |
+| `products/`   | The products files: materials, parts with their steps, and products                                                                                               |
+| `scenarios/`  | The scenario files: the stock, the orders and the problems of a run                                                                                               |
 | `scheduler/`  | The scheduler with its GraphQL API, in C#                                                                                                                         |
 | `scripts/`    | The checks                                                                                                                                                        |
 | `web/`        | The web pages of a run and of the factory editor, in TypeScript with React                                                                                        |

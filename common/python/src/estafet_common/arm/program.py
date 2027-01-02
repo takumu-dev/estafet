@@ -23,8 +23,17 @@ _LOG = logging.getLogger("arm")
 # less time, so the arm does not stop with a part in the air.
 _ORDER_SECONDS = 30.0
 
-# Opens the API at an address for these orders and these places, and closes it at the end.
-type Serve = Callable[[str, Orders, Collection[str]], AbstractAsyncContextManager[None]]
+
+@dataclass(frozen=True, slots=True)
+class KnownNames:
+    """The names that an order can have, as in the run file."""
+
+    places: Collection[str]
+    parts: Collection[str]
+
+
+# Opens the API at an address for these orders with these names, and closes it at the end.
+type Serve = Callable[[str, Orders, KnownNames], AbstractAsyncContextManager[None]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,7 +81,8 @@ async def _run(program: ArmProgram, run: RunFile, options: argparse.Namespace) -
             first_time.cancel()
             following.cancel()
             return 0
-        async with program.serve(options.address, orders, places):
+        names = KnownNames(places, [part.name for part in run.parts])
+        async with program.serve(options.address, orders, names):
             READY_FILE.touch()
             _LOG.info("The arm is ready.")
             await stopping

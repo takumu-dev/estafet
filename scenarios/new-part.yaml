@@ -1,15 +1,12 @@
-# The third part arrives when the inspection of the first part runs, and the scheduler makes a new plan.
-version: 1
+# The last order arrives when the inspection of the first part runs, and the scheduler makes a new plan.
+version: 2
 name: new-part
-factory: standard
-programs:
-  inspection: { 1: 20 }
-routes:
-  A: { start: waiting, steps: [inspection/1], end: waiting }
-  B: { start: waiting, steps: [inspection/1], end: waiting }
-types:
-  A: { shape: plate, size: [0.12, 0.05, 0.025], material: aluminum, mass: 0.4 }
-  B: { shape: block, size: [0.05, 0.05, 0.08], material: steel, mass: 0.6 }
-parts: { A: 1, B: 2 }
-arrivals:
-  - { part: B2, time: 30 }
+factory: small
+products: short-steps
+stock:
+  plate: { count: 1, place: waiting }
+  block: { count: 2, place: waiting }
+orders:
+  - { product: checked-plate, quantity: 1, destination: waiting }
+  - { product: checked-block, quantity: 1, destination: waiting }
+  - { product: checked-block, quantity: 1, destination: waiting, time: 30 }

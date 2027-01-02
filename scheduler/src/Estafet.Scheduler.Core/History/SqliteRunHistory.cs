@@ -21,6 +21,7 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
           scenario TEXT NOT NULL,
           clock TEXT NOT NULL,
           factory_file TEXT NOT NULL,
+          products_file TEXT NOT NULL,
           scenario_file TEXT NOT NULL,
           state TEXT NOT NULL,
           started_at REAL,
@@ -152,10 +153,11 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
         Write(
             """
             INSERT INTO run
-              (name, version, seed, factory, scenario, clock, factory_file, scenario_file, state)
+              (name, version, seed, factory, scenario, clock, factory_file, products_file,
+              scenario_file, state)
             VALUES
-              ($name, $version, $seed, $factory, $scenario, $clock, $factory_file, $scenario_file,
-              'waiting')
+              ($name, $version, $seed, $factory, $scenario, $clock, $factory_file, $products_file,
+              $scenario_file, 'waiting')
             """,
             ("$name", run.Run),
             ("$version", run.Version),
@@ -164,6 +166,7 @@ internal sealed class SqliteRunHistory : IRunObserver, IDisposable
             ("$scenario", run.Scenario),
             ("$clock", clock),
             ("$factory_file", run.FactoryFile),
+            ("$products_file", run.ProductsFile),
             ("$scenario_file", run.ScenarioFile));
     }
 

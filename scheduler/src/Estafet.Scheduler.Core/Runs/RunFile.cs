@@ -8,6 +8,7 @@ internal sealed record RunFile(
     string Version,
     int Seed,
     string FactoryFile,
+    string ProductsFile,
     string ScenarioFile,
     string Factory,
     string Scenario,

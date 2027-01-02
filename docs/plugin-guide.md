@@ -75,7 +75,7 @@ this repository.
    docker build --tag norvell-eye-1:1.0 ../norvell/device
    ```
 
-6. Copy the factory file `factories/standard.yaml` to `factories/norvell.yaml`. In the
+6. Copy the factory file `factories/small.yaml` to `factories/norvell.yaml`. In the
    copy, change three lines of the machine `inspection-1`:
 
    ```yaml
@@ -117,7 +117,7 @@ plugin must have the same API.
    that your vendor has. See [the simulated device](#the-simulated-device).
 6. **The names.** Write the new vendor, model and image into `simulated-devices.yaml`, into the
    commands and into the `README.md` of your plugin. In your factory file, start again from
-   `factories/standard.yaml`, and change the entry of the device that yours replaces, also its
+   `factories/small.yaml`, and change the entry of the device that yours replaces, also its
    `address`.
 7. **The run.** Publish the plugin, build the image and start a run, as in the steps 4, 5 and 7 of
    [your first plugin](#make-your-first-plugin). Use a scenario that needs your device, for

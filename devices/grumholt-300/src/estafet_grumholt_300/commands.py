@@ -1,7 +1,6 @@
 """The commands of the arm. See api/arm-text/README.md."""
 
 import re
-from collections.abc import Collection
 from enum import Enum
 
 from estafet_common.arm.orders import (
@@ -13,6 +12,7 @@ from estafet_common.arm.orders import (
     State,
     Stopping,
 )
+from estafet_common.arm.program import KnownNames
 
 _ORDER_NUMBER = re.compile(r"[1-9][0-9]{0,9}")
 _MAX_ORDER_NUMBER = 2_147_483_647
@@ -52,10 +52,11 @@ _FAILURES = {
 class Commands:
     """Answers the commands of the scheduler."""
 
-    def __init__(self, orders: Orders, places: Collection[str]) -> None:
-        """Accept orders between these places."""
+    def __init__(self, orders: Orders, names: KnownNames) -> None:
+        """Accept orders with these names. A command has each name in capital letters."""
         self._orders = orders
-        self._places = {place.upper(): place for place in places}
+        self._places = {place.upper(): place for place in names.places}
+        self._parts = {part.upper(): part for part in names.parts}
 
     def answer(self, line: str) -> str:
         """Return the answer to one line. The two have no line end."""
@@ -74,8 +75,10 @@ class Commands:
             return _error(Problem.SYNTAX)
         if not {origin, target} <= self._places.keys():
             return _error(Problem.UNKNOWN_PLACE)
+        # The run can have no such part. Then the arm does not find it in its place.
+        name = self._parts.get(part, part)
         result = self._orders.submit(
-            MoveOrder(order, part, self._places[origin], self._places[target])
+            MoveOrder(order, name, self._places[origin], self._places[target])
         )
         match result:
             case Busy():

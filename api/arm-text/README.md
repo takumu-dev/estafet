@@ -25,10 +25,10 @@ places have no spaces.
 
 ## Commands
 
-| Command                   | Answer                                | Meaning                                                   |
-| ------------------------- | ------------------------------------- | --------------------------------------------------------- |
-| `MOVE 17 A1 BAY-3 DOCK-1` | `OK` or `ERROR 1 BUSY`                | Move the part A1 from the place BAY-3 to the place DOCK-1 |
-| `STATE 17`                | `RUNNING`, `DONE`, `FAILED 3 NO PART` | The state of the order 17                                 |
+| Command                       | Answer                                | Meaning                                                       |
+| ----------------------------- | ------------------------------------- | ------------------------------------------------------------- |
+| `MOVE 17 FEET-1 BAY-3 DOCK-1` | `OK` or `ERROR 1 BUSY`                | Move the part FEET-1 from the place BAY-3 to the place DOCK-1 |
+| `STATE 17`                    | `RUNNING`, `DONE`, `FAILED 3 NO PART` | The state of the order 17                                     |
 
 - 17 is the number of the order. It is from 1 to 2147483647, and it is unique, also in
   later runs.

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "seed": 1,
   "factory_file": "name: invented\n",
+  "products_file": "name: invented\n",
   "scenario_file": "name: heat-and-measure\n",
   "factory": "invented",
   "scenario": "heat-and-measure",

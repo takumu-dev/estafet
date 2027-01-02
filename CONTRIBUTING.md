@@ -169,7 +169,7 @@ each part that moves alone:
 | Vehicle                                   | `body.glb`, `left_wheel.glb`, `right_wheel.glb`                                                                                                                                                                                                                                      |
 | Storage rack with its robot               | The rack: `cell.glb` for each cell, `end.glb`, `foot.glb`, `tie.glb`, `sign.glb`, `transfer.glb`, `floor_rail.glb`, `floor_rail_end.glb`, `top_rail.glb`, `top_rail_end.glb`. The robot: `chassis.glb`, `mast.glb` for each row, `head.glb`, `carriage.glb`, `stage.glb`, `fork.glb` |
 | Rack: `rack/`, `bay/` or `reject/`        | `place.glb` for each place, `left_end.glb`, `right_end.glb`                                                                                                                                                                                                                          |
-| Part, for example `block-steel-50x50x80/` | `body.glb`. The shape, the material and the size in millimetres are those in the scenario file                                                                                                                                                                                       |
+| Part, for example `block-steel-50x50x80/` | `body.glb`. The shape, the material and the size in millimetres are those in the products file                                                                                                                                                                                       |
 
 You need Blender only to change a model, and not to start the factory.
 

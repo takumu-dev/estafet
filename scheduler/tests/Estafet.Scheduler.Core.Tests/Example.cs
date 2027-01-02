@@ -25,7 +25,7 @@ internal static class Example
     public static string RunFileWithInventedMachinesPath =>
         Path.Combine(AppContext.BaseDirectory, "heat-and-measure.json");
 
-    /// <summary>The standard factory with 12 parts of three types.</summary>
+    /// <summary>The factory small with 12 parts of three types.</summary>
     public static string RunFileWithTwelvePartsPath =>
         Path.Combine(AppContext.BaseDirectory, "twelve-parts.json");
 
@@ -42,9 +42,10 @@ internal static class Example
         Run: "run-7",
         Version: "0.1.0+abc",
         Seed: 42,
-        FactoryFile: "name: standard\n",
+        FactoryFile: "name: small\n",
+        ProductsFile: "name: short-steps\n",
         ScenarioFile: "name: one-part\n",
-        Factory: "standard",
+        Factory: "small",
         Scenario: "one-part",
         PlannedArmMove: TimeSpan.FromSeconds(17),
         LongestDelay: TimeSpan.FromSeconds(600),

@@ -6,7 +6,8 @@ import type { PlannedTimes } from "./factory.js";
 import type { Product } from "./products.js";
 import { messageOf } from "./use-check.js";
 
-const standardFactory = "standard";
+/** The factory of the scenarios. */
+const firstFactory = "small";
 
 /** What the page reads one time at the start. */
 interface Basics {
@@ -62,13 +63,13 @@ export function App({ source }: { source: EditorSource }): ReactElement {
   useEffect(() => {
     const start = async (): Promise<void> => {
       try {
-        const [products, standard] = await Promise.all([
+        const [products, first] = await Promise.all([
           source.readProducts(),
-          source.openFactory(standardFactory),
+          source.openFactory(firstFactory),
         ]);
-        const plannedTimes = standard.kind === "factory" ? standard.factory.planned_times : {};
+        const plannedTimes = first.kind === "factory" ? first.factory.planned_times : {};
         setBasics({ products, plannedTimes });
-        await open(standardFactory, false);
+        await open(firstFactory, false);
       } catch (error) {
         setFailure({ text: messageOf(error), factory: undefined });
       }

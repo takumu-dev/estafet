@@ -19,9 +19,22 @@ class Files(FactoryFiles):
 
     @property
     def storage(self) -> dict[str, Any]:
-        """The storage rack of the standard factory."""
+        """The storage rack of the small factory."""
         rack: dict[str, Any] = self.factory["areas"][INSPECTION]["storage"]
         return rack
+
+    def put_all_stock_at_waiting_places(self) -> None:
+        """Put one piece of each material beside an arm, and not into the rack."""
+        self.scenario["stock"] = {
+            material: {"count": 1, "place": "waiting"} for material in ("plate", "block")
+        }
+
+    def order(self, *products: tuple[str, int], destination: str = "storage") -> None:
+        """Replace the orders."""
+        self.scenario["orders"] = [
+            {"product": product, "quantity": quantity, "destination": destination}
+            for product, quantity in products
+        ]
 
 
 @pytest.fixture
@@ -97,15 +110,14 @@ def test_the_parts_start_in_the_cells_and_end_there(files: Files) -> None:
 
     parts = files.run().parts
     assert [(part.name, part.start) for part in parts] == [
-        ("A1", "storage-1-1"),
-        ("B1", "storage-1-2"),
+        ("checked-plate-1", "storage-1-1"),
+        ("checked-block-1", "storage-1-2"),
     ]
     assert {part.end_type for part in parts} == {"storage"}
 
 
 def test_a_waiting_place_is_never_a_cell(files: Files) -> None:
-    for route in files.scenario["routes"].values():
-        route.update(start="waiting", end="storage")
+    files.put_all_stock_at_waiting_places()
 
     assert files.start() == 0
 
@@ -113,9 +125,7 @@ def test_a_waiting_place_is_never_a_cell(files: Files) -> None:
 
 
 def test_a_part_that_starts_in_storage_starts_in_the_area_with_the_rack(files: Files) -> None:
-    files.scenario["programs"] = {"cnc": {1: 30}}
-    for route in files.scenario["routes"].values():
-        route["steps"] = ["cnc/1"]
+    files.order(("cut-plate", 1))
 
     assert files.start() == 0
 
@@ -136,16 +146,13 @@ def test_a_part_that_starts_in_storage_starts_in_the_area_with_the_rack(files: F
 def test_the_robot_accepts_only_parts_that_fit_into_a_cell(
     files: Files, size: list[float], *, accepted: bool
 ) -> None:
-    files.scenario["types"]["B"]["size"] = size
-    files.scenario["routes"]["B"] = {
-        "start": "waiting",
-        "steps": ["inspection/1"],
-        "end": "waiting",
-    }
+    files.products["materials"]["block"]["size"] = size
+    files.put_all_stock_at_waiting_places()
+    files.order(("checked-plate", 1), ("checked-block", 1), destination="waiting")
 
     assert files.start() == 0
 
-    assert ("B" in files.run().storage_robots[0].accepted_types) == accepted
+    assert ("checked-block" in files.run().storage_robots[0].accepted_types) == accepted
 
 
 def _without_time(files: Files) -> None:
@@ -166,31 +173,28 @@ def _with_light_parts_only(files: Files) -> None:
 
 def _with_light_parts_only_at_the_start(files: Files) -> None:
     _with_light_parts_only(files)
-    for route in files.scenario["routes"].values():
-        route["end"] = "waiting"
+    files.order(("checked-plate", 1), ("checked-block", 1), destination="waiting")
 
 
 def _from_an_area_to_a_weak_arm(files: Files) -> None:
-    files.scenario["programs"] = {"cnc": {1: 30}}
-    files.scenario["routes"]["B"] = {"start": "waiting", "steps": ["cnc/1"], "end": "storage"}
-    files.scenario["parts"] = {"B": 1}
+    files.put_all_stock_at_waiting_places()
+    files.order(("cut-block", 1))
     files.factory["areas"][INSPECTION]["arm"]["accepts"]["max_mass"] = 0.5
 
 
 def _with_high_parts(files: Files) -> None:
-    files.scenario["types"]["B"]["size"] = [0.05, 0.05, 0.16]
+    files.products["materials"]["block"]["size"] = [0.05, 0.05, 0.16]
 
 
 def _with_one_cell_too_few(files: Files) -> None:
     files.storage.update(rows=2, columns=2)
-    files.scenario["parts"] = {"A": 2, "B": 3}
+    files.scenario["stock"] = {"plate": 2, "block": 3}
 
 
 def _with_a_full_end(files: Files) -> None:
     files.storage.update(rows=2, columns=2)
-    files.scenario["parts"] = {"A": 2, "B": 3}
-    for route in files.scenario["routes"].values():
-        route["start"] = "waiting"
+    files.scenario["stock"] = {"block": {"count": 5, "place": "waiting"}}
+    files.order(("checked-block", 5))
 
 
 def _with_an_arm(files: Files) -> None:
@@ -218,9 +222,8 @@ def _in_an_area_without_vehicles(files: Files) -> None:
     del files.factory["planned_times"]["vehicle_trip"]
     for area in files.factory["areas"].values():
         del area["docks"]
-    files.scenario["programs"] = {"cnc": {1: 30}}
-    for route in files.scenario["routes"].values():
-        route.update(start="waiting", steps=["cnc/1"])
+    files.put_all_stock_at_waiting_places()
+    files.order(("cut-plate", 1))
 
 
 @pytest.mark.parametrize(
@@ -232,38 +235,44 @@ def _in_an_area_without_vehicles(files: Files) -> None:
         ),
         (
             _with_one_row,
-            "standard.yaml, $.areas.inspection.storage.rows: 1 is less than the minimum of 2",
+            "small.yaml, $.areas.inspection.storage.rows: 1 is less than the minimum of 2",
         ),
-        (_without_rack, "The factory has not enough storage places."),
+        (
+            _without_rack,
+            "storage.yaml, $.stock: 2 pieces need storage places, but the factory has only 0.",
+        ),
         (
             _with_light_parts_only,
             (
-                "The storage rack in the area inspection does not accept the part type B "
-                "(storage-robot-1: the mass 0.6 kg is more than 0.5 kg)."
+                "The storage rack in the area inspection does not accept the part type "
+                "checked-block (storage-robot-1: the mass 0.6 kg is more than 0.5 kg)."
             ),
         ),
         (
             _with_light_parts_only_at_the_start,
             (
-                "The storage rack in the area inspection does not accept the part type B "
-                "(storage-robot-1: the mass 0.6 kg is more than 0.5 kg)."
+                "The storage rack in the area inspection does not accept the part type "
+                "checked-block (storage-robot-1: the mass 0.6 kg is more than 0.5 kg)."
             ),
         ),
         (
             _from_an_area_to_a_weak_arm,
             (
-                "No arm in the area inspection accepts the part type B "
+                "No arm in the area inspection accepts the part type cut-block "
                 "(arm-2: the mass 0.6 kg is more than 0.5 kg)."
             ),
         ),
         (
             _with_high_parts,
             (
-                "The storage rack in the area inspection does not accept the part type B "
-                "(storage-robot-1: the height 0.16 m is more than 0.15 m)."
+                "The storage rack in the area inspection does not accept the part type "
+                "checked-block (storage-robot-1: the height 0.16 m is more than 0.15 m)."
             ),
         ),
-        (_with_one_cell_too_few, "The factory has not enough storage places."),
+        (
+            _with_one_cell_too_few,
+            "storage.yaml, $.stock: 5 pieces need storage places, but the factory has only 4.",
+        ),
         (
             _with_a_full_end,
             (
@@ -284,7 +293,7 @@ def _in_an_area_without_vehicles(files: Files) -> None:
         ),
         (
             _in_an_area_without_vehicles,
-            "The area machining has no storage rack for the part type A.",
+            "The area machining has no storage rack for the part type cut-plate.",
         ),
     ],
 )
@@ -435,7 +444,6 @@ def test_the_robot_drives_in_its_lane_and_touches_nothing(
 ) -> None:
     rows, columns = size
     files.storage.update(rows=rows, columns=columns)
-    files.scenario["parts"] = {"A": 1, "B": 1}
 
     assert files.start() == 0
 

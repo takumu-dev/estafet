@@ -171,7 +171,7 @@ components:
       properties:
         order: { $ref: "#/components/schemas/OrderNumber" }
         part:
-          description: The name of the part, for example "B1".
+          description: The name of the part, for example "body-1".
           type: string
           minLength: 1
         start_area:

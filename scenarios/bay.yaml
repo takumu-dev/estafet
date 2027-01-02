@@ -1,15 +1,12 @@
 # Two parts come into the factory at the bay. The plate goes to both machines and leaves the factory at
 # the bay again. The block goes to the inspection and then into the storage rack.
-version: 1
+version: 2
 name: bay
-factory: standard
-programs:
-  cnc: { 1: 30 }
-  inspection: { 1: 20 }
-routes:
-  A: { start: bay, steps: [cnc/1, inspection/1], end: bay }
-  B: { start: bay, steps: [inspection/1], end: storage }
-types:
-  A: { shape: plate, size: [0.12, 0.05, 0.025], material: aluminum, mass: 0.4 }
-  B: { shape: block, size: [0.05, 0.05, 0.08], material: steel, mass: 0.6 }
-parts: { A: 1, B: 1 }
+factory: small
+products: short-steps
+stock:
+  plate: { count: 1, place: bay }
+  block: { count: 1, place: bay }
+orders:
+  - { product: finished-plate, quantity: 1, destination: bay }
+  - { product: checked-block, quantity: 1, destination: storage }

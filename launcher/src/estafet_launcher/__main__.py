@@ -5,13 +5,14 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
-from estafet_launcher.combine import RunLabel, combine
+from estafet_launcher.combine import RunInput, RunLabel, combine
 from estafet_launcher.compose_file import compose_file
 from estafet_launcher.detailed_models import DetailedModels
 from estafet_launcher.device_programs import DevicePrograms
 from estafet_launcher.input_files import FileProblems, read_factory, read_scenario
 from estafet_launcher.installed_plugins import WrongPlugins, checksums, installed_plugins
 from estafet_launcher.planned_problems import planned_problems
+from estafet_launcher.product_folder import ProductFolder
 from estafet_launcher.window_layout import window_layout
 from estafet_launcher.world_model import world_model
 
@@ -55,6 +56,23 @@ def _speed(text: str) -> float:
     return speed
 
 
+def _read_input(
+    root: Path, scenario_name: str, factory_name: str | None
+) -> RunInput | FileProblems:
+    """Read all files of a run. Without a name, the factory is the one of the scenario."""
+    api_folder = root / "api"
+    scenario = read_scenario(root / f"scenarios/{scenario_name}.yaml", api_folder)
+    if isinstance(scenario, FileProblems):
+        return scenario
+    factory = read_factory(root / f"factories/{factory_name or scenario.factory}.yaml", api_folder)
+    if isinstance(factory, FileProblems):
+        return factory
+    products = ProductFolder(root).products_for(scenario, factory)
+    if isinstance(products, FileProblems):
+        return products
+    return RunInput(factory, scenario, products)
+
+
 def main(arguments: list[str] | None = None) -> int:
     """Write the files, or show why this is not possible. Return the exit code."""
     parser = argparse.ArgumentParser(prog="estafet-launcher", description=__doc__)
@@ -70,24 +88,20 @@ def main(arguments: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=Path(), help="the folder of the repository")
     parser.add_argument("--output", type=Path, required=True, help="the folder for the files")
     options = parser.parse_args(arguments)
-    api_folder: Path = options.root / "api"
 
-    scenario = read_scenario(options.root / f"scenarios/{options.scenario}.yaml", api_folder)
-    if isinstance(scenario, FileProblems):
-        return _show(scenario)
-    factory_name = options.factory or scenario.factory
-    factory = read_factory(options.root / f"factories/{factory_name}.yaml", api_folder)
-    if isinstance(factory, FileProblems):
-        return _show(factory)
+    files = _read_input(options.root, options.scenario, options.factory)
+    if isinstance(files, FileProblems):
+        return _show(files)
     plugin_folder = options.root / "plugins"
-    installed = installed_plugins(plugin_folder, factory, api_folder)
+    installed = installed_plugins(plugin_folder, files.factory, options.root / "api")
     if isinstance(installed, WrongPlugins):
         return _show(FileProblems(tuple(problem.text for problem in installed.problems)))
     programs = DevicePrograms(installed)
-    run = combine(RunLabel(options.run, options.version, options.seed), factory, scenario, programs)
+    label = RunLabel(options.run, options.version, options.seed)
+    run = combine(label, files, programs)
     if isinstance(run, FileProblems):
         return _show(run)
-    problems = planned_problems(scenario, run.parts)
+    problems = planned_problems(files.scenario, run.parts)
     if isinstance(problems, FileProblems):
         return _show(problems)
 
@@ -106,7 +120,7 @@ def main(arguments: list[str] | None = None) -> int:
         (output / "window.config").write_text(window_layout(run), encoding="utf-8")
     speed = None if options.fast else options.speed
     (output / "compose.yaml").write_text(
-        compose_file(run, programs.images(factory), speed), encoding="utf-8"
+        compose_file(run, programs.images(files.factory), speed), encoding="utf-8"
     )
     return 0
 

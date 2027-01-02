@@ -83,7 +83,7 @@ of a test counts.
 - **General scheduler.** The core, the plugin interface and the common code for
   plugins have no word for a type of machine or for what it does, also not in a
   comment or an error text. A type of machine is only a name in the factory file and
-  the scenario file, and the result of a step is only good or not good. A rule that
+  the products file, and the result of a step is only good or not good. A rule that
   only one factory needs comes from these files or from a plugin. The reason is that
   the same scheduler must operate a different factory, or a laboratory, without a
   change of its code. `scripts/check-repository.sh` checks the words, and a test
@@ -105,8 +105,8 @@ of a test counts.
 - **Rules with random data.** The rules of a planner have tests with many random
   cases. The seed is constant, so that a failure comes again. The check of the
   rules does not use the code of the planner.
-- **Repeatable runs.** Each run saves its factory file, its scenario, its random
-  seed and the version of the programs. The same data gives the same run.
+- **Repeatable runs.** Each run saves its factory file, its products file, its
+  scenario, its random seed and the version of the programs. The same data gives the same run.
 - **Full factory without 3D.** Before each merge, `scripts/check-runs.sh` does
   each scenario with all programs, as fast as possible and without the 3D world.
 - **Work holds the clock.** A program that starts work for a time of the run takes

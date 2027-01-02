@@ -25,7 +25,7 @@ from estafet_launcher.__main__ import main
 from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).parents[2]
-SCENARIOS = ROOT / "scenarios"
+SCENARIOS = [path.stem for path in sorted((ROOT / "scenarios").glob("*.yaml"))]
 # The thickest shape between the shoulder and the wrist.
 ARM_RADIUS = 0.05
 
@@ -33,7 +33,7 @@ ARM_RADIUS = 0.05
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
     """Copy the files that people can change, so that a test can change them too."""
-    for folder in ("api", "factories", "scenarios"):
+    for folder in ("api", "factories", "products", "scenarios"):
         shutil.copytree(ROOT / folder, tmp_path / folder)
     return tmp_path
 
@@ -59,7 +59,7 @@ def _change(path: Path, old: str, new: str) -> None:
 
 def _remove_storage(root: Path) -> None:
     """Make a factory without a storage rack, so that its floor is free for a test."""
-    path = root / "factories/standard.yaml"
+    path = root / "factories/small.yaml"
     factory = yaml.safe_load(path.read_text(encoding="utf-8"))
     for area in factory["areas"].values():
         area.pop("storage", None)
@@ -68,7 +68,7 @@ def _remove_storage(root: Path) -> None:
 
 def _remove_reject_places(root: Path) -> None:
     """Make a factory without the reject places, so that its floor is free for a test."""
-    path = root / "factories/standard.yaml"
+    path = root / "factories/small.yaml"
     factory = yaml.safe_load(path.read_text(encoding="utf-8"))
     rows = factory["areas"]["inspection"]["places"]
     rows[:] = [row for row in rows if row["type"] != "reject"]
@@ -77,7 +77,7 @@ def _remove_reject_places(root: Path) -> None:
 
 def _remove_wash(root: Path) -> None:
     """Make a factory without the wash, so that its floor is free for a test."""
-    path = root / "factories/standard.yaml"
+    path = root / "factories/small.yaml"
     factory = yaml.safe_load(path.read_text(encoding="utf-8"))
     machines = factory["areas"]["machining"]["machines"]
     machines[:] = [machine for machine in machines if machine["name"] != "wash-1"]
@@ -100,22 +100,7 @@ def _pose(model: ET.Element) -> list[float]:
     return [float(value) for value in (model.findtext("pose") or "").split()]
 
 
-@pytest.mark.parametrize(
-    "scenario",
-    [
-        "bay",
-        "changes",
-        "full-run",
-        "late-wash",
-        "machining",
-        "new-part",
-        "one-part",
-        "storage",
-        "three-shapes",
-        "two-areas",
-        "washing",
-    ],
-)
+@pytest.mark.parametrize("scenario", SCENARIOS)
 def test_the_run_file_obeys_its_schema(root: Path, scenario: str) -> None:
     assert _launch(root, scenario) == 0
 
@@ -129,17 +114,18 @@ def test_the_run_file_has_all_that_is_necessary_to_do_the_run_again(root: Path) 
 
     run = _run(root)
     assert (run.run, run.version, run.seed) == ("run-7", "0.1.0+abc", 42)
-    assert run.factory_file == (root / "factories/standard.yaml").read_text(encoding="utf-8")
+    assert run.factory_file == (root / "factories/small.yaml").read_text(encoding="utf-8")
+    assert run.products_file == (root / "products/short-steps.yaml").read_text(encoding="utf-8")
     assert run.scenario_file == (root / "scenarios/one-part.yaml").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(
     ("line", "seconds"),
     [("longest_delay: 0.5\n", 0.5), ("", 600.0)],
-    ids=["in the file", "standard"],
+    ids=["in the file", "without the line"],
 )
 def test_the_run_has_the_longest_delay_of_a_step(root: Path, line: str, seconds: float) -> None:
-    _change(root / "factories/standard.yaml", "longest_delay: 600\n", line)
+    _change(root / "factories/small.yaml", "longest_delay: 600\n", line)
 
     assert _launch(root) == 0
 
@@ -148,7 +134,7 @@ def test_the_run_has_the_longest_delay_of_a_step(root: Path, line: str, seconds:
 
 def test_the_scheduler_gets_the_plugin_data_of_each_device_without_a_change(root: Path) -> None:
     _change(
-        root / "factories/standard.yaml",
+        root / "factories/small.yaml",
         "address: http://inspection-1:8080\n",
         "address: any text at all\n        settings: { ask_interval: 0.5, 7: [yes, no] }\n",
     )
@@ -166,7 +152,7 @@ def test_the_scheduler_gets_the_plugin_data_of_each_device_without_a_change(root
 
 def test_the_vendor_and_the_model_select_the_simulated_program(root: Path) -> None:
     # The scheduler checks the name of the plugin. It can be the one of a full standard.
-    _change(root / "factories/standard.yaml", "plugin: ostrimek", "plugin: magic")
+    _change(root / "factories/small.yaml", "plugin: ostrimek", "plugin: magic")
 
     assert _launch(root) == 0
 
@@ -183,7 +169,7 @@ def test_the_vendor_and_the_model_select_the_simulated_program(root: Path) -> No
     assert images["vehicle-1"] == images["vehicle-2"] == "estafet-trolvanti-v1"
 
 
-def test_the_run_has_the_time_limits_of_the_scenario(root: Path) -> None:
+def test_the_run_has_the_time_limits_of_the_products_file(root: Path) -> None:
     assert _launch(root, "full-run") == 0
 
     assert _run(root).time_limits == (
@@ -191,49 +177,13 @@ def test_the_run_has_the_time_limits_of_the_scenario(root: Path) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    ("old", "new", "reason"),
-    [
-        (
-            "maximum: 600",
-            "maximum: 479.5",
-            (
-                "The time limit from cnc to wash has a maximum of 479.5 s, which is less than the "
-                "planned 480 s."
-            ),
-        ),
-        (
-            "before: wash",
-            "before: oven",
-            (
-                "The time limit from cnc to oven has the machine type oven, but the scenario "
-                "full-run has no programs for it."
-            ),
-        ),
-        (
-            "time_limits:\n",
-            "time_limits:\n  - { after: cnc, before: wash, planned: 1, maximum: 2 }\n",
-            "The scenario full-run has 2 time limits from cnc to wash.",
-        ),
-    ],
-)
-def test_a_wrong_time_limit_stops_the_start_with_the_reason(
-    root: Path, capsys: pytest.CaptureFixture[str], old: str, new: str, reason: str
-) -> None:
-    _change(root / "scenarios/full-run.yaml", old, new)
-
-    assert _launch(root, "full-run") == 1
-
-    assert reason in capsys.readouterr().err
-
-
 def test_the_parts_start_in_the_first_free_places(root: Path) -> None:
     assert _launch(root, "three-shapes") == 0
 
     assert [(part.name, part.start) for part in _run(root).parts] == [
-        ("A1", "waiting-1"),
-        ("B1", "waiting-2"),
-        ("C1", "waiting-3"),
+        ("checked-plate-1", "waiting-1"),
+        ("checked-block-1", "waiting-2"),
+        ("checked-tube-1", "waiting-3"),
     ]
 
 
@@ -244,7 +194,7 @@ def test_the_parts_start_in_the_area_that_has_their_machines(root: Path) -> None
 
 
 def test_a_part_with_only_one_possible_area_gets_its_places_first(root: Path) -> None:
-    factory, scenario = root / "factories/standard.yaml", root / "scenarios/machining.yaml"
+    factory = root / "factories/small.yaml"
     second = """    machines:
       - name: cnc-2
         type: cnc
@@ -260,16 +210,14 @@ def test_a_part_with_only_one_possible_area_gets_its_places_first(root: Path) ->
         factory, "name: waiting, type: waiting, count: 6", "name: waiting, type: waiting, count: 1"
     )
     _change(
-        scenario, "cnc: { 1: 30, 2: 45, 3: 20 }", "{ cnc: { 1: 30, 3: 20 }, inspection: { 1: 20 } }"
+        root / "products/short-steps.yaml", "block, steps: [cnc/2]", "block, steps: [inspection/1]"
     )
-    _change(scenario, "programs:\n  {", "programs: {")
-    _change(scenario, "steps: [cnc/2]", "steps: [inspection/1]")
     _remove_storage(root)
 
     assert _launch(root, "machining") == 0
 
     starts = {part.name: part.start for part in _run(root).parts}
-    assert starts == {"A1": "rack-1", "B1": "waiting-1", "C1": "rack-2"}
+    assert starts == {"cut-plate-1": "rack-1", "cut-block-1": "waiting-1", "cut-tube-1": "rack-2"}
 
 
 def test_the_type_of_a_machine_selects_its_model(root: Path) -> None:
@@ -331,7 +279,7 @@ def _lowest_points(moving: ET.Element, machine_type: str) -> tuple[float, float]
     return at_start, at_work
 
 
-@pytest.mark.parametrize("scenario", [path.stem for path in sorted(SCENARIOS.glob("*.yaml"))])
+@pytest.mark.parametrize("scenario", SCENARIOS)
 def test_the_moving_parts_touch_no_part_and_no_arm(root: Path, scenario: str) -> None:
     assert _launch(root, scenario) == 0
     run, models = _run(root), _models(root)
@@ -378,11 +326,11 @@ def test_each_object_stands_where_the_factory_file_says(root: Path) -> None:
     assert _pose(models["inspection-1"]) == pytest.approx([4.7, 0, 0, 0, 0, math.radians(270)])
     assert _pose(models["waiting"])[:2] == [4.0, 0.55]
     # The first of six places is 2.5 distances of 0.15 m to the left of the middle.
-    assert _pose(models["B1"])[:2] == pytest.approx([3.625, 0.55])
+    assert _pose(models["checked-block-1"])[:2] == pytest.approx([3.625, 0.55])
 
 
 def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(root: Path) -> None:
-    factory = root / "factories/standard.yaml"
+    factory = root / "factories/small.yaml"
     _change(factory, "[4.7, 0.0]\n        turn: 270", "[4.6, 0.1]\n        turn: 280")
     _change(factory, "count: 6, position: [4.0, 0.55]", "count: 3, position: [4.1, 0.5], turn: 90")
     _remove_reject_places(root)
@@ -395,7 +343,7 @@ def test_an_object_moves_in_3d_when_its_position_in_the_factory_file_changes(roo
     )
     # The row turned by 90 degrees, so its first place is now in front of the middle.
     assert _pose(models["waiting"]) == pytest.approx([4.1, 0.5, 0, 0, 0, math.pi / 2], abs=1e-4)
-    assert _pose(models["B1"])[:2] == pytest.approx([4.1, 0.5 - 0.15])
+    assert _pose(models["checked-block-1"])[:2] == pytest.approx([4.1, 0.5 - 0.15])
     machine = next(place for place in _run(root).places if place.name == "inspection-1")
     assert (machine.x, machine.y) == (4.6, 0.1)
 
@@ -521,9 +469,9 @@ def test_the_scheduler_stops_before_the_devices_and_the_devices_before_the_world
 
 
 def test_a_different_factory_can_replace_the_one_in_the_scenario(root: Path) -> None:
-    text = (root / "factories/standard.yaml").read_text(encoding="utf-8")
+    text = (root / "factories/small.yaml").read_text(encoding="utf-8")
     (root / "factories/other.yaml").write_text(
-        text.replace("name: standard", "name: other"), encoding="utf-8"
+        text.replace("name: small", "name: other"), encoding="utf-8"
     )
 
     assert _launch(root, "one-part", "--factory=other") == 0
@@ -534,47 +482,51 @@ def test_a_different_factory_can_replace_the_one_in_the_scenario(root: Path) -> 
 @pytest.mark.parametrize(
     ("file", "change", "problem"),
     [
-        ("factories/standard.yaml", ("count: 6", "count: 0"), "$.areas.inspection.places[0].count"),
-        ("factories/standard.yaml", ("plugin: ostrimek", "plugin: 7"), "7 is not of type"),
-        ("factories/standard.yaml", ("model: S2", "model: ''"), "machines[0].model"),
+        ("factories/small.yaml", ("count: 6", "count: 0"), "$.areas.inspection.places[0].count"),
+        ("factories/small.yaml", ("plugin: ostrimek", "plugin: 7"), "7 is not of type"),
+        ("factories/small.yaml", ("model: S2", "model: ''"), "machines[0].model"),
         (
-            "factories/standard.yaml",
+            "factories/small.yaml",
             ("model: T6", "model: T9"),
             "arm-2: The start command has no simulated arm Ostrimek T9.",
         ),
         (
-            "factories/standard.yaml",
+            "factories/small.yaml",
             ("vendor: Okulavo\n        model: S2", "vendor: Ostrimek\n        model: T6"),
             "inspection-1: The start command has no simulated machine Ostrimek T6.",
         ),
         (
-            "factories/standard.yaml",
+            "factories/small.yaml",
             ("name: arm-2", "name: arm-2\n      x: 1"),
             "'x' was unexpected",
         ),
-        ("factories/standard.yaml", ("name: arm-2", "name: inspection-1"), "not unique"),
-        ("factories/standard.yaml", ("name: arm-2", "name: waiting"), "waiting is not unique"),
-        ("factories/standard.yaml", ("name: arm-2", "name: world"), "world is reserved"),
-        ("scenarios/one-part.yaml", ("B: 1", "B: 7"), "not enough waiting places"),
-        ("scenarios/one-part.yaml", ("inspection/1", "inspection/2"), "program inspection/2"),
-        ("scenarios/one-part.yaml", ("inspection/1", "oven/1"), "has no oven machine"),
-        ("scenarios/one-part.yaml", ("parts: { B: 1 }", "parts: { D: 1 }"), "D has no route"),
-        ("factories/standard.yaml", ("name: arm-2", 'name: "arm-2\\n"'), "not possible in a text"),
+        ("factories/small.yaml", ("name: arm-2", "name: inspection-1"), "not unique"),
+        ("factories/small.yaml", ("name: arm-2", "name: waiting"), "waiting is not unique"),
+        ("factories/small.yaml", ("name: arm-2", "name: world"), "world is reserved"),
+        ("factories/small.yaml", ("name: arm-2", 'name: "arm-2\\n"'), "not possible in a text"),
         (
-            "factories/standard.yaml",
+            "factories/small.yaml",
             ("inspection:\n", '"inspection\\n":\n'),
             "not possible in a text",
         ),
         (
-            "factories/standard.yaml",
+            "factories/small.yaml",
             ("arm_move: 17", "arm_move: 1.0e+300"),
             "$.planned_times.arm_move",
         ),
-        ("factories/standard.yaml", ("delay: 600", "delay: 0"), "$.longest_delay: 0"),
-        ("factories/standard.yaml", ("delay: 600", "delay: -5"), "$.longest_delay: -5"),
-        ("factories/standard.yaml", ("delay: 600", "delay: 86401"), "$.longest_delay: 86401"),
-        ("scenarios/one-part.yaml", ("1: 20", "1: 1.0e+300"), "1e+300 is greater than the maximum"),
-        ("scenarios/one-part.yaml", ("1: 20", "99999999999: 20"), "99999999999"),
+        ("factories/small.yaml", ("delay: 600", "delay: 0"), "$.longest_delay: 0"),
+        ("factories/small.yaml", ("delay: 600", "delay: -5"), "$.longest_delay: -5"),
+        ("factories/small.yaml", ("delay: 600", "delay: 86401"), "$.longest_delay: 86401"),
+        (
+            "products/short-steps.yaml",
+            ("inspection: { 1: 20 }", "inspection: { 1: 1.0e+300 }"),
+            "short-steps.yaml, $.programs.inspection.1: 1e+300 is greater than the maximum",
+        ),
+        (
+            "products/short-steps.yaml",
+            ("inspection: { 1: 20 }", "inspection: { 1: 20, 99999999999: 20 }"),
+            "99999999999",
+        ),
     ],
 )
 def test_a_wrong_file_stops_the_start_with_the_reason(
@@ -624,13 +576,13 @@ def test_a_file_that_is_not_utf_8_stops_the_start_with_the_reason(
 
 
 def test_a_whole_number_can_have_a_decimal_point(root: Path) -> None:
-    _change(root / "factories/standard.yaml", "count: 6", "count: 6.0")
-    _change(root / "scenarios/three-shapes.yaml", "{ A: 1, B: 1, C: 1 }", "{ A: 1.0, B: 0, C: 1 }")
-    _add_problems(root, "[{ part: A1, step: 1.0, extra_seconds: 300.0 }]")
+    _change(root / "factories/small.yaml", "count: 6", "count: 6.0")
+    _change(root / "scenarios/three-shapes.yaml", "quantity: 1", "quantity: 1.0")
+    _add_problems(root, "[{ part: checked-plate-1, step: 1.0, extra_seconds: 300.0 }]")
 
     assert _launch(root, "three-shapes") == 0
 
-    assert [part.name for part in _run(root).parts] == ["A1", "C1"]
+    assert len(_run(root).parts) == 3
 
 
 @pytest.mark.parametrize(
@@ -645,32 +597,42 @@ def test_a_whole_number_can_have_a_decimal_point(root: Path) -> None:
 def test_a_part_that_no_device_accepts_on_its_route_stops_the_start(
     root: Path, capsys: pytest.CaptureFixture[str], accepts: str, reason: str
 ) -> None:
-    factory = root / "factories/standard.yaml"
+    factory = root / "factories/small.yaml"
     _change(factory, "accepts: { max_width: 0.08, max_mass: 1.0 }", f"accepts: {{ {accepts} }}")
     _change(factory, "model: S2\n", f"model: S2\n        accepts: {{ {accepts} }}\n")
 
     assert _launch(root) == 1
 
     assert capsys.readouterr().err.splitlines() == [
-        f"No arm in the area inspection accepts the part type B (arm-2: {reason}).",
-        (f"No inspection machine in the factory accepts the part type B (inspection-1: {reason})."),
+        f"No arm in the area inspection accepts the part type checked-block (arm-2: {reason}).",
+        (
+            "No inspection machine in the factory accepts the part type checked-block "
+            f"(inspection-1: {reason})."
+        ),
     ]
 
 
 def test_a_part_type_that_the_run_does_not_have_can_be_too_heavy(root: Path) -> None:
-    _change(root / "factories/standard.yaml", "max_mass: 1.0", "max_mass: 0.5")
-    _change(root / "scenarios/three-shapes.yaml", "{ A: 1, B: 1, C: 1 }", "{ A: 1, B: 0, C: 1 }")
+    _change(root / "factories/small.yaml", "max_mass: 1.0", "max_mass: 0.5")
+    _change(
+        root / "products/short-steps.yaml",
+        "{ checked-plate: 1, checked-block: 1, checked-tube: 1 }",
+        "{ checked-plate: 1, checked-tube: 1 }",
+    )
 
     assert _launch(root, "three-shapes") == 0
 
-    # The type B is the only one with more than 0.5 kg.
-    assert _run(root).arms[0].accepted_types == ("A", "C")
-    assert _run(root).machines[0].accepted_types == ("A", "B", "C")
+    # The blocks are the only parts with more than 0.5 kg.
+    accepted = set(_run(root).machines[0].accepted_types)
+    assert {"checked-plate", "checked-block", "checked-tube"} <= accepted
+    assert set(_run(root).arms[0].accepted_types) == {
+        name for name in accepted if not name.endswith("block")
+    }
 
 
 def test_a_part_can_have_exactly_the_maximum_width_and_mass(root: Path) -> None:
     _change(
-        root / "factories/standard.yaml",
+        root / "factories/small.yaml",
         "max_width: 0.08, max_mass: 1.0",
         "max_width: 0.05, max_mass: 0.6",
     )
@@ -682,7 +644,7 @@ def test_an_arm_must_reach_only_the_places_of_its_area(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # The arm of the other area stands beside this place.
-    _change(root / "factories/standard.yaml", "position: [4.7, 0.0]", "position: [0.7, 4.0]")
+    _change(root / "factories/small.yaml", "position: [4.7, 0.0]", "position: [0.7, 4.0]")
     _remove_wash(root)
 
     assert _launch(root) == 1
@@ -702,14 +664,14 @@ def test_one_machine_that_accepts_the_part_is_sufficient(root: Path) -> None:
         position: [3.3, 0.0]
         turn: 90
 """
-    _change(root / "factories/standard.yaml", first, first + second)
+    _change(root / "factories/small.yaml", first, first + second)
     _remove_storage(root)
 
     assert _launch(root) == 0
 
     machines = {machine.name: machine.accepted_types for machine in _run(root).machines}
-    assert machines["inspection-1"] == ("B",)
-    assert machines["inspection-2"] == ()
+    assert "checked-block" in machines["inspection-1"]
+    assert "checked-block" not in machines["inspection-2"]
 
 
 @pytest.mark.parametrize(
@@ -730,7 +692,7 @@ def test_two_objects_that_touch_stop_the_start(
     old = "[4.7, 0.0]\n        turn: 270"
     new = position if "turn" in position else f"{position}\n        turn: 270"
     if new != old:
-        _change(root / "factories/standard.yaml", old, new)
+        _change(root / "factories/small.yaml", old, new)
     _remove_storage(root)
     _remove_reject_places(root)
 
@@ -743,7 +705,7 @@ def test_two_objects_that_touch_stop_the_start(
 def test_a_machine_that_touches_the_arm_stops_the_start(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _change(root / "factories/standard.yaml", "[4.7, 0.0]", "[4.25, 0.0]")
+    _change(root / "factories/small.yaml", "[4.7, 0.0]", "[4.25, 0.0]")
 
     assert _launch(root) == 1
 
@@ -753,7 +715,7 @@ def test_a_machine_that_touches_the_arm_stops_the_start(
 def test_a_place_that_the_arm_cannot_reach_stops_the_start(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _change(root / "factories/standard.yaml", "[4.7, 0.0]", "[4.85, 0.0]")
+    _change(root / "factories/small.yaml", "[4.7, 0.0]", "[4.85, 0.0]")
 
     assert _launch(root) == 1
 
@@ -768,7 +730,8 @@ def _add_problems(root: Path, text: str) -> None:
 def test_only_the_world_gets_the_planned_problems(root: Path) -> None:
     _add_problems(
         root,
-        "[{ part: A1, step: 1, extra_seconds: 300 }, { part: C1, step: 1, inspection: rejected }]",
+        "[{ part: checked-plate-1, step: 1, extra_seconds: 300 }, "
+        "{ part: checked-tube-1, step: 1, inspection: rejected }]",
     )
 
     assert _launch(root, "three-shapes") == 0
@@ -776,8 +739,8 @@ def test_only_the_world_gets_the_planned_problems(root: Path) -> None:
     problems = read_problems_file(root / "run/problems.json")
     assert problems == ProblemsFile(
         (
-            Problem("A1", 1, extra_seconds=300, rejected=False),
-            Problem("C1", 1, extra_seconds=0, rejected=True),
+            Problem("checked-plate-1", 1, extra_seconds=300, rejected=False),
+            Problem("checked-tube-1", 1, extra_seconds=0, rejected=True),
         )
     )
     has_problems = {
@@ -792,23 +755,29 @@ def test_only_the_world_gets_the_planned_problems(root: Path) -> None:
     ("problems", "reason"),
     [
         (
-            "[{ part: A2, step: 1, extra_seconds: 1 }]",
-            "The run has no part A2, but the scenario has a problem for it.",
+            "[{ part: checked-plate-2, step: 1, extra_seconds: 1 }]",
+            "The run has no part checked-plate-2, but the scenario has a problem for it.",
         ),
         (
-            "[{ part: A1, step: 2, extra_seconds: 1 }]",
-            "The route of the part A1 has no step 2, but the scenario has a problem for it.",
+            "[{ part: checked-plate-1, step: 2, extra_seconds: 1 }]",
+            "The part checked-plate-1 has no step 2, but the scenario has a problem for it.",
         ),
         (
-            "[{ part: A1, step: 1, extra_seconds: 1 }, { part: A1, step: 1, extra_seconds: 2 }]",
-            "The step 1 of the part A1 has more than one problem in the scenario.",
+            (
+                "[{ part: checked-plate-1, step: 1, extra_seconds: 1 }, "
+                "{ part: checked-plate-1, step: 1, extra_seconds: 2 }]"
+            ),
+            "The step 1 of the part checked-plate-1 has more than one problem in the scenario.",
         ),
-        ("[{ part: A1, step: 1 }]", "three-shapes.yaml, $.problems[0]"),
-        ("[{ part: A1, step: 1, extra_seconds: -5 }]", "$.problems[0].extra_seconds"),
-        ("[{ part: A1, step: 1, extra_seconds: 1.0e+300 }]", "$.problems[0].extra_seconds"),
-        ("[{ part: A1, step: 1, step: 2 }]", "the name 'step' is there two times."),
+        ("[{ part: checked-plate-1, step: 1 }]", "three-shapes.yaml, $.problems[0]"),
+        ("[{ part: checked-plate-1, step: 1, extra_seconds: -5 }]", "$.problems[0].extra_seconds"),
         (
-            "[{ part: A1, step: 1, extra_seconds: .nan }]",
+            "[{ part: checked-plate-1, step: 1, extra_seconds: 1.0e+300 }]",
+            "$.problems[0].extra_seconds",
+        ),
+        ("[{ part: checked-plate-1, step: 1, step: 2 }]", "the name 'step' is there two times."),
+        (
+            "[{ part: checked-plate-1, step: 1, extra_seconds: .nan }]",
             "three-shapes.yaml, $.problems[0].extra_seconds: nan is not a finite number",
         ),
     ],
@@ -827,12 +796,16 @@ def test_a_problem_that_does_not_fit_to_the_run_stops_the_start(
 def test_only_an_inspection_can_reject_a_part(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _change(root / "scenarios/three-shapes.yaml", "inspection", "cnc")
-    _add_problems(root, "[{ part: A1, step: 1, inspection: rejected }]")
+    _change(
+        root / "products/short-steps.yaml", "plate, steps: [inspection/1]", "plate, steps: [cnc/1]"
+    )
+    _add_problems(root, "[{ part: checked-plate-1, step: 1, inspection: rejected }]")
 
     assert _launch(root, "three-shapes") == 1
 
-    assert capsys.readouterr().err == "The step 1 of the part A1 is not an inspection.\n"
+    assert capsys.readouterr().err == (
+        "The step 1 of the part checked-plate-1 is not an inspection.\n"
+    )
 
 
 def test_the_order_numbers_of_all_runs_are_in_one_file(root: Path) -> None:
@@ -915,7 +888,7 @@ def test_a_missing_scenario_stops_the_start_with_the_reason(
 def test_a_machine_type_that_the_factory_does_not_have_stops_the_start(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _change(root / "factories/standard.yaml", "type: inspection", "type: oven")
+    _change(root / "factories/small.yaml", "type: inspection", "type: oven")
 
     assert _launch(root) == 1
 
@@ -924,7 +897,7 @@ def test_a_machine_type_that_the_factory_does_not_have_stops_the_start(
             "inspection-1: The 3D world has no model for the machine type oven, only for cnc, "
             "inspection, wash."
         ),
-        "The factory has no inspection machine for the part type B.",
+        "The factory has no inspection machine for the part type checked-block.",
     ]
 
 
@@ -942,7 +915,7 @@ def test_a_wrong_seed_stops_the_start_with_the_reason(
 
 def _remove_vehicles(root: Path) -> None:
     """Make a factory without vehicles and docks."""
-    path = root / "factories/standard.yaml"
+    path = root / "factories/small.yaml"
     factory = yaml.safe_load(path.read_text(encoding="utf-8"))
     del factory["fleet_manager"], factory["vehicles"], factory["planned_times"]["vehicle_trip"]
     for area in factory["areas"].values():
@@ -981,7 +954,7 @@ def test_the_planned_time_of_a_transport_comes_from_the_length_of_the_way(root: 
     before = {(item.start_area, item.end_area): item for item in _fleet(root).planned_transports}
     assert before.keys() == set(itertools.permutations(("inspection", "machining", "bay"), 2))
     shutil.rmtree(root / "run")
-    _change(root / "factories/standard.yaml", "per_meter: 2.6", "per_meter: 5.2")
+    _change(root / "factories/small.yaml", "per_meter: 2.6", "per_meter: 5.2")
 
     assert _launch(root) == 0
 
@@ -992,7 +965,7 @@ def test_the_planned_time_of_a_transport_comes_from_the_length_of_the_way(root: 
 
 
 def test_the_planned_time_is_for_the_shortest_way_around_the_objects(root: Path) -> None:
-    path = root / "factories/standard.yaml"
+    path = root / "factories/small.yaml"
     factory = yaml.safe_load(path.read_text(encoding="utf-8"))
     area = factory["areas"]["machining"]
     # The docks of the area are now behind it, so each way goes around its objects.
@@ -1047,19 +1020,20 @@ def test_a_part_cannot_leave_its_area_without_vehicles(
     assert _launch(root, "two-areas") == 1
 
     assert capsys.readouterr().err.splitlines() == [
-        f"The area machining has no inspection machine for the part type {name}." for name in "ABC"
+        f"The area machining has no inspection machine for the part type finished-{name}."
+        for name in ("plate", "block", "tube")
     ]
 
 
 def test_the_check_looks_at_the_devices_of_all_areas_on_the_route(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _change(root / "factories/standard.yaml", "max_width: 0.08, max_mass: 1.0", "max_mass: 0.5")
+    _change(root / "factories/small.yaml", "max_width: 0.08, max_mass: 1.0", "max_mass: 0.5")
 
     assert _launch(root, "two-areas") == 1
 
     assert capsys.readouterr().err == (
-        "No arm in the area inspection accepts the part type B "
+        "No arm in the area inspection accepts the part type finished-block "
         "(arm-2: the mass 0.6 kg is more than 0.5 kg).\n"
     )
 
@@ -1068,7 +1042,7 @@ def test_the_last_area_needs_a_waiting_place_for_each_part(
     root: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _change(
-        root / "factories/standard.yaml",
+        root / "factories/small.yaml",
         "name: waiting, type: waiting, count: 6",
         "name: waiting, type: waiting, count: 2",
     )
@@ -1134,7 +1108,7 @@ def test_the_last_area_needs_a_waiting_place_for_each_part(
 def test_a_wrong_fleet_stops_the_start_with_the_reason(
     root: Path, capsys: pytest.CaptureFixture[str], change: tuple[str, str], problem: str
 ) -> None:
-    _change(root / "factories/standard.yaml", *change)
+    _change(root / "factories/small.yaml", *change)
 
     assert _launch(root) == 1
 
@@ -1155,7 +1129,7 @@ def test_a_dock_that_no_vehicle_can_reach_stops_the_start(
         )
     )
     _change(
-        root / "factories/standard.yaml",
+        root / "factories/small.yaml",
         "    docks:\n      - { name: dock-1, position: [3",
         walls + "    docks:\n      - { name: dock-1, position: [3",
     )

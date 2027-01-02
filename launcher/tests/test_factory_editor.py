@@ -20,7 +20,7 @@ ROOT = Path(__file__).parents[2]
 
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
-    for folder in ("api", "factories", "scenarios"):
+    for folder in ("api", "factories", "products", "scenarios"):
         shutil.copytree(ROOT / folder, tmp_path / folder)
     page = tmp_path / "page"
     (page / "assets").mkdir(parents=True)
@@ -114,12 +114,12 @@ def _machines(factory: dict[str, Any], area: str = "machining") -> list[dict[str
     return machines
 
 
-def test_the_standard_factory_is_read_only_and_has_no_errors(page: Page) -> None:
+def test_the_small_factory_is_read_only_and_has_no_errors(page: Page) -> None:
     assert page.ask("{ factories { name isReadOnly } }") == {
-        "factories": [{"name": "standard", "isReadOnly": True}]
+        "factories": [{"name": "small", "isReadOnly": True}]
     }
 
-    check = page.check(page.open("standard"))
+    check = page.check(page.open("small"))
 
     assert check["errors"] == []
     assert {scenario["name"] for scenario in check["scenarios"]} == {
@@ -129,7 +129,7 @@ def test_the_standard_factory_is_read_only_and_has_no_errors(page: Page) -> None
 
 
 def test_an_error_is_at_each_object_that_has_it(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     _device(factory, "machining", "cnc-1")["position"] = [0.7, 4.0]
     _device(factory, "inspection", "inspection-1")["position"] = [6.0, 0.0]
 
@@ -146,7 +146,7 @@ def test_an_error_is_at_each_object_that_has_it(page: Page) -> None:
 
 
 def test_an_error_of_a_part_of_an_object_is_at_the_object(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     factory["areas"]["inspection"]["storage"]["position"] = [3.0, 0.0]
     factory["areas"]["machining"]["docks"][1]["position"] = [0.35, 2.0]
     factory["areas"]["bay"]["places"][0]["position"] = [-0.08, -2.0]
@@ -161,7 +161,7 @@ def test_an_error_of_a_part_of_an_object_is_at_the_object(page: Page) -> None:
 
 
 def test_a_name_that_two_objects_have_is_an_error_at_both(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     factory["areas"]["bay"]["arm"]["name"] = "vehicle-2"
     factory["fleet_manager"]["name"] = "world"
 
@@ -172,7 +172,7 @@ def test_a_name_that_two_objects_have_is_an_error_at_both(page: Page) -> None:
 
 
 def test_two_devices_with_one_address_are_an_error(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     _machines(factory).append(
         _device(factory, "machining", "wash-1") | {"name": "wash-2", "position": [0.7, 6.0]}
     )
@@ -186,7 +186,7 @@ def test_two_devices_with_one_address_are_an_error(page: Page) -> None:
 
 
 def test_two_devices_can_have_one_address_with_different_settings(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     second = _device(factory, "machining", "wash-1") | {"name": "wash-2", "settings": {"unit": 2}}
     _machines(factory).append(second | {"position": [0.7, 6.0]})
 
@@ -194,7 +194,7 @@ def test_two_devices_can_have_one_address_with_different_settings(page: Page) ->
 
 
 def test_a_storage_rack_without_its_planned_time_is_an_error(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     del factory["planned_times"]["storage_move"]
 
     assert page.errors(factory) == [
@@ -206,7 +206,7 @@ def test_a_storage_rack_without_its_planned_time_is_an_error(page: Page) -> None
 
 
 def test_an_error_of_the_fleet_is_at_its_area(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     factory["areas"]["machining"]["docks"].pop()
 
     [(text, paths)] = page.errors(factory)
@@ -217,7 +217,7 @@ def test_an_error_of_the_fleet_is_at_its_area(page: Page) -> None:
 
 @pytest.mark.parametrize("value", [51, -50.1, "left"])
 def test_a_wrong_value_is_an_error_with_its_position(page: Page, value: object) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     factory["areas"]["hall-2"] = factory["areas"].pop("machining")
     _device(factory, "hall-2", "wash-1")["position"][0] = value
 
@@ -242,7 +242,7 @@ def test_contents_with_too_many_levels_are_an_error(page: Page) -> None:
 
 
 def test_a_scenario_that_the_factory_cannot_do_is_no_error(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     _device(factory, "machining", "wash-1")["accepts"] = {"shapes": ["tube"]}
 
     check = page.check(factory)
@@ -255,19 +255,46 @@ def test_a_scenario_that_the_factory_cannot_do_is_no_error(page: Page) -> None:
 
 def test_a_scenario_with_an_error_shows_the_reason(root: Path, page: Page) -> None:
     path = root / "scenarios/one-part.yaml"
-    problem = "problems:\n  - { part: Z9, step: 1, extra_seconds: 5 }\n"
+    problem = "problems:\n  - { part: feet-9, step: 1, extra_seconds: 5 }\n"
     path.write_text(path.read_text(encoding="utf-8") + problem, encoding="utf-8")
 
-    check = page.check(page.open("standard"))
+    check = page.check(page.open("small"))
 
     problems = {scenario["name"]: scenario["problems"] for scenario in check["scenarios"]}
     assert problems["one-part"] == [
-        "The run has no part Z9, but the scenario has a problem for it."
+        "The run has no part feet-9, but the scenario has a problem for it."
+    ]
+
+
+def test_a_factory_with_a_wrong_products_file_has_an_error(root: Path, page: Page) -> None:
+    path = root / "products/toy-robot.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("from: plate", "from: wood"), "utf-8")
+    factory = page.open("small")
+
+    check = page.check(factory)
+
+    problem = "toy-robot.yaml, $.parts.feet.from: There is no material wood."
+    assert check["errors"] == [{"text": problem, "paths": ["$.products"]}]
+    assert {tuple(scenario["problems"]) for scenario in check["scenarios"]} == {(problem,)}
+    assert page.save("mine", factory) == (False, [problem])
+
+
+def test_a_factory_does_not_need_a_products_file(page: Page) -> None:
+    factory = page.open("small")
+    del factory["products"]
+
+    check = page.check(factory)
+
+    problems = {scenario["name"]: scenario["problems"] for scenario in check["scenarios"]}
+    assert check["errors"] == []
+    assert problems["one-part"] == []
+    assert problems["full-run"] == [
+        "full-run.yaml must have the field products, because the factory file does not have it."
     ]
 
 
 def test_the_shape_of_an_object_does_not_depend_on_its_turn(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     before = page.check(factory)["objects"]
     for area in factory["areas"].values():
         for entry in [*area.get("machines", []), *area["docks"], *area.get("places", [])]:
@@ -277,7 +304,7 @@ def test_the_shape_of_an_object_does_not_depend_on_its_turn(page: Page) -> None:
 
 
 def test_the_floor_plan_has_the_shape_of_each_object(page: Page) -> None:
-    objects = {item["path"]: item for item in page.check(page.open("standard"))["objects"]}
+    objects = {item["path"]: item for item in page.check(page.open("small"))["objects"]}
 
     arm = objects["$.areas.machining.arm"]
     assert arm["reach"] == pytest.approx(0.745, abs=0.001)
@@ -305,13 +332,13 @@ def test_the_floor_plan_has_the_shape_of_each_object(page: Page) -> None:
 
 
 def test_a_wrong_factory_also_has_a_floor_plan(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     _device(factory, "machining", "cnc-1")["position"] = [0.0, 4.0]
 
     check = page.check(factory)
 
     assert check["errors"]
-    assert len(check["objects"]) == len(page.check(page.open("standard"))["objects"])
+    assert len(check["objects"]) == len(page.check(page.open("small"))["objects"])
 
 
 def _products(page: Page) -> list[dict[str, Any]]:
@@ -335,7 +362,7 @@ def _devices(factory: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
 def test_the_products_have_all_that_a_device_in_the_factory_needs(page: Page) -> None:
     products = {(item["kind"], item["vendor"], item["model"]): item for item in _products(page)}
     used = set()
-    for kind, device in _devices(page.open("standard")):
+    for kind, device in _devices(page.open("small")):
         key = (kind, device["vendor"], device["model"])
         used.add(key)
         product = products[key]
@@ -380,7 +407,7 @@ def test_the_products_of_an_installed_plugin_are_there(root: Path, page: Page) -
 
 def test_an_error_of_a_plugin_in_the_factory_blocks_the_save(root: Path, page: Page) -> None:
     _install(root, "broken", [{"kind": "table"}])
-    factory = page.open("standard")
+    factory = page.open("small")
     _device(factory, "machining", "wash-1")["plugin"] = "broken"
 
     is_saved, errors = page.save("mine", factory)
@@ -397,7 +424,7 @@ def test_an_error_of_a_plugin_in_the_factory_blocks_the_save(root: Path, page: P
 
 
 def test_a_saved_factory_has_all_fields_and_starts(root: Path, page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     factory["longest_delay"] = 700
     _device(factory, "machining", "cnc-1")["settings"] = {"note": "für später: yes", "level": 1.5}
     _device(factory, "machining", "cnc-1")["position"] = [-0.65, 4.0]
@@ -407,14 +434,14 @@ def test_a_saved_factory_has_all_fields_and_starts(root: Path, page: Page) -> No
     assert page.open("my-factory-2") == factory | {"name": "my-factory-2"}
     assert page.ask("{ factories { name isReadOnly } }")["factories"] == [
         {"name": "my-factory-2", "isReadOnly": False},
-        {"name": "standard", "isReadOnly": True},
+        {"name": "small", "isReadOnly": True},
     ]
     arguments = ["full-run", f"--root={root}", f"--output={root}/run", "--run=r", "--version=0"]
     assert main([*arguments, "--factory=my-factory-2"]) == 0
 
 
 def test_a_factory_with_an_error_is_not_saved(root: Path, page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     assert page.save("mine", factory) == (True, [])
     before = (root / "factories/mine.yaml").read_bytes()
     _machines(factory)[0]["position"] = [0.0, 4.0]
@@ -427,7 +454,7 @@ def test_a_factory_with_an_error_is_not_saved(root: Path, page: Page) -> None:
 
 
 def test_a_new_factory_never_replaces_another_one(root: Path, page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     assert page.save("mine", factory) == (True, [])
     factory["longest_delay"] = 700
 
@@ -439,11 +466,11 @@ def test_a_new_factory_never_replaces_another_one(root: Path, page: Page) -> Non
 
     assert page.save("mine", factory, page.revision("mine")) == (True, [])
     assert page.open("mine")["longest_delay"] == 700
-    assert {path.name for path in (root / "factories").iterdir()} == {"mine.yaml", "standard.yaml"}
+    assert {path.name for path in (root / "factories").iterdir()} == {"mine.yaml", "small.yaml"}
 
 
 def test_a_save_never_replaces_the_changes_of_a_different_program(root: Path, page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     assert page.save("mine", factory) == (True, [])
     old = page.revision("mine")
     path = root / "factories/mine.yaml"
@@ -462,7 +489,7 @@ def test_a_save_never_replaces_the_changes_of_a_different_program(root: Path, pa
 
 
 def test_a_repeated_save_is_correct(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     assert page.save("mine", factory) == (True, [])
     # The page did not get the answer, so it saves the same factory again.
     assert page.save("mine", factory) == (True, [])
@@ -473,7 +500,7 @@ def test_a_repeated_save_is_correct(page: Page) -> None:
 
 
 def _large_factory(page: Page) -> dict[str, Any]:
-    factory = page.open("standard")
+    factory = page.open("small")
     for name, (x, y) in {"inspection": (30, 30), "machining": (-34, 26), "bay": (32, -31)}.items():
         area = factory["areas"][name]
         entries = [area["arm"], *area.get("machines", []), *area["places"], *area["docks"]]
@@ -528,7 +555,7 @@ def test_a_closed_area_in_a_large_factory_does_not_need_a_long_time(page: Page) 
 
 
 def test_a_large_number_of_a_browser_does_not_stop_the_editor(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     _device(factory, "machining", "cnc-1")["accepts"] = {"max_mass": 10**20}
 
     assert page.save("mine", factory) == (True, [])
@@ -538,11 +565,11 @@ def test_a_large_number_of_a_browser_does_not_stop_the_editor(page: Page) -> Non
 
 
 def test_a_saved_file_is_easy_to_read(root: Path, page: Page) -> None:
-    assert page.save("mine", page.open("standard")) == (True, [])
+    assert page.save("mine", page.open("small")) == (True, [])
 
     path = root / "factories/mine.yaml"
     lines = path.read_text(encoding="utf-8").splitlines()
-    # The fields have the sequence of the standard factory, and a position is on one line.
+    # The fields have the sequence of the small factory, and a position is on one line.
     assert lines[1:3] == ["version: 1", "name: mine"]
     assert "position: [0, 4]" in {line.strip() for line in lines}
     # All programs of a run can read it.
@@ -550,7 +577,7 @@ def test_a_saved_file_is_easy_to_read(root: Path, page: Page) -> None:
 
 
 def test_a_number_that_a_browser_would_change_is_a_problem(root: Path, page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     _device(factory, "machining", "cnc-1")["settings"] = {"serial": [2**53]}
     text = yaml.safe_dump(factory | {"name": "mine"})
     (root / "factories/mine.yaml").write_text(text, encoding="utf-8")
@@ -571,7 +598,7 @@ def test_a_number_that_a_browser_would_change_is_a_problem(root: Path, page: Pag
     "name",
     [
         "",
-        "standard",
+        "small",
         "../scenarios/one-part",
         "/factory",
         "a/b",
@@ -587,13 +614,13 @@ def test_a_number_that_a_browser_would_change_is_a_problem(root: Path, page: Pag
 def test_a_wrong_name_changes_no_file(root: Path, page: Page, name: str) -> None:
     before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
 
-    is_saved, [error] = page.save(name, page.open("standard"))
+    is_saved, [error] = page.save(name, page.open("small"))
 
     assert (is_saved, error.endswith(".")) == (False, True)
     assert {path: path.read_bytes() for path in root.rglob("*") if path.is_file()} == before
 
 
-@pytest.mark.parametrize("name", ["missing", "../factories/standard", "standard.yaml", ""])
+@pytest.mark.parametrize("name", ["missing", "../factories/small", "small.yaml", ""])
 def test_no_name_opens_a_different_file(page: Page, name: str) -> None:
     assert page.ask("query ($name: String!) { factory(name: $name) { name } }", name=name) == {
         "factory": None
@@ -613,7 +640,7 @@ def test_a_folder_without_write_permission_gives_a_reason(root: Path, page: Page
     folder = root / "factories"
     folder.chmod(0o555)
     try:
-        is_saved, errors = page.save("mine", page.open("standard"))
+        is_saved, errors = page.save("mine", page.open("small"))
     finally:
         folder.chmod(0o755)
     assert (is_saved, errors) == (
@@ -671,7 +698,7 @@ def test_the_server_gives_the_page_and_no_other_file(page: Page) -> None:
     assert (status, kind.split(";")[0], text) == (200, "text/html", "<title>The page</title>")
     status, kind, text = page.send("GET", "/assets/main.js?x=1")
     assert (status, kind.split(";")[0], text) == (200, "text/javascript", "run();")
-    for path in ("/../factories/standard.yaml", "/factories/standard.yaml", "/graphql"):
+    for path in ("/../factories/small.yaml", "/factories/small.yaml", "/graphql"):
         assert page.send("GET", path)[0] == 404
     assert page.send("POST", "/", SAVE, Content_Type="application/json")[0] == 404
     assert page.send("GET", "/", Host="evil.example")[0] == 403
@@ -686,7 +713,7 @@ def test_no_other_site_can_show_the_page_in_a_frame(page: Page) -> None:
 
 
 def test_a_factory_without_a_reject_place_gets_a_hint(page: Page) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     assert page.check(factory)["hints"] == []
 
     for area in factory["areas"].values():
@@ -702,7 +729,7 @@ def test_a_factory_without_a_reject_place_gets_a_hint(page: Page) -> None:
 
 @pytest.mark.parametrize("plugin", ["nobody", "brontavel"])
 def test_an_unknown_plugin_gives_a_hint(root: Path, page: Page, plugin: str) -> None:
-    factory = page.open("standard")
+    factory = page.open("small")
     _device(factory, "machining", "cnc-1")["plugin"] = plugin
 
     check = page.check(factory)

@@ -14,9 +14,9 @@ from estafet_launcher.input_files import (
     DeviceEntry,
     Factory,
     MachineEntry,
+    MaterialEntry,
     PlacesEntry,
     StorageEntry,
-    TypeEntry,
 )
 from estafet_launcher.storage_rack import (
     cells_of,
@@ -33,7 +33,7 @@ SURFACE_HEIGHT = 0.45
 PLACE_DISTANCE = 0.15
 
 
-type PartTypes = Mapping[str, TypeEntry]
+type PartTypes = Mapping[str, MaterialEntry]
 """The part types that a device can accept or refuse, by name."""
 
 
@@ -107,7 +107,7 @@ def _places(name: str, area: AreaEntry) -> list[Place]:
 
 
 def _accepted_types(entry: DeviceEntry, types: PartTypes) -> tuple[str, ...]:
-    return tuple(name for name, kind in types.items() if entry.accepts.refusal(kind) is None)
+    return tuple(name for name, piece in types.items() if entry.accepts.refusal(piece) is None)
 
 
 def _arm(area: str, entry: ArmEntry, types: PartTypes) -> Arm:

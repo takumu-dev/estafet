@@ -2,7 +2,7 @@
 
 import json
 import math
-from collections.abc import Hashable, Iterator
+from collections.abc import Hashable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast, override
@@ -61,8 +61,8 @@ class PlannedTimes:
 
 
 @dataclass(frozen=True, slots=True)
-class TypeEntry:
-    """The shape and the material of a part type."""
+class MaterialEntry:
+    """A piece that comes from outside. Its shape stays the same when it becomes a part."""
 
     shape: Shape
     size: tuple[float, float, float]
@@ -79,17 +79,17 @@ class AcceptsEntry:
     max_width: float | None = None
     max_mass: float | None = None
 
-    def refusal(self, kind: TypeEntry) -> str | None:
-        """Return why the device cannot do parts of a type, or None if it can."""
-        width = kind.size[1]
-        if self.shapes is not None and kind.shape not in self.shapes:
-            return f"it does not accept the shape {kind.shape}"
-        if self.materials is not None and kind.material not in self.materials:
-            return f"it does not accept the material {kind.material}"
+    def refusal(self, piece: MaterialEntry) -> str | None:
+        """Return why the device cannot do parts from this material, or None if it can."""
+        width = piece.size[1]
+        if self.shapes is not None and piece.shape not in self.shapes:
+            return f"it does not accept the shape {piece.shape}"
+        if self.materials is not None and piece.material not in self.materials:
+            return f"it does not accept the material {piece.material}"
         if self.max_width is not None and width > self.max_width:
             return f"the width {width:g} m is more than {self.max_width:g} m"
-        if self.max_mass is not None and kind.mass > self.max_mass:
-            return f"the mass {kind.mass:g} kg is more than {self.max_mass:g} kg"
+        if self.max_mass is not None and piece.mass > self.max_mass:
+            return f"the mass {piece.mass:g} kg is more than {self.max_mass:g} kg"
         return None
 
 
@@ -206,6 +206,8 @@ class Factory:
     fleet_manager: FleetManagerEntry | None = None
     vehicles: tuple[VehicleEntry, ...] = ()
     longest_delay: float = 600.0
+    products: str | None = None
+    """The name of the products file."""
 
     @property
     def devices(self) -> tuple[tuple[DeviceKind, Device], ...]:
@@ -219,13 +221,66 @@ class Factory:
         )
 
 
-@dataclass(frozen=True, slots=True)
-class RouteEntry:
-    """The way of a part type through the factory."""
+class PartEntry(msgspec.Struct, frozen=True):
+    """A part: a piece of material and its steps, for example inspection/1."""
 
-    start: EndPlaceType
+    # The word "from" has a meaning in Python, so a data class cannot have a field with this name.
+    material: str = msgspec.field(name="from")
     steps: tuple[str, ...]
-    end: EndPlaceType
+
+
+@dataclass(frozen=True, slots=True)
+class ProductEntry:
+    """A product with more than one part: how many parts of each type it has."""
+
+    parts: dict[str, int]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Products:
+    """The contents of a products file, its full text, and the name of the file for messages."""
+
+    file: str
+    text: str
+    name: str
+    materials: dict[str, MaterialEntry]
+    programs: dict[str, dict[str, float]]
+    parts: dict[str, PartEntry]
+    products: dict[str, ProductEntry] = field(default_factory=dict)
+    time_limits: tuple[TimeLimit, ...] = ()
+
+    def parts_of(self, product: str) -> dict[str, int] | None:
+        """Return how many parts of each type a product has, or None when nobody can order it.
+
+        Each part is also a product.
+        """
+        if product in self.parts:
+            return {product: 1}
+        entry = self.products.get(product)
+        return None if entry is None else entry.parts
+
+    @property
+    def part_types(self) -> dict[str, MaterialEntry]:
+        """The piece of material for each type of part."""
+        return {name: self.materials[part.material] for name, part in self.parts.items()}
+
+
+@dataclass(frozen=True, slots=True)
+class StockEntry:
+    """The pieces of one material at the start of a run."""
+
+    count: int
+    place: EndPlaceType = "storage"
+
+
+@dataclass(frozen=True, slots=True)
+class OrderEntry:
+    """An order in the scenario file. The time is in seconds since the start of the first plan."""
+
+    product: str
+    quantity: int
+    destination: EndPlaceType = "bay"
+    time: float | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -238,40 +293,25 @@ class ProblemEntry:
     inspection: Literal["rejected"] | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class ArrivalEntry:
-    """When a part arrives, in seconds since the start of the first plan."""
-
-    part: str
-    time: float
-
-
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Scenario:
-    """The contents of a scenario file, and its full text."""
+    """The contents of a scenario file, its full text, and the name of the file for messages."""
 
+    file: str
     text: str
     name: str
     factory: str
-    routes: dict[str, RouteEntry]
-    types: dict[str, TypeEntry]
-    parts: dict[str, int]
-    programs: dict[str, dict[str, float]] = field(default_factory=dict)
-    time_limits: tuple[TimeLimit, ...] = ()
-    spare_parts: dict[str, int] = field(default_factory=dict)
-    arrivals: tuple[ArrivalEntry, ...] = ()
+    stock: dict[str, int | StockEntry]
+    orders: tuple[OrderEntry, ...]
+    products: str | None = None
+    """The name of the products file, when it is not the one of the factory."""
+    spare_parts: tuple[OrderEntry, ...] = ()
     problems: tuple[ProblemEntry, ...] = ()
 
-    def part_names(self, type_name: str) -> list[str]:
-        """Return the names of the parts of a type, without the spare parts."""
-        return [f"{type_name}{number + 1}" for number in range(self.parts.get(type_name, 0))]
-
-    def spare_part_names(self, type_name: str) -> list[str]:
-        """Return the names of the spare parts of a type. They have the next numbers."""
-        first = self.parts.get(type_name, 0) + 1
-        return [
-            f"{type_name}{first + number}" for number in range(self.spare_parts.get(type_name, 0))
-        ]
+    def stock_of(self, material: str) -> StockEntry:
+        """Return the pieces of a material. A number alone is for pieces in a storage rack."""
+        entry = self.stock.get(material, 0)
+        return StockEntry(entry) if isinstance(entry, int) else entry
 
 
 @dataclass(frozen=True, slots=True)
@@ -399,32 +439,81 @@ def _parse(text: str) -> object:
     return _as_in_json(yaml.load(text, _Loader))  # noqa: S506 - it is a SafeLoader
 
 
-def _read_checked(path: Path, schema_path: Path) -> tuple[str, dict[str, object]] | FileProblems:
-    """Return the text of a file and its contents."""
+def problems_in(file: str, values: Iterable[WrongValue]) -> FileProblems:
+    """Return one sentence for each wrong value, with the file and the field."""
+    return FileProblems(tuple(f"{file}, {value.path}: {value.text}" for value in values))
+
+
+def _read_content(path: Path) -> tuple[str, object] | FileProblems:
+    """Return the text of a file and its contents, which can have any form."""
     try:
         text = path.read_text(encoding="utf-8")
-        content = _parse(text)
+        return text, _parse(text)
     except (OSError, ValueError, RecursionError, yaml.YAMLError) as error:
         return FileProblems((f"{path.name} cannot be read: {_reason_of(error)}",))
+
+
+def _checked(file: str, content: object, schema_path: Path) -> dict[str, object] | FileProblems:
+    """Return the contents of a file when they obey the schema."""
     wrong = _check(content, schema_path)
     if wrong is not None:
-        return FileProblems(
-            tuple(f"{path.name}, {value.path}: {value.text}" for value in wrong.values)
-        )
+        return problems_in(file, wrong.values)
     # The schema makes sure that the content is an object.
-    return text, cast("dict[str, object]", content)
+    return cast("dict[str, object]", content)
 
 
-def _convert[Contents](text: str, content: dict[str, object], contents: type[Contents]) -> Contents:
-    # The schema makes sure that the content has no field "text".
-    return msgspec.convert({**content, "text": text}, contents)
+def _read_checked(path: Path, schema_path: Path) -> tuple[str, dict[str, object]] | FileProblems:
+    """Return the text of a file and its contents."""
+    read = _read_content(path)
+    if isinstance(read, FileProblems):
+        return read
+    text, content = read
+    checked = _checked(path.name, content, schema_path)
+    return checked if isinstance(checked, FileProblems) else (text, checked)
+
+
+def _convert[Contents](
+    text: str, content: dict[str, object], contents: type[Contents], **more: str
+) -> Contents:
+    # The schema makes sure that the content has no field "text", and none with a name in "more".
+    return msgspec.convert({**content, "text": text, **more}, contents)
 
 
 def _read[Contents](
-    path: Path, schema_path: Path, contents: type[Contents]
+    path: Path, schema_path: Path, contents: type[Contents], **more: str
 ) -> Contents | FileProblems:
     checked = _read_checked(path, schema_path)
-    return checked if isinstance(checked, FileProblems) else _convert(*checked, contents)
+    if isinstance(checked, FileProblems):
+        return checked
+    text, content = checked
+    return _convert(text, content, contents, **more)
+
+
+def _older_version(file: str, content: object) -> FileProblems | None:
+    """Explain the change to a person who has a scenario file of version 1."""
+    if not isinstance(content, dict) or content.get("version") != 1:
+        return None
+    text = (
+        "The file has version 1, but in version 2 a scenario has a stock and orders, and a file in "
+        "the folder products has the parts with their steps and process times."
+    )
+    return problems_in(file, [WrongValue("$.version", text)])
+
+
+def _not_possible_yet(content: dict[str, Any]) -> Iterator[WrongValue]:
+    """Find what the schema permits and no run can do yet."""
+    for index, _ in enumerate(content.get("deliveries", [])):
+        yield WrongValue(f"$.deliveries[{index}]", "Deliveries are not possible yet.")
+    for index, order in enumerate(content["orders"]):
+        if order.get("urgent", False):
+            yield WrongValue(f"$.orders[{index}].urgent", "Urgent orders are not possible yet.")
+        if "due" in order:
+            text = "A time when an order must be complete is not possible yet."
+            yield WrongValue(f"$.orders[{index}].due", text)
+    for index, problem in enumerate(content.get("problems", [])):
+        if "device" in problem:
+            text = "A failure of a full device is not possible yet."
+            yield WrongValue(f"$.problems[{index}].device", text)
 
 
 def _factory_schema(api_folder: Path) -> Path:
@@ -456,7 +545,24 @@ def parse_factory(text: str, api_folder: Path) -> Factory | WrongContents:
 
 def read_scenario(path: Path, api_folder: Path) -> Scenario | FileProblems:
     """Read a scenario file."""
-    return _read(path, api_folder / "scenario-file/scenario.schema.json", Scenario)
+    read = _read_content(path)
+    if isinstance(read, FileProblems):
+        return read
+    text, content = read
+    if older := _older_version(path.name, content):
+        return older
+    checked = _checked(path.name, content, api_folder / "scenario-file/scenario.schema.json")
+    if isinstance(checked, FileProblems):
+        return checked
+    if early := tuple(_not_possible_yet(checked)):
+        return problems_in(path.name, early)
+    return _convert(text, checked, Scenario, file=path.name)
+
+
+def read_products(path: Path, api_folder: Path) -> Products | FileProblems:
+    """Read a products file. Its names can still be wrong: see the folder with the products."""
+    schema_path = api_folder / "products-file/products.schema.json"
+    return _read(path, schema_path, Products, file=path.name)
 
 
 def read_simulated_devices(path: Path, api_folder: Path) -> SimulatedDevices | FileProblems:

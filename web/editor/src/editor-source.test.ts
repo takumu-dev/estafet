@@ -44,7 +44,7 @@ describe("connectEditor", () => {
   });
 
   it("reads the factories and the products", async () => {
-    const factories = [{ name: "standard", isReadOnly: true }];
+    const factories = [{ name: "small", isReadOnly: true }];
     functions = { factories, products: exampleProducts };
 
     expect(await source.readFactories()).toEqual(factories);

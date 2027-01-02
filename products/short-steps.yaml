@@ -1,0 +1,26 @@
+# Parts with one or two short steps, so that people can watch a full run in a few minutes.
+version: 1
+name: short-steps
+materials:
+  plate: { shape: plate, size: [0.12, 0.05, 0.025], material: aluminum, mass: 0.4 }
+  block: { shape: block, size: [0.05, 0.05, 0.08], material: steel, mass: 0.6 }
+  tube: { shape: tube, size: [0.05, 0.05, 0.08], material: plastic, mass: 0.1 }
+programs:
+  cnc: { 1: 30, 2: 45, 3: 20 }
+  wash: { 1: 40, 2: 25, 3: 20 }
+  inspection: { 1: 20 }
+parts:
+  checked-plate: { from: plate, steps: [inspection/1] }
+  cut-plate: { from: plate, steps: [cnc/1] }
+  washed-plate: { from: plate, steps: [cnc/1, wash/1] }
+  finished-plate: { from: plate, steps: [cnc/1, inspection/1] }
+  checked-block: { from: block, steps: [inspection/1] }
+  cut-block: { from: block, steps: [cnc/2] }
+  washed-block: { from: block, steps: [cnc/2, wash/2] }
+  finished-block: { from: block, steps: [cnc/2, inspection/1] }
+  checked-tube: { from: tube, steps: [inspection/1] }
+  cut-tube: { from: tube, steps: [cnc/3] }
+  washed-tube: { from: tube, steps: [wash/3] }
+  finished-tube: { from: tube, steps: [cnc/3, inspection/1] }
+products:
+  three-shapes: { parts: { checked-plate: 1, checked-block: 1, checked-tube: 1 } }

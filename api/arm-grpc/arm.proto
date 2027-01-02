@@ -26,7 +26,7 @@ service Arm {
 message MovePartRequest {
   // The number of the order. It is unique, also in later runs.
   int32 order = 1;
-  // The name of the part, for example "B1".
+  // The name of the part, for example "body-1".
   string part = 2;
   // The place where the part is, for example "waiting-1".
   string from = 3;

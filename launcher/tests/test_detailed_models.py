@@ -26,7 +26,7 @@ MARGIN_BESIDE_JOINTS = 0.04
 LINKS_WITH_JOINTS = {"turret", "upper_arm", "forearm", "hand"} | {
     part.name for parts in MACHINE_MOVEMENTS.values() for part in parts
 }
-# Only the first and the last piece of a rack have legs. The standard factory has racks with two
+# Only the first and the last piece of a rack have legs. The small factory has racks with two
 # places and with more.
 PIECES_WITH_LEGS = {
     (rack, f"place_{index}")
@@ -52,7 +52,7 @@ type Limits = tuple[tuple[float, float], ...]
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
     """Copy the files that people can change, so that a test can change them too."""
-    for folder in ("api", "factories", "models", "scenarios"):
+    for folder in ("api", "factories", "models", "products", "scenarios"):
         shutil.copytree(ROOT / folder, tmp_path / folder)
     return tmp_path
 
@@ -182,9 +182,9 @@ def _links(models: dict[str, ET.Element]) -> dict[tuple[str, str], ET.Element]:
         (("vehicle-1",), "trolvanti-v1", {"body", "left_wheel", "right_wheel"}),
         (("rack",), "rack", {"place", "left_end", "right_end"}),
         (("bay-left",), "bay", {"place", "left_end", "right_end"}),
-        (("A1",), "plate-aluminum-120x50x25", {"body"}),
-        (("B1",), "block-steel-50x50x80", {"body"}),
-        (("C1",), "tube-plastic-50x50x80", {"body"}),
+        (("finished-plate-1",), "plate-aluminum-120x50x25", {"body"}),
+        (("finished-block-1",), "block-steel-50x50x80", {"body"}),
+        (("finished-tube-1",), "tube-plastic-50x50x80", {"body"}),
     ],
 )
 def test_each_object_has_its_detailed_model(
@@ -215,18 +215,18 @@ def test_a_device_without_a_detailed_model_has_its_simple_shapes(root: Path) -> 
 
 
 def test_a_part_with_a_different_size_has_its_simple_shapes(root: Path) -> None:
-    scenario = root / "scenarios/two-areas.yaml"
-    text = scenario.read_text(encoding="utf-8")
-    scenario.write_text(text.replace("[0.12, 0.05, 0.025]", "[0.10, 0.05, 0.025]"), "utf-8")
+    products = root / "products/short-steps.yaml"
+    text = products.read_text(encoding="utf-8")
+    products.write_text(text.replace("[0.12, 0.05, 0.025]", "[0.10, 0.05, 0.025]"), "utf-8")
 
     models = _models(root)
 
-    assert not _files(models["A1"])
-    assert _files(models["B1"])
+    assert not _files(models["finished-plate-1"])
+    assert _files(models["finished-block-1"])
 
 
 def test_a_row_has_one_piece_of_the_rack_for_each_place(root: Path) -> None:
-    factory = root / "factories/standard.yaml"
+    factory = root / "factories/small.yaml"
     text = factory.read_text(encoding="utf-8")
     factory.write_text(
         text.replace("name: rack, type: waiting, count: 6", "name: rack, type: waiting, count: 3"),
@@ -272,7 +272,7 @@ def test_the_world_program_can_set_the_color_of_a_detailed_light(root: Path) -> 
 def test_the_world_uses_each_file_in_the_folder_of_a_model(root: Path) -> None:
     used = {file for model in _models(root).values() for file in _files(model).values()}
 
-    # A folder can also have the model of an object that the standard factory does not have.
+    # A folder can also have the model of an object that the small factory does not have.
     folders = {file.parent for file in used}
     assert used == {file for folder in folders for file in folder.glob("*.glb")}
 
@@ -303,9 +303,9 @@ def test_the_detailed_parts_have_exactly_their_size(root: Path) -> None:
     models = _models(root)
 
     for name, size in {
-        "A1": (0.12, 0.05, 0.025),
-        "B1": (0.05, 0.05, 0.08),
-        "C1": (0.05, 0.05, 0.08),
+        "finished-plate-1": (0.12, 0.05, 0.025),
+        "finished-block-1": (0.05, 0.05, 0.08),
+        "finished-tube-1": (0.05, 0.05, 0.08),
     }.items():
         [link] = models[name].iter("link")
         for (low, high), length in zip(_limits(link), size, strict=True):

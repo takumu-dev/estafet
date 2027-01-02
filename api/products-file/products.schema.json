@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Products file",
+  "description": "What a factory can make: the materials, the steps of each part with their process times, and the products. People write this file in YAML. Lengths are in metres, masses in kilograms and times in seconds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "materials", "programs", "parts"],
+  "properties": {
+    "version": { "const": 1 },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 40 },
+    "materials": {
+      "description": "The pieces that come from outside, before their first step.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["shape", "size", "material", "mass"],
+        "properties": {
+          "shape": { "enum": ["plate", "block", "tube"] },
+          "size": {
+            "description": "Length, width and height. The fingers hold the width. For a tube, the length and the width are both the diameter.",
+            "type": "array",
+            "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 0.2 },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "material": { "enum": ["aluminum", "steel", "plastic"] },
+          "mass": { "type": "number", "exclusiveMinimum": 0 }
+        }
+      }
+    },
+    "programs": {
+      "description": "For each machine type, the process time of each program number, not more than one day.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "propertyNames": { "pattern": "^[1-9][0-9]{0,3}$" },
+        "additionalProperties": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 }
+      }
+    },
+    "time_limits": {
+      "description": "How long a part can wait between two processes, for example between the cut and the wash. The first process is on a machine of the first type, and the next one is on a machine of the second type. The time starts at the end of the first process and ends at the start of the next one.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["after", "before", "planned", "maximum"],
+        "properties": {
+          "after": {
+            "description": "A machine type.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "before": {
+            "description": "A machine type.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "planned": {
+            "description": "The scheduler keeps this time when it is possible.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 86400
+          },
+          "maximum": {
+            "description": "After this time, the part is not good any more. It is not shorter than the planned time.",
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 86400
+          }
+        }
+      }
+    },
+    "parts": {
+      "description": "A part is a piece of material that has its steps. Each part is also a product that people can order.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["from", "steps"],
+        "properties": {
+          "from": { "description": "The name of the material.", "$ref": "#/$defs/name" },
+          "steps": {
+            "description": "The machine type and the program number of each step, for example inspection/1.",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*/[1-9][0-9]*$" }
+          }
+        }
+      }
+    },
+    "products": {
+      "description": "The products that have more than one part. A product cannot have the name of a part.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["parts"],
+        "properties": {
+          "parts": {
+            "description": "How many parts of each type one product has.",
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": { "$ref": "#/$defs/name" },
+            "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 50 }
+          }
+        }
+      }
+    }
+  },
+  "$defs": { "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 40 } }
+}

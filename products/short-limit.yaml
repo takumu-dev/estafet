@@ -1,0 +1,14 @@
+# Parts that must get into the wash very soon after the CNC.
+version: 1
+name: short-limit
+materials:
+  plate: { shape: plate, size: [0.12, 0.05, 0.025], material: aluminum, mass: 0.4 }
+  block: { shape: block, size: [0.05, 0.05, 0.08], material: steel, mass: 0.6 }
+programs:
+  cnc: { 1: 60 }
+  wash: { 1: 30 }
+time_limits:
+  - { after: cnc, before: wash, planned: 60, maximum: 90 }
+parts:
+  washed-plate: { from: plate, steps: [wash/1] }
+  washed-block: { from: block, steps: [cnc/1, wash/1] }

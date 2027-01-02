@@ -7,11 +7,13 @@ from pathlib import Path
 
 import pytest
 from estafet_common.arm.orders import FailureKind, MoveFailure, MoveOrder, Orders, Progress
+from estafet_common.arm.program import KnownNames
 from estafet_common.arm.testing import PLACES, FakeHardware, make_clock, make_orders
 from estafet_grumholt_300.commands import Commands, Problem
 from estafet_grumholt_300.lines import serve_lines
 
 DEFINITION = Path(__file__).parents[3] / "api/arm-text"
+NAMES = KnownNames(PLACES, ["B1", "feet-1"])
 MOVE_8 = "MOVE 8 B1 WAITING-1 MACHINE-1"
 
 type Ask = Callable[[str], Awaitable[str]]
@@ -38,7 +40,7 @@ def orders(hardware: FakeHardware) -> Orders:
 async def port(orders: Orders) -> AsyncIterator[int]:
     """The API of the arm, on a real connection."""
     async with serve_lines(
-        "127.0.0.1", 0, Commands(orders, PLACES).answer, close_seconds=0
+        "127.0.0.1", 0, Commands(orders, NAMES).answer, close_seconds=0
     ) as server:
         yield server.sockets[0].getsockname()[1]
 
@@ -133,6 +135,15 @@ async def test_a_part_that_is_not_there_is_a_failure(ask: Ask, hardware: FakeHar
     assert hardware.closes == 0
 
 
+async def test_a_part_that_the_run_does_not_have_is_a_failure(
+    ask: Ask, hardware: FakeHardware
+) -> None:
+    assert await ask(MOVE.replace("B1", "B9")) == "OK"
+
+    assert await _end(ask) == _example("failed")
+    assert hardware.closes == 0
+
+
 @pytest.mark.parametrize(
     ("kind", "answer"),
     [
@@ -150,7 +161,7 @@ async def test_each_failure_has_its_code(kind: FailureKind, answer: str) -> None
         return MoveFailure(kind, "A test.")
 
     orders = Orders(make_clock(), fail)
-    commands = Commands(orders, PLACES)
+    commands = Commands(orders, NAMES)
     assert commands.answer(MOVE) == "OK"
     await orders.stop(seconds=5)
 
@@ -187,6 +198,20 @@ async def test_the_arm_refuses_a_command_with_the_reason(
 async def test_small_letters_have_the_same_meaning(ask: Ask) -> None:
     assert await ask(MOVE.lower()) == "OK"
     assert await _end(ask, STATE.lower()) == "DONE"
+
+
+async def test_the_hardware_gets_the_names_of_the_run_file() -> None:
+    moves = list[MoveOrder]()
+
+    async def move(order: MoveOrder, _progress: Progress) -> None:
+        moves.append(order)
+
+    orders = Orders(make_clock(), move)
+    commands = Commands(orders, NAMES)
+    assert commands.answer("MOVE 7 FEET-1 WAITING-1 MACHINE-1") == "OK"
+    await orders.stop(seconds=5)
+
+    assert moves == [MoveOrder(7, "feet-1", "waiting-1", "machine-1")]
 
 
 async def test_the_active_order_ends_before_the_program_stops(

@@ -1,55 +1,74 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Scenario file",
-  "description": "What happens in a run: the parts, their routes and the process times. People write this file in YAML. Lengths are in metres, masses in kilograms and times in seconds.",
+  "description": "What happens in a run: the stock at the start, the orders, and what goes wrong. The products file has the parts, their steps and the process times. People write this file in YAML. Times are in seconds after the start of the first plan.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "name", "factory", "programs", "routes", "types", "parts"],
+  "required": ["version", "name", "factory", "stock", "orders"],
   "properties": {
-    "version": { "const": 1 },
+    "version": { "const": 2 },
     "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 40 },
     "factory": {
       "description": "The name of the factory file, without .yaml.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]*$"
     },
-    "programs": {
-      "description": "For each machine type, the process time of each program number, not more than one day.",
+    "products": {
+      "description": "The name of the products file, without .yaml. Without this field, the scenario uses the products file of the factory.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "stock": {
+      "description": "The pieces of each material in the factory at the start. An order uses these pieces. A piece that no order uses needs a place, but the run does not have it.",
       "type": "object",
-      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+      "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": {
-        "type": "object",
-        "minProperties": 1,
-        "propertyNames": { "pattern": "^[1-9][0-9]{0,3}$" },
-        "additionalProperties": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 }
+        "if": { "type": "object" },
+        "then": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["count", "place"],
+          "properties": {
+            "count": { "type": "integer", "minimum": 0, "maximum": 1000 },
+            "place": {
+              "description": "The kind of place where the pieces are.",
+              "enum": ["waiting", "storage", "bay"]
+            }
+          }
+        },
+        "else": {
+          "description": "The number of pieces. They are in a storage rack.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
       }
     },
-    "time_limits": {
-      "description": "How long a part can wait between two processes, for example between the cut and the wash. The first process is on a machine of the first type, and the next one is on a machine of the second type. The time starts at the end of the first process and ends at the start of the next one.",
+    "orders": {
+      "description": "Each order becomes parts of the run. A part has the name of its type and a number, for example feet-1. The numbers of a type go on from one order to the next one.",
       "type": "array",
+      "minItems": 1,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["after", "before", "planned", "maximum"],
+        "required": ["product", "quantity"],
         "properties": {
-          "after": {
-            "description": "A machine type.",
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]*$"
-          },
-          "before": {
-            "description": "A machine type.",
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]*$"
-          },
-          "planned": {
-            "description": "The scheduler keeps this time when it is possible.",
+          "product": { "$ref": "#/$defs/product" },
+          "quantity": { "$ref": "#/$defs/quantity" },
+          "destination": { "$ref": "#/$defs/destination" },
+          "time": {
+            "description": "When the order arrives. Without this field, the order is there at the start. The scheduler gets the parts of the order at this time, and then it makes a new plan. In the 3D world, their pieces stand at their places from the start.",
             "type": "number",
             "exclusiveMinimum": 0,
             "maximum": 86400
           },
-          "maximum": {
-            "description": "After this time, the part is not good any more. It is not shorter than the planned time.",
+          "urgent": {
+            "description": "The order comes before other orders. Not possible yet: the value true is an error.",
+            "type": "boolean",
+            "default": false
+          },
+          "due": {
+            "description": "When the order must be complete. Not possible yet: this field is an error.",
             "type": "number",
             "exclusiveMinimum": 0,
             "maximum": 86400
@@ -57,116 +76,107 @@
         }
       }
     },
-    "routes": {
-      "description": "For each part type, the kind of place where it starts, its steps, and the kind of place where it ends. The kind storage is a cell of a storage rack. The kind bay is a place where parts come into the factory and leave it. A part that ends at a waiting place stays in the area of its last step, and vehicles take the other parts to their end.",
-      "type": "object",
-      "propertyNames": { "$ref": "#/$defs/type" },
-      "additionalProperties": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["start", "steps", "end"],
-        "properties": {
-          "start": { "enum": ["waiting", "storage", "bay"] },
-          "steps": {
-            "description": "The machine type and the program number, for example inspection/1.",
-            "type": "array",
-            "minItems": 1,
-            "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*/[1-9][0-9]*$" }
-          },
-          "end": { "enum": ["waiting", "storage", "bay"] }
-        }
-      }
-    },
-    "types": {
-      "type": "object",
-      "propertyNames": { "$ref": "#/$defs/type" },
-      "additionalProperties": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["shape", "size", "material", "mass"],
-        "properties": {
-          "shape": { "enum": ["plate", "block", "tube"] },
-          "size": {
-            "description": "Length, width and height. The fingers hold the width. For a tube, the length and the width are both the diameter.",
-            "type": "array",
-            "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 0.2 },
-            "minItems": 3,
-            "maxItems": 3
-          },
-          "material": { "enum": ["aluminum", "steel", "plastic"] },
-          "mass": { "type": "number", "exclusiveMinimum": 0 }
-        }
-      }
-    },
-    "parts": {
-      "description": "How many parts of each type the run has.",
-      "type": "object",
-      "minProperties": 1,
-      "propertyNames": { "$ref": "#/$defs/type" },
-      "additionalProperties": { "type": "integer", "minimum": 0 }
-    },
     "spare_parts": {
-      "description": "How many more parts of each type a person can release on the web page during the run. A spare part stands at its place from the start, and it gets the next number of its type. The run does not wait for a spare part that nobody released.",
-      "type": "object",
-      "propertyNames": { "$ref": "#/$defs/type" },
-      "additionalProperties": { "type": "integer", "minimum": 0 }
-    },
-    "arrivals": {
-      "description": "The parts that arrive during the run. All other parts are in the factory at the start. The scheduler gets a part at its time, and then it makes a new plan. In the 3D world, the part stands at its place from the start.",
+      "description": "More parts, which a person can release on the web page during the run. Their material is in the stock from the start, and they get the next numbers of their type. The run does not wait for a part that nobody released. All spare parts of one type have the same destination.",
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["part", "time"],
+        "required": ["product", "quantity"],
         "properties": {
-          "part": {
-            "description": "The type and the number of the part, for example B2.",
-            "type": "string",
-            "pattern": "^[A-Z][1-9][0-9]*$"
-          },
-          "time": {
-            "description": "The time since the start of the first plan, not more than one day.",
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "maximum": 86400
+          "product": { "$ref": "#/$defs/product" },
+          "quantity": { "$ref": "#/$defs/quantity" },
+          "destination": { "$ref": "#/$defs/destination" }
+        }
+      }
+    },
+    "deliveries": {
+      "description": "Material that arrives during the run. Not possible yet: a delivery is an error.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["time", "materials"],
+        "properties": {
+          "time": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 },
+          "materials": {
+            "description": "How many pieces of each material arrive.",
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": { "$ref": "#/$defs/name" },
+            "additionalProperties": { "type": "integer", "minimum": 1 }
           }
         }
       }
     },
     "problems": {
-      "description": "What goes wrong in the run. The machine shows a problem when the step starts, and the scheduler does not read this section.",
+      "description": "What goes wrong in the run. The scheduler does not read this section.",
       "type": "array",
       "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["part", "step"],
-        "anyOf": [{ "required": ["extra_seconds"] }, { "required": ["inspection"] }],
-        "properties": {
-          "part": {
-            "description": "The type and the number of the part, for example B2.",
-            "type": "string",
-            "pattern": "^[A-Z][1-9][0-9]*$"
-          },
-          "step": {
-            "description": "The number of the step on the route. The first one is 1.",
-            "type": "integer",
-            "minimum": 1
-          },
-          "extra_seconds": {
-            "description": "How much longer than planned the step takes, not more than one day.",
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "maximum": 86400
-          },
-          "inspection": {
-            "description": "The result of the inspection. Only an inspection step can have it.",
-            "const": "rejected"
+        "if": { "type": "object", "required": ["device"] },
+        "then": {
+          "description": "A failure of a full device. Not possible yet: it is an error.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["device", "time", "failed"],
+          "properties": {
+            "device": {
+              "description": "The name of the device in the factory file.",
+              "type": "string"
+            },
+            "time": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 },
+            "failed": {
+              "description": "How long the device does not work, in seconds.",
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 86400
+            }
+          }
+        },
+        "else": {
+          "description": "A problem of one step. The machine shows it when the step starts.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["part", "step"],
+          "anyOf": [{ "required": ["extra_seconds"] }, { "required": ["inspection"] }],
+          "properties": {
+            "part": { "$ref": "#/$defs/part" },
+            "step": {
+              "description": "The number of the step on the route. The first one is 1.",
+              "type": "integer",
+              "minimum": 1
+            },
+            "extra_seconds": {
+              "description": "How much longer than planned the step takes, not more than one day.",
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 86400
+            },
+            "inspection": {
+              "description": "The result of the inspection. Only an inspection step can have it.",
+              "const": "rejected"
+            }
           }
         }
       }
     }
   },
   "$defs": {
-    "type": { "type": "string", "pattern": "^[A-Z]$" }
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 40 },
+    "part": {
+      "description": "The type and the number of the part, for example feet-1.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*-[1-9][0-9]*$"
+    },
+    "product": {
+      "description": "The name of a product or of a part in the products file.",
+      "$ref": "#/$defs/name"
+    },
+    "quantity": { "type": "integer", "minimum": 1, "maximum": 50 },
+    "destination": {
+      "description": "The kind of place where the parts go after their last step. The kind storage is a cell of a storage rack. The kind bay is a place where parts come into the factory and leave it. With the kind waiting, each part stays in the area of its last step. Vehicles take the other parts to their destination.",
+      "enum": ["waiting", "storage", "bay"],
+      "default": "bay"
+    }
   }
 }

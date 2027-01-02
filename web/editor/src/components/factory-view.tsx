@@ -199,7 +199,7 @@ export function FactoryView(props: FactoryViewProps): ReactElement {
       )}
       {isReadOnly && !isCopying && (
         <p className="message">
-          Nobody can change the standard factory. Make a copy with a new name, and change the copy.
+          Nobody can change this factory. Make a copy with a new name, and change the copy.
         </p>
       )}
 

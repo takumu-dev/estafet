@@ -59,6 +59,6 @@ result=0
 wait "$run" || result=$?
 run=
 [ "$result" -eq 0 ] || fail "The run ended with the code $result, and not with the code 0."
-late="The reason: The part B1 is late at inspection-1"
+late="The reason: The part checked-block-1 is late at inspection-1"
 grep -q "$late" "$log" || fail "The log does not have: $late"
 echo "problem: $(grep -o "The run is done at [0-9.]* seconds" "$log"), and the machine was slow."

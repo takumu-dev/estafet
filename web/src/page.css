@@ -267,22 +267,25 @@ select:disabled {
 .bar.bar-actual {
   top: 14px;
   height: 24px;
+  display: flex;
+  flex-wrap: wrap;
   overflow: hidden;
-  container-type: inline-size;
+}
+
+/* A part of a name would look like a different name. A name that is too long for its bar goes to the
+   next line, which is not visible. The tooltip has the full name. */
+.bar.bar-actual::before {
+  content: "";
+  width: 1px;
+  height: 24px;
 }
 
 .bar-text {
-  padding: 0 8px;
+  padding: 0 2px 0 6px;
   color: #ffffff;
   font-size: 13px;
   line-height: 24px;
-}
-
-/* A part of a name would look like a different name. The tooltip has the full name. */
-@container (width < 32px) {
-  .bar-text {
-    display: none;
-  }
+  white-space: nowrap;
 }
 
 .tooltip {
@@ -424,7 +427,7 @@ select:disabled {
 
 .wait {
   display: grid;
-  grid-template-columns: 32px minmax(120px, 1fr) 288px;
+  grid-template-columns: 112px minmax(120px, 1fr) 288px;
   align-items: center;
   gap: 8px;
   font-size: 14px;

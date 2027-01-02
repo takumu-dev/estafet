@@ -77,7 +77,7 @@ function choose(list: HTMLElement, text: string): void {
   write(list, within(list).getByRole<HTMLOptionElement>("option", { name: text }).value);
 }
 
-describe("the standard factory", () => {
+describe("the factory of the scenarios", () => {
   it("is visible, but nobody can change it", async () => {
     await openStandard();
 
@@ -97,7 +97,7 @@ describe("the standard factory", () => {
   });
 
   it("is the source of a copy with a correct name that is new", async () => {
-    source.factories.set("other", source.factories.get("standard") ?? never());
+    source.factories.set("other", source.factories.get("small") ?? never());
     await openStandard();
     fireEvent.click(button("Make a copy"));
 
@@ -115,7 +115,7 @@ describe("the standard factory", () => {
     expect(await screen.findByText("./start.sh one-part --factory mine")).toBeDefined();
     expect(screen.getByLabelText<HTMLSelectElement>("Factory").value).toBe("mine");
     expect(source.factories.get("mine")).toEqual({
-      ...source.factories.get("standard"),
+      ...source.factories.get("small"),
       name: "mine",
     });
   });
@@ -535,13 +535,13 @@ describe("a copy", () => {
     expect(isStopped()).toBe(true);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
 
-    write(screen.getByLabelText("Factory"), "standard");
+    write(screen.getByLabelText("Factory"), "small");
     expect(confirm).toHaveBeenCalledOnce();
     expect(screen.getByLabelText<HTMLSelectElement>("Factory").value).toBe("mine");
 
     confirm.mockReturnValue(true);
-    write(screen.getByLabelText("Factory"), "standard");
-    expect(await screen.findByText(/Nobody can change the standard factory/)).toBeDefined();
+    write(screen.getByLabelText("Factory"), "small");
+    expect(await screen.findByText(/Nobody can change this factory/)).toBeDefined();
   });
 });
 
@@ -549,7 +549,7 @@ describe("a problem", () => {
   it("of a factory file is visible", async () => {
     vi.spyOn(source, "readFactories").mockResolvedValue([
       { name: "broken", isReadOnly: false },
-      { name: "standard", isReadOnly: true },
+      { name: "small", isReadOnly: true },
     ]);
     await openStandard();
     write(screen.getByLabelText("Factory"), "broken");
@@ -562,7 +562,7 @@ describe("a problem", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const open = vi.spyOn(source, "openFactory");
     open.mockResolvedValueOnce({ kind: "problems", problems: ["It is broken."] });
-    write(screen.getByLabelText("Factory"), "standard");
+    write(screen.getByLabelText("Factory"), "small");
     await screen.findByText("It is broken.");
 
     write(screen.getByLabelText("Factory"), "mine");
@@ -574,7 +574,7 @@ describe("a problem", () => {
   it("of the connection goes away when the user tries it again", async () => {
     await openCopy();
     vi.spyOn(source, "openFactory").mockRejectedValueOnce(new Error("Failed to fetch"));
-    write(screen.getByLabelText("Factory"), "standard");
+    write(screen.getByLabelText("Factory"), "small");
     expect((await screen.findByRole("alert")).textContent).toContain("Failed to fetch");
 
     drag("wash-1", 10, 0);
@@ -587,7 +587,7 @@ describe("a problem", () => {
     confirm.mockReturnValueOnce(true);
     fireEvent.click(button("Try again"));
 
-    expect(await screen.findByText(/Nobody can change the standard factory/)).toBeDefined();
+    expect(await screen.findByText(/Nobody can change this factory/)).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -602,13 +602,13 @@ describe("a problem", () => {
     );
     expect(onPlan("wash-1").closest("[inert]")).toBeNull();
 
-    write(screen.getByLabelText("Factory"), "standard");
-    write(screen.getByLabelText("Factory"), "standard");
+    write(screen.getByLabelText("Factory"), "small");
+    write(screen.getByLabelText("Factory"), "small");
 
     expect(open).toHaveBeenCalledOnce();
     expect(onPlan("wash-1").closest("[inert]")).not.toBeNull();
     answer({ kind: "factory", factory: exampleFactory, revision: "1" });
-    expect(await screen.findByText(/Nobody can change the standard factory/)).toBeDefined();
+    expect(await screen.findByText(/Nobody can change this factory/)).toBeDefined();
     expect(onPlan("wash-1").closest("[inert]")).toBeNull();
   });
 

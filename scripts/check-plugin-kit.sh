@@ -55,7 +55,7 @@ check_plugin plugin-kit/example
   docker build --quiet --tag "acme-eye-1:$images" device
 )
 sed -i "s/acme-eye-1:1.0/acme-eye-1:$images/" "$plugin/simulated-devices.yaml"
-sed 's/Okulavo/Acme/; s/model: S2/model: Eye 1/; s/okulavo/acme/' factories/standard.yaml >"$factory"
+sed 's/Okulavo/Acme/; s/model: S2/model: Eye 1/; s/okulavo/acme/' factories/small.yaml >"$factory"
 grep -q "plugin: acme" "$factory" || fail "The factory file does not use the example plugin."
 scripts/build-images.sh "$images" world-fast
 scripts/check-run.sh one-part "$images" "../runs/$images"

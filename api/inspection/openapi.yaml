@@ -90,11 +90,11 @@ components:
       properties:
         order: { $ref: "#/components/schemas/OrderNumber" }
         part:
-          description: The name of the part, for example "B1".
+          description: The name of the part, for example "body-1".
           type: string
           minLength: 1
         program:
-          description: The number of the inspection program in the scenario file.
+          description: The number of the inspection program in the products file.
           type: integer
           minimum: 1
     Inspection:

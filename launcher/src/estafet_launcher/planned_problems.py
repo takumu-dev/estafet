@@ -16,7 +16,7 @@ def _wrong(entry: ProblemEntry, steps: dict[str, tuple[Step, ...]]) -> Iterator[
         yield f"The run has no part {entry.part}, but the scenario has a problem for it."
     elif entry.step > len(steps[entry.part]):
         yield (
-            f"The route of the part {entry.part} has no step {entry.step}, but the scenario has a "
+            f"The part {entry.part} has no step {entry.step}, but the scenario has a "
             "problem for it."
         )
     elif entry.inspection and steps[entry.part][entry.step - 1].machine_type != _INSPECTION:
