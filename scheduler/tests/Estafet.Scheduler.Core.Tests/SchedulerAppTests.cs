@@ -39,8 +39,8 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     public SchedulerAppTests()
     {
         JumpingClock workTime = new();
-        _arm = new FakeDevice("arm-2", workTime);
-        _machine = new FakeDevice("inspection-1", workTime);
+        _arm = new FakeDevice("arm-2", workTime) { RunClock = _clock };
+        _machine = new FakeDevice("inspection-1", workTime) { RunClock = _clock };
         _devices = new DeviceSet(
             new Dictionary<string, IArm> { [_arm.Name] = _arm },
             new Dictionary<string, IMachine> { [_machine.Name] = _machine },
@@ -73,7 +73,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     {
         HttpClient page = await StartAsync();
         await StartRunAsync();
-        _clock.AdvanceTo(_end);
+        await _clock.AdvanceWhenFreeAsync(_end, Cancellation);
 
         RunEnded end = await _recorder.WaitForAsync<RunEnded>();
 
@@ -124,7 +124,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         Assert.Empty(_recorder.Events.OfType<PlanMade>());
         ready.SetResult();
         _ = await _recorder.WaitForAsync<StepStarted>();
-        _clock.AdvanceTo(_end);
+        await _clock.AdvanceWhenFreeAsync(_end, Cancellation);
         _ = await _recorder.WaitForAsync<RunEnded>();
 
         Assert.Equal(("arm-2", "http://arm-2"), (warning.Device, warning.Address));
@@ -205,10 +205,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _ = await _recorder.WaitForAsync<OrderReported>();
 
         // The scheduler publishes the report a moment before it releases the clock.
-        for (int time = 0; time < 100 && _clock.Holds > 0; time++)
-        {
-            await Task.Delay(10, Cancellation);
-        }
+        await _clock.WaitUntilFreeAsync(Cancellation);
 
         Assert.Equal(0, _clock.Holds);
     }
@@ -266,7 +263,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _machine.End = OrderReport.Failed("The part B1 is not in the machine.");
         HttpClient page = await StartAsync();
         await StartRunAsync();
-        _clock.AdvanceTo(_end);
+        await _clock.AdvanceWhenFreeAsync(_end, Cancellation);
         _ = await _recorder.WaitForAsync<RunEnded>();
 
         JsonElement run = await QueryAsync(
@@ -293,13 +290,13 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _machine.HoldOrders();
         HttpClient page = await StartAsync();
         await StartRunAsync();
-        _clock.AdvanceTo(TimeSpan.FromSeconds(20));
+        await _clock.AdvanceWhenFreeAsync(TimeSpan.FromSeconds(20), Cancellation);
         while (!_recorder.Events.OfType<OrderReported>().Any(report => report.Step.Number == 2))
         {
             await Task.Delay(1, Cancellation);
         }
 
-        _clock.AdvanceTo(TimeSpan.FromSeconds(700));
+        await _clock.AdvanceWhenFreeAsync(TimeSpan.FromSeconds(700), Cancellation);
         _ = await _recorder.WaitForAsync<RunEnded>();
 
         JsonElement run = await QueryAsync(
@@ -375,8 +372,8 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     {
         _ = await StartAsync();
         await StartRunAsync();
-        // The arm says that it ended at 10 seconds.
-        await Task.Delay(50, Cancellation);
+        // The arm says that it ended at 10 seconds. The scheduler then waits for this time.
+        await _clock.WaitUntilFreeAsync(Cancellation);
 
         _clock.Stop(new ClockEnd("No connection to the clock."));
 
@@ -428,7 +425,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _optimizer = new WrongOptimizer();
         _ = await StartAsync();
         await StartRunAsync();
-        _clock.AdvanceTo(_end);
+        await _clock.AdvanceWhenFreeAsync(_end, Cancellation);
 
         RunEnded end = await _recorder.WaitForAsync<RunEnded>();
 
@@ -443,7 +440,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     {
         _ = await StartAsync();
         await StartRunAsync();
-        _clock.AdvanceTo(_end);
+        await _clock.AdvanceWhenFreeAsync(_end, Cancellation);
         _ = await _recorder.WaitForAsync<RunEnded>();
 
         Assert.Equal(
@@ -527,7 +524,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         await UseTwoAreasAsync();
         _ = await StartAsync();
         await StartRunAsync();
-        _clock.AdvanceTo(TimeSpan.FromSeconds(200));
+        await _clock.AdvanceWhenFreeAsync(TimeSpan.FromSeconds(200), Cancellation);
 
         RunEnded end = await _recorder.WaitForAsync<RunEnded>();
 
@@ -571,7 +568,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     {
         HttpClient page = await StartAsync();
         await StartRunAsync();
-        _clock.AdvanceTo(_end);
+        await _clock.AdvanceWhenFreeAsync(_end, Cancellation);
         _ = await _recorder.WaitForAsync<RunEnded>();
 
         JsonElement plans = await QueryAsync(
@@ -581,18 +578,28 @@ public sealed class SchedulerAppTests : IAsyncDisposable
             """{"first":{"reason":"First plan"},"other":null}""", plans.GetRawText());
     }
 
-    [Fact]
-    public async Task A_spare_part_that_the_page_releases_gets_a_new_plan_and_completes_its_route()
+    /// <summary>The speed of the computer must not change the plans. If the clock goes on while the arm
+    /// gets its order, this step is late, and a late step is a reason for one more plan.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(400)]
+    public async Task A_spare_part_that_the_page_releases_gets_a_new_plan_and_completes_its_route(
+        int millisecondsUntilTheArmAccepts)
     {
         _run = Example.WithSpareParts(Example.Run(parts: 3), "B2", "B3");
         HttpClient page = await StartAsync();
         Assert.Equal(
             """{"part":null,"refusal":"A spare part can come into the factory only during a run."}""",
             await ReleaseAsync(page, "B"));
+        TaskCompletionSource accepts = new();
+        _arm.Accepts = accepts.Task;
         await StartRunAsync();
 
         Assert.Equal("""{"part":"B2","refusal":null}""", await ReleaseAsync(page, "B"));
-        await AdvanceToEndAsync();
+        Task end = AdvanceToEndAsync();
+        await Task.Delay(millisecondsUntilTheArmAccepts, Cancellation);
+        accepts.SetResult();
+        await end;
 
         Assert.IsType<RunOutcome.Done>(_recorder.Events.OfType<RunEnded>().Single().Outcome);
         JsonElement run = await QueryAsync(
@@ -619,7 +626,7 @@ public sealed class SchedulerAppTests : IAsyncDisposable
         _arm.HoldOrders(after: 1);
         HttpClient page = await StartAsync();
         await StartRunAsync();
-        _clock.AdvanceTo(TimeSpan.FromSeconds(40));
+        await _clock.AdvanceWhenFreeAsync(TimeSpan.FromSeconds(40), Cancellation);
         while (_arm.Orders.Count < 2)
         {
             await Task.Delay(1, Cancellation);
@@ -627,6 +634,8 @@ public sealed class SchedulerAppTests : IAsyncDisposable
 
         Assert.Equal("""{"part":"B2","refusal":null}""", await ReleaseAsync(page, "B"));
         _arm.Permit();
+        // Nothing holds the clock until the arm continues.
+        _ = await _recorder.WaitForAsync<StepEnded>(end => end.Step.Number == 3);
         await AdvanceToEndAsync();
 
         Assert.IsType<RunOutcome.Done>(_recorder.Events.OfType<RunEnded>().Single().Outcome);
@@ -734,13 +743,15 @@ public sealed class SchedulerAppTests : IAsyncDisposable
     }
 
     /// <summary>Moves the clock in small steps, because the scheduler can wait for a new time after each
-    /// one.</summary>
+    /// one. The time limit only stops a test that would never end.</summary>
     private async Task AdvanceToEndAsync()
     {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
+        limit.CancelAfter(TimeSpan.FromMinutes(2));
         while (!_recorder.Events.OfType<RunEnded>().Any())
         {
-            _clock.AdvanceTo(_clock.Now + TimeSpan.FromSeconds(1));
-            await Task.Delay(10, Cancellation);
+            limit.Token.ThrowIfCancellationRequested();
+            await _clock.AdvanceWhenFreeAsync(_clock.Now + TimeSpan.FromSeconds(1), limit.Token);
         }
     }
 
